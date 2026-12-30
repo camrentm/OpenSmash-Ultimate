@@ -8,12 +8,17 @@
 
 #include "gpu_overlay.h"
 #include "gpu_pages.h"
+#include "host.h"
 
 #ifdef __APPLE__   /* (its overlay draws no pictures yet) */
 int pages_here(void) { return 0; }
 int pages_open(int at) { (void)at; return 0; }
 void pages_close(int match) { (void)match; }
 int pages_up(void) { return 0; }
+int pages_leaving(void) { return 0; }
+void pages_cut(void) {}
+float pages_dark(void) { return 0; }
+int pages_picture(void) { return 0; }
 int pages_frame(const PadInfo pads[PAD_SLOTS]) { (void)pads; return 0; }
 int pages_waiting(void) { return 0; }
 void pages_draw(float w, float h) { (void)w; (void)h; }
@@ -37,10 +42,18 @@ static PagesShared *mem;
 static volatile LONG state;               /* 0 not looked yet, 1 here, -1 not */
 static volatile LONG open_;
 static LONG orders_done;
-static int shown = -1;                    /* the picture the game holds; -1 none since they opened */
+static int shown = -1;                    /* the picture the game shows; -1 none since they opened */
+static int fresh;                         /* a picture came since they opened (while an old one leaves, shown is set without it) */
+/* Their coming and going (the renderer's thread; the game's thread asks for `going`): how dark the game is and how far in the
+ * picture is, 0..1, before ease(). */
+#define MOST_MS 40.0f                     /* (a present counts as no longer than this: more than one of 30 a second) */
+#define FIRST_MS (1000.0f / 60)
+#define SLIDE 0.03f                       /* how far above its place the picture starts, of the window's height */
+static float dark, in;
+static volatile LONG going;               /* closed, and still to be seen */
+static u64 opened, stepped;
 static LONG mine;                         /* the picture's number that is the game's to hold */
 static unsigned version;                  /* (ovl_image's: the news' own count from 1, these have the top bit) */
-static ULONGLONG opened_at, shown_at;
 static int pic_w, pic_h;                  /* the picture's place, as drawn last */
 static SRWLOCK pipe_lock = SRWLOCK_INIT;  /* (the window's thread and the renderer's both write) */
 
@@ -111,37 +124,78 @@ static void note(u32 what, i32 a, i32 b, i32 c) {
     ReleaseSRWLockExclusive(&pipe_lock);
     if (r >= 0) return;
     InterlockedExchange(&state, -1);
+    if (open_) InterlockedExchange(&going, 1);   /* (their last picture, still in this memory, leaves as when they are closed) */
     InterlockedExchange(&open_, 0);
     fprintf(stderr, "[pages] the launcher is gone: the settings menu as before\n");
 }
 
 int pages_here(void) { return state == 1; }
 int pages_up(void) { return open_ != 0; }
+int pages_leaving(void) { return going != 0; }
+
+/* The news window's curve (gpu_menu.c news_close_ease): slow at both ends. The amounts it is taken of go up and down evenly, so
+ * pages opened again as they leave, or closed as they come, turn round from where they are without a jump. */
+static float ease(float u) { return u * u * (3 - 2 * u); }
+float pages_dark(void) { return ease(dark); }
+int pages_picture(void) { return shown >= 0 && in > 0; }
+
+static float toward(float at, int up, float by) {
+    at += up ? by : -by;
+    return at < 0 ? 0 : at > 1 ? 1 : at;
+}
+
+/* One present further. By the clock, so 30 presents a second take as long as 60; but one that came late (the first picture's
+ * texture being made, a hitch of the game's) counts as MOST_MS, or a fade would be over before anybody saw it. */
+static void step(void) {
+    if (!open_ && !going) return;
+    u64 now = rt_now_ns();
+    float ms = (float)(now - stepped) / 1e6f, by = (ms > MOST_MS ? MOST_MS : ms) / PAGES_FADE_MS;
+    stepped = now;
+    dark = toward(dark, open_ != 0, by);
+    in = toward(in, open_ && fresh, by);
+    if (!open_ && dark <= 0 && in <= 0) pages_cut();
+}
+
+void pages_cut(void) {
+    if (open_) return;
+    dark = in = 0;
+    shown = -1;
+    InterlockedExchange(&going, 0);
+}
 
 int pages_open(int at) {
     if (state != 1) return 0;
     if (open_) return 1;
-    shown = -1;
-    opened_at = GetTickCount64();
+    if (!going) shown = -1;   /* (else the last picture goes on leaving until a new one is there) */
+    fresh = 0;
+    opened = stepped = rt_now_ns();
+    dark = toward(dark, 1, FIRST_MS / PAGES_FADE_MS);   /* (the frame that asked darkens already) */
     /* (a picture finished as they were closed the last time is not what they open on) */
-    mine = InterlockedExchange(&mem->middle, mine) & 3;
-    if (mine > 2) mine = 2;
+    InterlockedAnd(&mem->middle, ~(LONG)PAGES_FRESH);
     InterlockedExchange(&open_, 1);
+    InterlockedExchange(&going, 0);
     note(PAGES_NOTE_OPEN, pic_w, pic_h, at);
+    if (!open_) { pages_cut(); return 0; }   /* (nobody there any more: the settings menu, at once) */
     fprintf(stderr, "[pages] open\n");
-    return open_ != 0;
+    return 1;
 }
 
 void pages_close(int match) {
-    if (!InterlockedExchange(&open_, 0)) return;
+    if (!open_) return;
+    InterlockedExchange(&going, 1);   /* (first: the game must not see a moment of neither) */
+    if (!InterlockedExchange(&open_, 0)) return;   /* (the launcher went just now: leaving already) */
     note(PAGES_NOTE_CLOSED, match, 0, 0);
     fprintf(stderr, "[pages] closed%s\n", match ? ": a match begins" : "");
+    dark = toward(dark, 0, FIRST_MS / PAGES_FADE_MS);   /* (this frame already is less than the one before) */
+    in = toward(in, 0, FIRST_MS / PAGES_FADE_MS);
+    if (match) pages_cut();
 }
 
-int pages_waiting(void) { return open_ && shown < 0 && GetTickCount64() - opened_at > 3000; }
+int pages_waiting(void) { return open_ && !fresh && rt_now_ns() - opened > 3000000000ull; }
 
 int pages_frame(const PadInfo pads[PAD_SLOTS]) {
     if (!state) look();
+    step();
     if (state != 1) return 0;
     if (open_) {
         for (int i = 0; i < PAGES_PADS && i < PAD_SLOTS; i++) {   /* (read there once a frame: a value that is half new is put right by the next) */
@@ -174,33 +228,33 @@ int pages_frame(const PadInfo pads[PAD_SLOTS]) {
 void pages_draw(float w, float h) {
     pic_w = (int)w;
     pic_h = (int)h;
-    if (!open_ || state != 1) return;
-    ULONGLONG now = GetTickCount64();
-    if (mem->middle & PAGES_FRESH) {
+    if (!open_ && !going) return;
+    if (open_ && mem->middle & PAGES_FRESH) {   /* (once closed, the picture held stays the last) */
         LONG was = InterlockedExchange(&mem->middle, mine) & 3;
         if (was <= 2) {
             mine = was;
-            if (shown < 0) shown_at = now;
             shown = (int)was;
             version = (version + 1) | 0x80000000u;
+            if (!fresh) {
+                fresh = 1;
+                in = toward(in, 1, FIRST_MS / PAGES_FADE_MS);
+                fprintf(stderr, "[pages] the first picture after %u ms\n", (unsigned)((rt_now_ns() - opened) / 1000000));
+            }
         }
     }
-    /* the game darkens until the first picture is there, which then comes in over it: a launcher that rested needs a moment */
-    float dark = (float)(now - opened_at) / 160.0f, in = shown < 0 ? 0 : (float)(now - shown_at) / 120.0f;
-    dark = dark > 1 ? 1 : dark;
-    in = in > 1 ? 1 : in;
-    if (in < 1) ovl_rect(0, 0, w, h, OVL_RGBA(0, 0, 0, (unsigned)(dark * 200)));
-    if (shown < 0) return;
+    /* the game darkens from the first frame on, and stays dark behind the picture: a page may let it through */
+    ovl_rect(0, 0, w, h, OVL_RGBA(0, 0, 0, (unsigned)(ease(dark) * PAGES_DARK + 0.5f)));
+    if (!pages_picture()) return;
     int iw = mem->picture[shown].w, ih = mem->picture[shown].h;
     if (iw <= 0 || ih <= 0 || iw > PAGES_W || ih > PAGES_H) return;
     float k = w / (float)iw < h / (float)ih ? w / (float)iw : h / (float)ih, dw = (float)iw * k, dh = (float)ih * k;
-    float x = floorf((w - dw) / 2), y = floorf((h - dh) / 2);
-    if (in >= 1) {   /* (a wider picture: black beside the pages) */
-        if (x > 0) { ovl_rect(0, 0, x, h, OVL_RGBA(0, 0, 0, 255)); ovl_rect(x + dw, 0, w - x - dw, h, OVL_RGBA(0, 0, 0, 255)); }
-        if (y > 0) { ovl_rect(0, 0, w, y, OVL_RGBA(0, 0, 0, 255)); ovl_rect(0, y + dh, w, h - y - dh, OVL_RGBA(0, 0, 0, 255)); }
-    }
-    ovl_image_tint((const unsigned char *)mem + PAGES_PIXELS + (size_t)shown * PAGES_PICTURE, (unsigned)iw, (unsigned)ih, version, 0, 0,
-                   (float)iw, (float)ih, x, y, dw, dh, OVL_RGBA(255, 255, 255, (unsigned)(in * 255)), in < 1);   /* (then under the quads: a message stays readable) */
+    float x = floorf((w - dw) / 2), y = floorf((h - dh) / 2), a = ease(in);
+    unsigned black = OVL_RGBA(0, 0, 0, (unsigned)(a * 255 + 0.5f));   /* (a wider picture: black beside the pages) */
+    if (x > 0) { ovl_rect(0, 0, x, h, black); ovl_rect(x + dw, 0, w - x - dw, h, black); }
+    if (y > 0) { ovl_rect(0, 0, w, y, black); ovl_rect(0, y + dh, w, h - y - dh, black); }
+    /* (it comes a little way down into its place and leaves the same way, as the news window does: gpu_menu.c news_slide) */
+    ovl_page((const unsigned char *)mem + PAGES_PIXELS + (size_t)shown * PAGES_PICTURE, (unsigned)iw, (unsigned)ih, version,
+             x, y - (1 - a) * SLIDE * h, dw, dh, a);
 }
 
 void pages_key(int vk, int down, int repeat, int mods) { if (open_) note(PAGES_NOTE_KEY, vk, down ? repeat ? 2 : 1 : 0, mods); }

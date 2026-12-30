@@ -1,5 +1,5 @@
 """The launcher's pages in the game's window (runtime/gpu_pages.h, gpu_menu.c player_opens): opened in place of the settings menu,
-their picture taken from the launcher, pads, keys and the pointer passed on, away by themselves as a match begins, and the
+their picture taken from the launcher and faded in and out over the darkened game, pads, keys and the pointer passed on, away by themselves as a match begins, and the
 settings menu as before without a launcher. The game is lobbymenutest (tools/dev), the launcher made up here. Loopback only."""
 import os
 import re
@@ -20,6 +20,7 @@ from test_lobby_menu import HAVE_CLANG, Menu, build  # noqa: E402
 HEADER = (ROOT / 'runtime' / 'gpu_pages.h').read_text(encoding='utf-8')
 W, H, PIXELS = 2560, 1440, 8192
 PICTURE = W * H * 4
+DARK, FADE = (int(re.search(rf'\b{n} = (\d+)', HEADER)[1]) for n in ('PAGES_DARK', 'PAGES_FADE_MS'))
 SIZE = PIXELS + 3 * PICTURE
 MAGIC = 0x4750534F
 OPEN, CLOSED, FRAME, KEY, CHAR, MOUSE = range(1, 7)
@@ -148,6 +149,153 @@ class GamePages(unittest.TestCase):
         at, right = 65534 // 4, 1919 * 65534 // 1920
         self.assertEqual(l.said()[1:], [(MOUSE, at, at, 0), (MOUSE, at, at, 1), (MOUSE, right, at, 0), (MOUSE, right, at, 2),
                                         (MOUSE, 65535, 65535, 6), (KEY, 65, 1, 1), (KEY, 65, 0, 0), (CHAR, 233, 0, 0)])
+
+    def fade(self, m, secs, fps=60):
+        """That many seconds of presents: [(ms, up, input held back, the game's darkness, the page's alpha, pixels above its place)]."""
+        n = int(m.ask(f'fade {secs} {fps}').split()[1])
+        return [tuple(float(x) for x in m.answer().split()) for _ in range(n)]
+
+    def asked(self, l, m):
+        """Opened by the main menu's button, the launcher's first picture there a present later (one from before they open is none)."""
+        m.ok('ask')
+        self.fade(m, 1 / 60)
+        l.picture(320, 180, (1, 2, 3, 255))
+
+    def rises(self, rows, i, to, fps):
+        """Row i goes up without a step back, slowly at both ends, and is there within the fade's time and a present."""
+        got = [r[i] for r in rows]
+        self.assertGreater(got[0], 0)
+        self.assertEqual((got, got[-1]), (sorted(got), to))
+        there = got.index(to)
+        self.assertGreaterEqual(there, 4 if fps == 30 else 9)
+        self.assertLessEqual(rows[there][0], FADE + 1)
+
+    def test_coming_in(self):
+        for fps in (30, 60, 120):
+            with self.subTest(fps=fps):
+                l, m = self.start()
+                m.ok('ask')   # (the main menu's button)
+                rows = self.fade(m, 0.4, fps)
+                self.assertTrue(all(r[1:3] == (1, 1) and r[4] == 0 for r in rows))
+                self.rises(rows, 3, DARK, fps)   # (from the very first present on)
+                l.picture(320, 180, (1, 2, 3, 255))
+                rows = self.fade(m, 0.4, fps)
+                self.assertTrue(all(r[3] == DARK for r in rows))
+                self.rises(rows, 4, 255, fps)
+                above = [r[5] for r in rows]
+                self.assertEqual((above, above[-1]), (sorted(above, reverse=True), 0))
+                self.assertTrue(20 < above[0] < 40, above[0])
+
+    def test_a_late_picture_and_a_slow_present(self):
+        l, m = self.start()
+        m.ok('ask')
+        self.assertEqual(self.fade(m, 2.8)[-1][1:5], (1, 1, DARK, 0))
+        l.picture(320, 180, (1, 2, 3, 255))
+        rows = self.fade(m, 1, 5)   # (200 ms a present: it still comes in over several)
+        self.assertEqual([r[4] for r in rows], sorted(r[4] for r in rows))
+        self.assertGreaterEqual(sum(0 < r[4] < 255 for r in rows), 4)
+        self.assertEqual(rows[-1][1], 1)   # (more than 3 s now, and no settings menu: there is a picture)
+        m.ok('ask')
+        self.assertEqual((self.pages(m)[0], self.menu(m)), (1, 0))
+
+    def test_no_picture_in_three_seconds(self):
+        l, m = self.start()
+        m.ok('ask')
+        rows = self.fade(m, 3.2)
+        up = [r[0] for r in rows if r[1]]
+        self.assertTrue(2950 < up[-1] < 3050, up[-1])
+        self.assertTrue(all(r[2] for r in rows))
+        self.assertEqual(self.menu(m), 1)
+
+    def test_going_out(self):
+        for fps in (30, 60, 120):
+            with self.subTest(fps=fps):
+                l, m = self.start()
+                m.ok('ask')
+                self.fade(m, 0.3)
+                l.picture(320, 180, (1, 2, 3, 255))
+                self.fade(m, 0.3)
+                l.order(CLOSE)
+                rows = self.fade(m, 0.4, fps)
+                self.assertTrue(all(r[1] == 0 for r in rows))
+                seen = [r for r in rows if r[3] or r[4]]
+                self.assertLessEqual(len(seen), FADE * fps // 1000 + 1)
+                self.assertGreaterEqual(sum(0 < r[4] < 255 for r in seen), 4 if fps == 30 else 9)
+                for i in (3, 4):
+                    self.assertEqual([r[i] for r in rows], sorted((r[i] for r in rows), reverse=True))
+                self.assertTrue(all(r[2] for r in seen))
+                self.assertFalse(any(r[2] for r in rows[len(seen) + 1:]))   # (at the latest one present after the last darkness)
+                self.assertEqual([x[0] for x in l.said()], [OPEN, CLOSED])
+
+    def test_a_press_while_they_go(self):
+        for button in ('A', 'X', 'MINUS', 'UP'):   # (X and -: the settings menu's keys know them not)
+            with self.subTest(button=button):
+                l, m = self.start()
+                self.asked(l, m)
+                self.fade(m, 0.3)
+                l.order(CLOSE)
+                self.fade(m, 0.1)
+                m.ok(f'pad {button} 0')
+                self.assertTrue(all(r[2] for r in self.fade(m, 0.5)))   # (held still: not a press in the game's menu)
+                m.ok('pad - 0')
+                self.assertEqual(self.fade(m, 0.02)[0][2], 0)
+
+    def test_turning_round(self):
+        l, m = self.start()
+        self.asked(l, m)
+        a = self.fade(m, 0.1)
+        l.order(CLOSE)
+        b = self.fade(m, 0.05)
+        m.ok('ask')
+        c = self.fade(m, 0.05)
+        l.picture(640, 360, (1, 2, 3, 255))
+        d = self.fade(m, 0.3)
+        alphas, darks = ([r[i] for r in a + b + c + d] for i in (4, 3))
+        self.assertLess(max(abs(x - y) for x, y in zip(alphas, alphas[1:])), 45)   # (no jump anywhere)
+        self.assertLess(max(abs(x - y) for x, y in zip(darks, darks[1:])), 40)
+        self.assertTrue(all(r[2] for r in a + b + c + d))
+        self.assertLess(c[-1][4], b[-1][4])   # (the old picture goes on leaving)
+        self.assertEqual(d[-1][3:], (DARK, 255, 0))
+
+    def test_a_match_does_not_wait(self):
+        l, m = self.start()
+        self.asked(l, m)
+        self.fade(m, 0.3)
+        l.order(CLOSE)
+        self.fade(m, 0.05)
+        m.ok('match 1')   # (as they leave)
+        self.assertEqual(self.fade(m, 0.02)[0][1:5], (0, 0, 0, 0))
+
+    def test_the_launcher_dies(self):
+        l, m = self.start()
+        self.asked(l, m)
+        self.fade(m, 0.3)
+        l.said()
+        l.game.shutdown(socket.SHUT_RDWR)
+        l.game.close()
+        m.ok('pad A 0')
+        rows = self.fade(m, 0.4)
+        self.assertGreaterEqual(sum(0 < r[4] < 255 for r in rows), 9)
+        self.assertEqual(rows[-1][1:5], (0, 1, 0, 0))   # (gone, and A is still held)
+        m.ok('pad - 0')
+        self.assertEqual(self.fade(m, 0.02)[0][2], 0)
+
+    def test_what_a_page_lets_through(self):
+        """The game darkened behind a page's clear parts, the colours multiplied by the alpha as the launcher paints them."""
+        l, m = self.start()
+        out = Path(l.file.parent, 'shot')
+        def pixel():
+            m.ok(f'shot {out}')
+            return tuple(out.read_bytes()[:3])
+        game = pixel()
+        m.ok('ask')
+        self.fade(m, 0.3)
+        dark = tuple(c * (255 - DARK) / 255 for c in game)
+        for rgba in ((0, 0, 0, 0), (100, 50, 0, 128), (10, 20, 30, 255)):
+            l.picture(320, 180, rgba)
+            self.fade(m, 0.3)
+            for got, page, behind in zip(pixel(), rgba, dark):
+                self.assertAlmostEqual(got, page + behind * (255 - rgba[3]) / 255, delta=1.5)
 
     def test_closing(self):
         l, m = self.start()

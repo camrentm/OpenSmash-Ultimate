@@ -11,6 +11,17 @@
  *                     exchange of `middle`.
  *   the pipe          game to launcher, PagesNote after PagesNote (a Windows named pipe; elsewhere a Unix socket). Written
  *                     without ever waiting: a launcher that hangs costs pages, never a frame.
+ *
+ * The pixels: 8 bits a channel, the colours already multiplied by the alpha (premultiplied, as the launcher's Skia paints), in
+ * both renderers' windows (gpu_overlay.h ovl_page). The game's own picture lies behind, darkened by black at PAGES_DARK / 255:
+ * where a page's alpha is below 255 it shows through, moving. Opaque pages (alpha 255 everywhere) cover it. Beside a page of
+ * another shape than the window it is black.
+ *
+ * Opening, the game darkens from the first frame on, and the first picture, whenever it comes, fades and slides in over
+ * PAGES_FADE_MS; closing, the last one goes the same way back. The launcher does nothing for it: it is told PAGES_NOTE_CLOSED as
+ * the closing begins, may stop painting then, and its last picture stays the game's until it is gone. The game's own input
+ * stays held back until then, and until what is held is let go.
+ *
  * Without it, or once the launcher is gone, the settings menu (gpu_menu.c) opens as before. macOS: not yet (its overlay draws
  * no pictures: macos/gpu_metal_overlay.m). */
 #pragma once
@@ -19,6 +30,7 @@
 enum { PAGES_MAGIC = 0x4750534F, PAGES_VERSION = 1, PAGES_W = 2560, PAGES_H = 1440, PAGES_PADS = 8, PAGES_ORDERS = 32,
        PAGES_PIXELS = 8192, PAGES_PICTURE = PAGES_W * PAGES_H * 4, PAGES_SIZE = PAGES_PIXELS + 3 * PAGES_PICTURE };
 
+enum { PAGES_DARK = 200, PAGES_FADE_MS = 180 };
 enum { PAGES_FRESH = 4 };   /* (middle's flag: finished since the game last took one) */
 typedef struct PagesPad {   /* 192 bytes */
     char name[96], type[24], guid[40];
@@ -54,11 +66,15 @@ enum { PAGES_ORDER_CLOSE = 1,
 
 int pages_here(void);         /* a launcher that can draw them is behind this game */
 int pages_open(int at);       /* 1: they open (or are open); 0: not here */
-void pages_close(int match);
+void pages_close(int match);  /* (they fade out; at once for a match, which needs its picture and its input) */
 int pages_up(void);           /* open: keys, pads and the pointer are theirs */
+int pages_leaving(void);      /* closed, and their last picture still going: the game gets no input yet */
+void pages_cut(void);         /* what is still leaving is gone at once: something else takes its place */
+float pages_dark(void);       /* how far the game has darkened, 0..1 */
+int pages_picture(void);      /* a picture of theirs is on the screen */
 /* At each present, before the overlay (menu_frame): sends the frame and the pads; returns the launcher's next order, 0 none. */
 int pages_frame(const PadInfo pads[PAD_SLOTS]);
-int pages_waiting(void);      /* open for a while without a picture: the settings menu instead */
+int pages_waiting(void);      /* open for three seconds without a picture: the settings menu instead */
 void pages_draw(float w, float h);
 void pages_key(int vk, int down, int repeat, int mods);
 void pages_char(unsigned c);

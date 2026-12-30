@@ -15,7 +15,7 @@
  * Commands (a line each), and their answers:
  *   key NAME [N]   press a key N times (ESC UP DOWN LEFT RIGHT ENTER BKSP TAB SHTAB DEL PGUP PGDN), a frame after each: "ok"
  *   pad BUTTONS [N] press pad 1's buttons (A B X Y L R PLUS UP DOWN LEFT RIGHT, joined by +) N times: held a frame,
- *                  let go a frame: "ok"
+ *                  let go a frame: "ok". N 0: held from the next frame on, until another "pad" ("pad - 0": let go)
  *   type TEXT      type the characters (5: the Lobby page), then a frame: "ok"
  *   frame SECS     the menu's frames for that long, as the vsync thread runs them (0: one): "ok"
  *   rows           a frame, then "rows OPEN PAGE SEL N FOOT" (FOOT: 1 on Restart game, 2 on Quit game, else 0) and N
@@ -47,6 +47,12 @@
  *   match 0|1      an online match set up or under way (net_match_now), then a frame: "ok"
  * With SSBU_PAGES set, the launcher's pages (runtime/gpu_pages.h) in place of the menu:
  *   show SECS      presents (menu_frame, then menu_draw) at 60 a second for that long: "show PRESENTS PICTURES"
+ *   ask            the main menu's OpenSmash button pressed (menu_request_open; taken by the next present): "ok"
+ *   fade SECS FPS  presents for that long, FPS a second by a clock of their own: "fade N", then N lines "MS UP BLOCKS DARK
+ *                  ALPHA RISE": the time since the first, whether the pages are up, whether the game's input is held back, the
+ *                  black over the game and the page's alpha (0..255), and how far above its place the page is (pixels of 1080)
+ *   shot FILE      menu_draw's shapes and page (no letters) composed over a made-up picture of the game at 960 x 540, as the
+ *                  renderers blend them, into FILE (RGB bytes): "ok"
  *   pages [FILE]   a present, then "pages UP W H" (0 x 0: no picture yet), the picture as RGBA bytes into FILE
  *   raw HEX [LX LY RX RY]   player 1's pad with those controls held (PadInfo raw, axis) until the next raw: "ok"
  *   vkey VK DOWN [MODS]   a key as the window passes it: "vkey TAKEN"
@@ -79,17 +85,22 @@ static const char *const FILES[CONFIG_FILES] = {"display.ini", "controllers.ini"
                                                 "online_name.txt", "online_direct.txt", "online_protocol.txt",
                                                 "online_rollback.txt", "online_delay.txt"};
 const char *config_path(enum ConfigFile file) { return (unsigned)file < CONFIG_FILES ? FILES[file] : NULL; }   /* (this folder's) */
+static u64 clock_held, clock_ahead;   /* (fade: the presents' own clock, so a busy computer changes no number; then that far ahead) */
 #ifdef _WIN32
 u64 rt_now_ns(void) {
     static LARGE_INTEGER freq, t0;
     LARGE_INTEGER t;
     if (!freq.QuadPart) { QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&t0); }
     QueryPerformanceCounter(&t);
-    return (u64)((double)(t.QuadPart - t0.QuadPart) * 1e9 / (double)freq.QuadPart);
+    return clock_held ? clock_held : (u64)((double)(t.QuadPart - t0.QuadPart) * 1e9 / (double)freq.QuadPart) + clock_ahead;
 }
 int gfx_adapter_names(char names[][64], int max) { (void)names; (void)max; return 0; }
 #else
-u64 rt_now_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (u64)t.tv_sec * 1000000000ull + (u64)t.tv_nsec; }
+u64 rt_now_ns(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return clock_held ? clock_held : (u64)t.tv_sec * 1000000000ull + (u64)t.tv_nsec + clock_ahead;
+}
 int rt_upnp_add(u16 port_, const char *lan, const char *what, char *pub, size_t n) { (void)port_; (void)lan; (void)what; (void)pub; (void)n; return 2; }
 void rt_upnp_remove(void) {}
 SHORT GetAsyncKeyState(int vk) { (void)vk; return 0; }   /* (no keys held: the window's) */
@@ -244,7 +255,23 @@ void ldn_list_end(u32 seq) { (void)seq; }
 static char drawn[64][700];
 static int ndrawn, drawing;
 static FILE *shapes;
-void ovl_rect(float x, float y, float w, float h, unsigned color) { if (shapes) fprintf(shapes, "R %.1f %.1f %.1f %.1f %08x\n", x, y, w, h, color); }
+static struct { unsigned dark, alpha; float rise; } faded;   /* (fade: what the frame drew) */
+static unsigned char (*canvas)[3];                             /* (shot) */
+enum { CANVAS_W = 960, CANVAS_H = 540 };
+/* one pixel: straight alpha as the quads', or already multiplied as ovl_page's (gpu_overlay.c blend, page_blend) */
+static void put_pixel(int x, int y, const float c[4], int multiplied) {
+    if (x < 0 || y < 0 || x >= CANVAS_W || y >= CANVAS_H) return;
+    unsigned char *p = canvas[y * CANVAS_W + x];
+    for (int i = 0; i < 3; i++) p[i] = (unsigned char)(c[i] * (multiplied ? 1 : c[3]) + (float)p[i] * (1 - c[3]) + 0.5f);
+}
+void ovl_rect(float x, float y, float w, float h, unsigned color) {
+    if (w >= 1920 && h >= 1080 && !(color & 0xFFFFFF)) faded.dark = color >> 24;
+    if (canvas) {
+        const float c[4] = {(float)(color & 255), (float)(color >> 8 & 255), (float)(color >> 16 & 255), (float)(color >> 24) / 255};
+        for (int j = (int)y; j < (int)(y + h); j++) for (int i = (int)x; i < (int)(x + w); i++) put_pixel(i, j, c, 0);
+    }
+    if (shapes) fprintf(shapes, "R %.1f %.1f %.1f %.1f %08x\n", x, y, w, h, color);
+}
 float ovl_text(float x, float y, float size, unsigned color, const char *s) {
     if (shapes) {   /* (its lines one by one; the return is the y below the last, as gpu_overlay.c's) */
         for (;; s++) {
@@ -267,7 +294,20 @@ void ovl_image(const unsigned char *rgba, unsigned w, unsigned h, unsigned versi
 static struct { const unsigned char *rgba; unsigned w, h, version, count; } seen;   /* (the picture drawn last) */
 void ovl_image_tint(const unsigned char *rgba, unsigned w, unsigned h, unsigned version, float sx, float sy, float sw, float sh, float x,
                     float y, float dw, float dh, unsigned color, int over) {
-    (void)sx; (void)sy; (void)sw; (void)sh; (void)x; (void)y; (void)dw; (void)dh; (void)color; (void)over;
+    (void)rgba; (void)w; (void)h; (void)version; (void)sx; (void)sy; (void)sw; (void)sh; (void)x; (void)y; (void)dw; (void)dh; (void)color; (void)over;
+}
+void ovl_page(const unsigned char *rgba, unsigned w, unsigned h, unsigned version, float x, float y, float dw, float dh, float alpha) {
+    faded.alpha = (unsigned)(alpha * 255 + 0.5f);
+    faded.rise = -y;
+    if (canvas)
+        for (int j = 0; j < CANVAS_H; j++)
+            for (int i = 0; i < CANVAS_W; i++) {
+                float u = ((float)i + 0.5f - x) / dw, v = ((float)j + 0.5f - y) / dh;
+                if (u < 0 || v < 0 || u >= 1 || v >= 1) continue;
+                const unsigned char *p = rgba + ((size_t)(v * (float)h) * w + (size_t)(u * (float)w)) * 4;
+                const float c[4] = {p[0] * alpha, p[1] * alpha, p[2] * alpha, p[3] * alpha / 255};
+                put_pixel(i, j, c, 1);
+            }
     if (version != seen.version) seen.count++;
     seen.rgba = rgba; seen.w = w; seen.h = h; seen.version = version;
 }
@@ -426,13 +466,14 @@ static void cmd_pad(const char *names, int n) {
     u64 held = 0;
     char copy[200];
     snprintf(copy, sizeof copy, "%s", names);
-    for (char *t = strtok(copy, "+"); t; t = strtok(NULL, "+")) {
+    for (char *t = strtok(copy, "+"); t && strcmp(names, "-"); t = strtok(NULL, "+")) {
         u64 bit = 0;
         for (u32 i = 0; i < sizeof B / sizeof *B; i++) if (!strcmp(t, B[i].name)) bit = B[i].bit;
         if (!bit) { say("error"); return; }
         held |= bit;
     }
     fake_pad.connected = 1;
+    if (!n) fake_pad.buttons = held;
     for (int i = 0; i < n; i++) {
         fake_pad.buttons = held;
         frame();
@@ -509,6 +550,41 @@ int main(int argc, char **argv) {
                 while (GetTickCount64() - t0 < presents * 1000 / 60) Sleep(1);
             } while (GetTickCount64() - t0 < (u64)(secs * 1000));
             say("show %u %u", (unsigned)presents, seen.count - before);
+        }
+        else if (!strcmp(what, "ask")) { menu_request_open(); say("ok"); }
+        else if (!strcmp(what, "fade")) {
+            static struct { double ms; int up, blocks; unsigned dark, alpha; float rise; } f[1024];
+            int fps = 60, k = 0;
+            sscanf(line, "fade %lf %d", &secs, &fps);
+            u64 t0 = rt_now_ns();
+            for (; k < (int)(secs * fps + 0.5) && k < 1024; k++) {
+                clock_held = t0 + (u64)k * 1000000000ull / (u64)fps;
+                memset(&faded, 0, sizeof faded);
+                frame();
+                if (menu_visible()) menu_draw(1920, 1080);
+                f[k].ms = (double)(clock_held - t0) / 1e6; f[k].up = pages_up(); f[k].blocks = menu_blocks_input();
+                f[k].dark = faded.dark; f[k].alpha = faded.alpha; f[k].rise = faded.rise;
+            }
+            t0 += (u64)k * 1000000000ull / (u64)fps;
+            clock_held = 0;
+            clock_ahead += t0 - rt_now_ns();
+            say("fade %d", k);
+            for (int i = 0; i < k; i++) say("%.1f %d %d %u %u %.2f", f[i].ms, f[i].up, f[i].blocks, f[i].dark, f[i].alpha, f[i].rise);
+        }
+        else if (!strcmp(what, "shot") && sscanf(line, "shot %399s", arg) == 1) {
+            static unsigned char picture[CANVAS_W * CANVAS_H][3];
+            for (int i = 0; i < CANVAS_W * CANVAS_H; i++) {   /* (a sky over a chequered floor) */
+                int x = i % CANVAS_W, y = i / CANVAS_W, light = (x / 60 + y / 60) % 2;
+                picture[i][0] = (unsigned char)(y < 360 ? 90 : light ? 220 : 120);
+                picture[i][1] = (unsigned char)(y < 360 ? 120 + y / 4 : light ? 190 : 90);
+                picture[i][2] = (unsigned char)(y < 360 ? 230 : 60);
+            }
+            canvas = picture;
+            if (menu_visible()) menu_draw(CANVAS_W, CANVAS_H);
+            canvas = NULL;
+            FILE *o = fopen(arg, "wb");
+            if (o) { fwrite(picture, 3, CANVAS_W * CANVAS_H, o); fclose(o); }
+            say(o ? "ok" : "error");
         }
         else if (!strcmp(what, "pages")) {
             seen.w = seen.h = 0;

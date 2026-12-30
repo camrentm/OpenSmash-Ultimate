@@ -378,9 +378,11 @@ Settings > Game > Open straight into the game (`launcher.ini` `in_game`, off by 
 launcher and the game one program: the launcher starts the game as it opens and stays hidden behind it, and Esc or Home opens the
 launcher's own pages in the game's window. The launcher paints them on the processor into shared memory, and the game draws them as
 it draws its settings menu ([gpu_pages.h](../runtime/gpu_pages.h) has the layout and the messages); controllers, keys and the mouse go
-the other way. Nothing is painted while they are closed. The OpenSmash button on the main menu opens a menu of its own
-(`Visuals/Hub.cs`), which leads to every page. The launcher's top bar is left out there, and back leads from a page to that menu and from
-it to the game. In and around a match, and without a launcher (`SSBU_PAGES` not set), the
+the other way. Nothing is painted while they are closed. The game's picture darkens from the first frame after the press, and the
+launcher's first picture, whenever it comes, fades and slides into its place over 180 ms (`PAGES_FADE_MS`, on the news window's curve);
+closing goes the same way back with the last picture, by the clock at any frame rate, and the game gets its input back in the frame
+in which it is gone, once nothing is held. A match that begins cuts it short. The pictures are premultiplied RGBA: where a page's alpha
+is below 255 the darkened game shows through, in both renderers. The OpenSmash button on the main menu opens a menu of its own (`Visuals/Hub.cs`), which leads to every page. The launcher's top bar is left out there, and back leads from a page to that menu and from it to the game. In and around a match, and without a launcher (`SSBU_PAGES` not set), the
 settings menu of `gpu_menu.c` opens as before. What needs the game closed, such as another way to play, adding mods or an update,
 asks, ends the game and goes on in the launcher's window in its place. Windows and Linux; on macOS the switch does nothing yet.
 

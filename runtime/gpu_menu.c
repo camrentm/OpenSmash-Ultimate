@@ -60,7 +60,7 @@ static volatile int open_, releasing;
 static volatile int news_open_;   /* the news window (below) */
 static volatile int wait_on;      /* the wait for the shaders before the first picture (menu_shader_wait) */
 int menu_is_open(void) { return open_ || news_open_ || wait_on || pages_up(); }   /* (the window's keys and pointer come here: the news window's too) */
-int menu_blocks_input(void) { return open_ || news_open_ || wait_on || releasing || pages_up(); }
+int menu_blocks_input(void) { return open_ || news_open_ || wait_on || releasing || pages_up() || pages_leaving(); }
 
 /* ---- messages ------------------------------------------------------------------------- */
 static SRWLOCK toast_lock = SRWLOCK_INIT;
@@ -209,7 +209,7 @@ static void private_play_notices(void)
 int menu_visible(void)
 {
     private_play_notices();
-    return open_ || news_open_ || wait_on || pages_up() || (toast_until && (toast_until == 1 || GetTickCount64() < toast_until)); }
+    return open_ || news_open_ || wait_on || pages_up() || pages_leaving() || (toast_until && (toast_until == 1 || GetTickCount64() < toast_until)); }
 
 /* ---- keys from the window's thread ---------------------------------------------------- */
 static volatile LONG q[64], q_head, q_tail;
@@ -659,6 +659,7 @@ static void open_menu(void)
     if (SUB_PAGE(page))
         page = P_PADS;
     open_ = 1;
+    pages_cut(); /* (the launcher's pages, still leaving: this takes their place) */
     fprintf(stderr, "[menu] open\n");
 }
 
@@ -2836,9 +2837,11 @@ static u32 glyph_held;       /* (a bit a slot with a button held) */
 /* Every pad's buttons as the menu's: the d-pad or left stick, A, B, L/ZL, R/ZR, Y, +. */
 static void quit_now(void);
 static void wait_input(u64 nb);
+static u64 pad_buttons; /* (every button held on any pad, as pad_nav saw them last) */
 static u64 pad_nav(int *combo, u32 *guide)
 {
     u64 nb = 0;
+    pad_buttons = 0;
     *combo = 0;
     *guide = 0;
     for (u32 s = 0; s < PAD_SLOTS; s++)
@@ -2847,6 +2850,7 @@ static u64 pad_nav(int *combo, u32 *guide)
         if (!pad_get(s, &p))
             continue;
         u64 b = p.buttons;
+        pad_buttons |= b;
         if (b & 1ull << 13 || p.ly > 16384)
             nb |= NB_UP;
         if (b & 1ull << 15 || p.ly < -16384)
@@ -3752,7 +3756,11 @@ int menu_frame(int *overlay, int f3)
     if (InterlockedExchange(&open_request, 0) && !open_ && !pages_up())
         toggle = 1, at = PAGES_AT_BUTTON; /* (the game asked: opens as the Home button does, the press that asked not a press in it) */
     int shot = script_events() || (f3 && (open_ || pages_up()));
+    if (pages_up() || pages_leaving())
+        releasing = 2; /* (however they end, a launcher that dies too: the game gets input back once nothing is held) */
     int order = pages_frame(pads);
+    if (pages_leaving() && match_near())
+        pages_cut();
     if (order == PAGES_ORDER_QUIT)
         quit_now();
     if (order == PAGES_ORDER_SETTINGS)
@@ -3763,7 +3771,6 @@ int menu_frame(int *overlay, int f3)
         if (toggle || order == PAGES_ORDER_CLOSE || asked || none || match)
         {
             pages_close(match);
-            releasing = 1;
             nav_held = news_held = news_y_held = nb;
             mouse_held = 0;
             if (none)
@@ -3998,7 +4005,8 @@ int menu_frame(int *overlay, int f3)
         nav_held = nb;
         nhits = 0;
     }
-    if (releasing && !open_ && !news_open_ && !pages_up() && !nb && !keys_held())
+    /* (a button pressed while the launcher's pages were leaving and still held is no press in the game either, whichever it is) */
+    if (releasing && !open_ && !news_open_ && !pages_up() && !pages_leaving() && !nb && !keys_held() && !(releasing == 2 && pad_buttons))
         releasing = 0;
     if (osk_scripted && (osk_state == 3 || osk_state == 4))
     { /* (SSBU_MENU_OSK's keyboard: nobody waits for it) */
@@ -5040,13 +5048,23 @@ void menu_draw(float w, float h)
         wait_draw(w, h);
         return;
     }
-    pages_draw(w, h);
-    if (pages_up())
-    {
-        draw_toast(w, h, h / 1080.0f);
+    float s = h / 1080.0f;
+    static int tab_gone; /* (the launcher's pages were over the NEWS tab's place) */
+    if (pages_up() || pages_leaving())
+    { /* the tab leaves upwards as the game darkens; no longer drawn once their picture is there (one picture a frame) */
+        float up = pages_dark();
+        tab_gone = pages_picture();
+        if (!tab_gone && up < 1 && news_tab_up())
+        {
+            ovl_rect(0, 0, NEWS_BAR_W * s, NEWS_BAR_H * s, OVL_RGBA(0, 0, 0, (unsigned)(255 * (1 - up))));
+            news_pic_alpha = 1 - up;
+            news_tab_draw(w, h, s, -up * (48 * 1.35f * s + 4 * s));
+            news_pic_alpha = 1;
+        }
+        pages_draw(w, h);
+        draw_toast(w, h, s);
         return;
     }
-    float s = h / 1080.0f;
     static int entries_seen;
     static ULONGLONG on_menu_since;
     static int entry_wait = NEWS_ENTRY_WAIT_MS;
@@ -5061,6 +5079,12 @@ void menu_draw(float w, float h)
         entry_wait = back ? NEWS_BACK_WAIT_MS : entries > 1 ? NEWS_REENTRY_WAIT_MS : NEWS_ENTRY_WAIT_MS;
         fprintf(stderr, "[news] tab entry %d, wait %d ms\n", entries, entry_wait);
         fflush(stderr);
+    }
+    if (tab_gone)
+    { /* (back from the launcher's pages: it slides in again, as it came) */
+        tab_gone = 0;
+        on_menu_since = GetTickCount64();
+        entry_wait = 0;
     }
     float k = 1; /* the entry: 0 while the tab waits, then 0 to 1 as it slides in (smoothstep) */
     if (on_menu)
@@ -5500,6 +5524,6 @@ int menu_run_open(void)
     { /* (the next present takes the request and opens it; one that can't open leaves neither set) */
         gfx_present_again();
         Sleep(16);
-    } while (open_request || open_ || pages_up());
+    } while (open_request || open_ || pages_up() || pages_leaving());
     return 1;
 }

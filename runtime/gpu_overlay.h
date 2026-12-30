@@ -24,10 +24,11 @@ unsigned overlay_quads(unsigned w, unsigned h, int show, const char *detail, con
 const unsigned char *overlay_coverage(unsigned *w, unsigned *h);
 /* The picture ovl_image asked for this frame (after overlay_quads): its parts' vertices (6 each: u, v 0..1, colour
  * the tint), pixels and version; returns the number of vertices, 0 when none. The first *under of them go under the
- * quads, the rest over them. */
+ * quads, the rest over them. page: ovl_page's: the first *page of the quads' vertices go under the picture, whose colours are
+ * already multiplied by its alpha (blended ONE, INV_SRC_ALPHA); -1: another picture, blended as the quads. */
 #define OVL_IMAGE_PARTS 24
 unsigned overlay_image(OverlayVertex v[OVL_IMAGE_PARTS * 6], unsigned *under, const unsigned char **rgba, unsigned *w, unsigned *h,
-                       unsigned *version);
+                       unsigned *version, int *page);
 #endif
 
 /* For menu_draw, in the picture's pixels (0, 0 its top left): a rectangle, and a line of text
@@ -47,3 +48,6 @@ void ovl_image(const unsigned char *rgba, unsigned w, unsigned h, unsigned versi
 /* The same, its pixels multiplied by color (0xAABBGGRR); over: drawn over the quads (in order) instead of under them. */
 void ovl_image_tint(const unsigned char *rgba, unsigned w, unsigned h, unsigned version, float sx, float sy, float sw, float sh, float x,
                     float y, float dw, float dh, unsigned color, int over);
+/* The launcher's page (gpu_pages.h; not on macOS), the whole picture in (x, y, dw x dh) at alpha 0..1: over everything drawn so
+ * far this frame, under what comes after. Its colours are already multiplied by its alpha, unlike ovl_image's. */
+void ovl_page(const unsigned char *rgba, unsigned w, unsigned h, unsigned version, float x, float y, float dw, float dh, float alpha);
