@@ -120,7 +120,10 @@ public sealed partial class MainWindow
         _ownPlace = (_stateBefore ?? WindowState, _placeBefore, Width, Height);
         bool whole = Screens.All.Any(s => s.Bounds.X == corner.X && s.Bounds.Y == corner.Y && s.Bounds.Width == inner.Right && s.Bounds.Height == inner.Bottom);
         double scale = Screens.ScreenFromPoint(corner)?.Scaling ?? 1;
-        (_stateBefore, _placeBefore) = (whole ? WindowState.FullScreen : WindowState.Normal, corner);
+        // (a window's place is its frame's, and the frame's unseen edge lies left of the page: 9 points on the first real try. The page goes where the game's picture was)
+        var mine = new PixelPoint(); var place = corner;
+        if (!whole && TryGetPlatformHandle()?.Handle is { } handle && handle != IntPtr.Zero && ClientToScreen(handle, ref mine)) place = new PixelPoint(corner.X - (mine.X - Position.X), corner.Y - (mine.Y - Position.Y));
+        (_stateBefore, _placeBefore) = (whole ? WindowState.FullScreen : WindowState.Normal, place);
         if (whole) Position = corner; else (Width, Height) = (inner.Right / scale, inner.Bottom / scale);
     }
     /// <summary>hidden behind the next game: the place it had of its own is its own again</summary>
