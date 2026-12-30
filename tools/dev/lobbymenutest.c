@@ -44,6 +44,14 @@
  *   cornerhit X Y  whether a hand there is on it, as drawn last: "cornerhit 0|1"
  *   livepicks      the same page over a running game (menu_picks_open, live), two modes: "ok"; livedone: "livedone
  *                  OK ONS" once it is answered, "livedone -1" before
+ *   match 0|1      an online match set up or under way (net_match_now), then a frame: "ok"
+ * With SSBU_PAGES set, the launcher's pages (runtime/gpu_pages.h) in place of the menu:
+ *   show SECS      presents (menu_frame, then menu_draw) at 60 a second for that long: "show PRESENTS PICTURES"
+ *   pages [FILE]   a present, then "pages UP W H" (0 x 0: no picture yet), the picture as RGBA bytes into FILE
+ *   raw HEX [LX LY RX RY]   player 1's pad with those controls held (PadInfo raw, axis) until the next raw: "ok"
+ *   vkey VK DOWN [MODS]   a key as the window passes it: "vkey TAKEN"
+ *   text CODE      a typed character: "text TAKEN"
+ *   mouseup        the left button let go: "mouseup TAKEN"
  *   quit           ends (net_relay.c's exit handler sends LEAVE)
  * Anything else: "error". */
 #ifdef __APPLE__   /* (macos/platform.c has a menu_blocks_input of its own: the Mac program has no menu yet) */
@@ -150,9 +158,20 @@ static int cal_phase, cal_turned[2];   /* (cal <left> <right>: the directions, i
 void pad_cal_start(u32 slot) { (void)slot; cal_phase = PAD_CAL_CENTRE; }
 void pad_cal_stop(u32 slot) { (void)slot; cal_phase = PAD_CAL_OFF; }
 /* (no controllers; with LOBBYMENUTEST_PCPAD=1 (scaled) or 2 (a zone of its own), one GameCube adapter in PC mode as player 1) */
+static int fake_raw_on;    /* (raw) */
+static u32 fake_raw;
+static i32 fake_axis[4];
 static int fake_home;   /* (home: 1 let go, 2 held) */
 int pad_info(u32 slot, PadInfo *out) {
     memset(out, 0, sizeof *out);
+    if (!slot && fake_raw_on) {
+        out->connected = 1; out->usb_port = -1; out->raw = fake_raw;
+        memcpy(out->axis, fake_axis, sizeof fake_axis);
+        snprintf(out->name, sizeof out->name, "Stand-in pad");
+        snprintf(out->type, sizeof out->type, "xboxone");
+        snprintf(out->guid, sizeof out->guid, "030000005e0400008e02000000000000");
+        return 1;
+    }
     if (!slot && fake_home) { out->connected = 1; out->usb_port = -1; out->raw = fake_home > 1 ? 1u << PAD_RAW_GUIDE_BIT : 0; return 1; }
     const char *e = getenv("LOBBYMENUTEST_PCPAD");
     if (slot || !e || !*e) return 0;
@@ -245,10 +264,12 @@ void ovl_image(const unsigned char *rgba, unsigned w, unsigned h, unsigned versi
                float dw, float dh) {
     (void)rgba; (void)w; (void)h; (void)version; (void)sx; (void)sy; (void)sw; (void)sh; (void)x; (void)y; (void)dw; (void)dh;
 }
+static struct { const unsigned char *rgba; unsigned w, h, version, count; } seen;   /* (the picture drawn last) */
 void ovl_image_tint(const unsigned char *rgba, unsigned w, unsigned h, unsigned version, float sx, float sy, float sw, float sh, float x,
                     float y, float dw, float dh, unsigned color, int over) {
-    (void)rgba; (void)w; (void)h; (void)version; (void)sx; (void)sy; (void)sw; (void)sh; (void)x; (void)y; (void)dw; (void)dh;
-    (void)color; (void)over;
+    (void)sx; (void)sy; (void)sw; (void)sh; (void)x; (void)y; (void)dw; (void)dh; (void)color; (void)over;
+    if (version != seen.version) seen.count++;
+    seen.rgba = rgba; seen.w = w; seen.h = h; seen.version = version;
 }
 
 /* The game's news (gpu_news.c, not built here): no posts, no popup, never on the main menu. */
@@ -421,7 +442,8 @@ static void cmd_pad(const char *names, int n) {
     say("ok");
 }
 
-static int fight;
+static int fight, net_match;
+int net_match_now(void) { return net_match; }   /* (host.c's, not linked here) */
 int game_fight_on(void) { return fight; }      /* (hle_fight_test.c's, not linked here) */
 int game_fight_stale(void) { return 0; }
 
@@ -476,6 +498,41 @@ int main(int argc, char **argv) {
             say("ok");
         }
         else if (!strcmp(what, "fight")) { fight = atoi(line + 5); say("ok"); }
+        else if (!strcmp(what, "match")) { net_match = atoi(line + 5); frame(); say("ok"); }
+        else if (!strcmp(what, "show") && sscanf(line, "show %lf", &secs) == 1) {
+            u64 t0 = GetTickCount64(), presents = 0;
+            unsigned before = seen.count;
+            do {
+                frame();
+                menu_draw(1920, 1080);
+                presents++;
+                while (GetTickCount64() - t0 < presents * 1000 / 60) Sleep(1);
+            } while (GetTickCount64() - t0 < (u64)(secs * 1000));
+            say("show %u %u", (unsigned)presents, seen.count - before);
+        }
+        else if (!strcmp(what, "pages")) {
+            seen.w = seen.h = 0;
+            frame();
+            menu_draw(1920, 1080);
+            if (sscanf(line, "pages %399s", arg) == 1 && seen.w) {
+                FILE *f = fopen(arg, "wb");
+                if (f) { fwrite(seen.rgba, 4, (size_t)seen.w * seen.h, f); fclose(f); }
+            }
+            say("pages %d %u %u", pages_up(), seen.w, seen.h);
+        }
+        else if (!strcmp(what, "raw")) {
+            memset(fake_axis, 0, sizeof fake_axis);
+            sscanf(line, "raw %x %d %d %d %d", &fake_raw, &fake_axis[0], &fake_axis[1], &fake_axis[2], &fake_axis[3]);
+            fake_raw_on = 1;
+            say("ok");
+        }
+        else if (!strcmp(what, "vkey")) {
+            int down = 0, mods = 0;
+            sscanf(line, "vkey %i %d %d", &n, &down, &mods);
+            say("vkey %d", menu_window_key(n, down, 0, mods));
+        }
+        else if (!strcmp(what, "text")) say("text %d", menu_window_text((unsigned)atoi(line + 4)));
+        else if (!strcmp(what, "mouseup")) say("mouseup %d", menu_mouse_up());
         else if (!strcmp(what, "refused")) say("refused %d", menu_lobby_refused());
         else if (!strcmp(what, "old")) say("old %d", menu_too_old());
         else if (!strcmp(what, "present")) { menu_visible(); say("ok"); }   /* (as every present asks: private_play_notices) */

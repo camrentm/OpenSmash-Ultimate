@@ -32,6 +32,7 @@
 #include "gpu_news.h"
 #include "audio.h"
 #include "gpu_overlay.h"
+#include "gpu_pages.h"
 #include "gpu_renderer.h"
 #include "language.h"
 #include "ui_locale.h"
@@ -58,8 +59,8 @@ int gfx_adapter_names(char names[][64], int max); /* (gpu_d3d11.c) the graphics 
 static volatile int open_, releasing;
 static volatile int news_open_;   /* the news window (below) */
 static volatile int wait_on;      /* the wait for the shaders before the first picture (menu_shader_wait) */
-int menu_is_open(void) { return open_ || news_open_ || wait_on; }   /* (the window's keys and pointer come here: the news window's too) */
-int menu_blocks_input(void) { return open_ || news_open_ || wait_on || releasing; }
+int menu_is_open(void) { return open_ || news_open_ || wait_on || pages_up(); }   /* (the window's keys and pointer come here: the news window's too) */
+int menu_blocks_input(void) { return open_ || news_open_ || wait_on || releasing || pages_up(); }
 
 /* ---- messages ------------------------------------------------------------------------- */
 static SRWLOCK toast_lock = SRWLOCK_INIT;
@@ -208,7 +209,7 @@ static void private_play_notices(void)
 int menu_visible(void)
 {
     private_play_notices();
-    return open_ || news_open_ || wait_on || (toast_until && (toast_until == 1 || GetTickCount64() < toast_until)); }
+    return open_ || news_open_ || wait_on || pages_up() || (toast_until && (toast_until == 1 || GetTickCount64() < toast_until)); }
 
 /* ---- keys from the window's thread ---------------------------------------------------- */
 static volatile LONG q[64], q_head, q_tail;
@@ -224,7 +225,15 @@ static void push(LONG v)
 
 static volatile LONG open_request;   /* (menu_request_open: taken at the next menu_frame) */
 void menu_request_open(void) { InterlockedExchange(&open_request, 1); }
-void menu_key(int key) { push(key); }
+static volatile LONG mouse_at;
+static int pages_pointer(int what);
+void menu_key(int key)
+{
+    if (!pages_up())
+        push(key);
+    else if (key >= MENU_MOUSE_LEFT)   /* (their keys come by menu_window_key) */
+        pages_pointer(key == MENU_MOUSE_LEFT ? 1 : key == MENU_MOUSE_RIGHT ? 3 : key == MENU_WHEEL_UP ? 4 : 5);
+}
 void menu_char(unsigned ch)
 {
     if (ch >= 32 && ch < 127)
@@ -234,17 +243,57 @@ void menu_char(unsigned ch)
 /* The pointer's place in the picture (bars and scaling left out): x << 16 | y, each 0..65534 of the
  * picture's width and height; -1 outside it. Only a real move counts: a window can repeat its last. */
 static volatile LONG mouse_at = -1, mouse_moved;
+static volatile LONG mouse_held;   /* (the left button went down on the launcher's pages: a drag goes on outside the picture) */
 
 void menu_mouse_move(int x, int y, int w, int h) {
-    if (!(open_ || news_open_ || wait_on) || w <= 0 || h <= 0) return;
+    if (!menu_is_open() || w <= 0 || h <= 0) return;
     unsigned fx, fy, fw, fh;
     display_fit((unsigned)w, (unsigned)h, &fx, &fy, &fw, &fh);
     x -= (int)fx;
     y -= (int)fy;
     LONG at = -1;
+    if (pages_up() && mouse_held)
+    {
+        x = x < 0 ? 0 : x >= (int)fw ? (int)fw - 1 : x;
+        y = y < 0 ? 0 : y >= (int)fh ? (int)fh - 1 : y;
+    }
     if (x >= 0 && y >= 0 && x < (int)fw && y < (int)fh)
         at = (LONG)((u32)((u64)(unsigned)x * 65534 / fw) << 16 | (u32)((u64)(unsigned)y * 65534 / fh));
-    if (at != mouse_at) { InterlockedExchange(&mouse_at, at); InterlockedExchange(&mouse_moved, 1); }
+    if (at != mouse_at) { InterlockedExchange(&mouse_at, at); InterlockedExchange(&mouse_moved, 1); if (pages_up()) pages_pointer(0); }
+}
+
+/* The launcher's pages (gpu_pages.h): what the pointer did, where it is. */
+static int pages_pointer(int what)
+{
+    LONG at = mouse_at;
+    if (what == 1)
+        mouse_held = at != -1;
+    if (at == -1)
+        what = what ? -1 : 6;
+    if (what >= 0)
+        pages_mouse((i32)((u32)at >> 16), (i32)(at & 0xFFFF), what);
+    return 1;
+}
+int menu_mouse_up(void)
+{
+    if (!InterlockedExchange(&mouse_held, 0))
+        return 0;
+    pages_pointer(2);
+    return 1;
+}
+int menu_window_key(int vk, int down, int repeat, int mods)
+{
+    if (!pages_up() || (vk >= VK_F1 && vk <= VK_F1 + 11) || (vk == VK_RETURN && mods & 4))   /* (those are the window's) */
+        return 0;
+    pages_key(vk, down, repeat, mods);
+    return 1;
+}
+int menu_window_text(unsigned c)
+{
+    if (!pages_up())
+        return 0;
+    pages_char(c);
+    return 1;
 }
 
 /* ---- what can be pressed ---------------------------------------------------------------- */
@@ -361,7 +410,7 @@ static u32 capture_held;
 static ULONGLONG capture_until;
 static int capture_key = -1;     /* the keyboard binding a new key is wanted for */
 static int capture_key_held = 1; /* (keys still held from before: they must go first) */
-int menu_takes_text(void) { return open_ && capture_key < 0 && capture_button < 0; }   /* (Linux's window: gpu_menu.h) */
+int menu_takes_text(void) { return pages_up() || (open_ && capture_key < 0 && capture_button < 0); }   /* (Linux's window: gpu_menu.h) */
 static ULONGLONG capture_quiet;  /* until then the window's queued keys are passed over (the key just bound) */
 static int restart_pending;
 static int *overlay_on;           /* the frame-rate overlay's switch (gpu_d3d11.c) */
@@ -519,6 +568,78 @@ static void load_version(void)
     }
     const char *lv = getenv("OPENSMASH_LAUNCHER_VERSION");   /* (the launchers set it at Play: OpenSmash.Core.VersionInfo.EnvName) */
     snprintf(launcher_version, sizeof launcher_version, "%s", lv && *lv ? lv : "");
+}
+
+/* ---- the launcher's pages instead of the menu (gpu_pages.h) ------------------------------- */
+/* What the launcher's settings are written to while the game runs, taken over at once as the menu's own rows do: a value is
+ * only looked at when it is another than at the last look (SSBU_ variables of this start keep standing over the rest). */
+static const char *const LIVE_KEYS[] = {"window", "pacing", "frame_rate", "motion", "latency", "hide_cursor", "overlay", "height", "volume", "ui_language",
+    "render_scale", "aspect", "view", "timer", "experimental_ultrawide_online", "runahead", "renderer", "gpu"};
+enum { LIVE_N = sizeof LIVE_KEYS / sizeof *LIVE_KEYS };
+static char live_was[LIVE_N][64];
+static int word_of(const char *v, const char *const *words, int n)
+{
+    for (int i = 0; i < n; i++)
+        if (!_stricmp(v, words[i]))
+            return i;
+    return -1;
+}
+static void live_take(const char *key, const char *v)
+{
+    static const char *const MODES[] = {"windowed", "borderless", "fullscreen"}, *const PACES[] = {"clock", "vrr", "display"},
+        *const MOTION[] = {"off", "interpolate", "extrapolate"}, *const VIEW[] = {"wide", "zoomed", "hybrid"}, *const TIME[] = {"right", "center", "left", "hidden"};
+    static const int MODE_OF[] = {DISPLAY_WINDOWED, DISPLAY_BORDERLESS, DISPLAY_FULLSCREEN}, PACE_OF[] = {PACING_CLOCK, PACING_VRR, PACING_DISPLAY},
+        VIEW_OF[] = {VIEW_WIDE, VIEW_ZOOMED, VIEW_HYBRID}, TIMER_OF[] = {TIMER_RIGHT, TIMER_CENTER, TIMER_LEFT, TIMER_HIDDEN};
+    int n = atoi(v), i;
+    if (!strcmp(key, "window")) { if ((i = word_of(v, MODES, 3)) >= 0) display_set_mode(MODE_OF[i]); }
+    else if (!strcmp(key, "pacing")) { if ((i = word_of(v, PACES, 3)) >= 0) display_set_pacing(PACE_OF[i]); }
+    else if (!strcmp(key, "frame_rate")) display_set_frame_rate(n);
+    else if (!strcmp(key, "motion")) { if ((i = word_of(v, MOTION, 3)) >= 0) display_set_motion(i); }
+    else if (!strcmp(key, "latency")) display_set_latency(n);
+    else if (!strcmp(key, "hide_cursor")) display_set_hide_cursor(n);
+    else if (!strcmp(key, "overlay")) { if (overlay_on) *overlay_on = n != 0; if (overlay_details) *overlay_details = n == 2; }
+    else if (!strcmp(key, "height")) { if (n >= 180) display_set_window_height(n); }
+    else if (!strcmp(key, "volume")) audio_set_master_volume(v[0] ? n : 100);
+    else if (!strcmp(key, "ui_language")) ui_locale_select(v[0] ? v : "auto");
+    else if (!strcmp(key, "render_scale")) { double x = atof(v); if (!_stricmp(v, "auto")) display_set_render_scale(0); else if (x >= 0.5 && x <= 4) display_set_render_scale((float)x); }
+    else if (!strcmp(key, "aspect")) display_set_aspect(v[0] ? v : "16:9");
+    else if (!strcmp(key, "view")) { if ((i = word_of(v, VIEW, 3)) >= 0) display_set_view(VIEW_OF[i]); }
+    else if (!strcmp(key, "timer")) { if ((i = word_of(v, TIME, 4)) >= 0) display_set_timer(TIMER_OF[i]); }
+    else if (!strcmp(key, "experimental_ultrawide_online")) display_set_uw_online(n);
+    else if (!strcmp(key, "runahead")) display_set_runahead(n);
+    else if (!strcmp(key, "renderer")) display_set_renderer(renderer_parse(v));   /* (these two: at the next start) */
+    else if (!strcmp(key, "gpu")) display_set_gpu(v);
+}
+static void live_look(int take)
+{
+    for (int i = 0; i < LIVE_N; i++)
+    {
+        char v[64] = "";
+        settings_ini_get(display_ini_path(), NULL, LIVE_KEYS[i], v, sizeof v);
+        if (!strcmp(v, live_was[i]))
+            continue;
+        snprintf(live_was[i], sizeof live_was[i], "%s", v);
+        if (!take)
+            continue;
+        fprintf(stderr, "[pages] %s = %s\n", LIVE_KEYS[i], v);
+        live_take(LIVE_KEYS[i], v);
+    }
+    if (take)
+        pad_reload();
+}
+
+int net_match_now(void);      /* (host.c: an online match set up or under way) */
+static int match_near(void) { return (game_fight_on() && !game_fight_stale()) || net_match_now(); }
+
+static void open_menu(void);
+/* The player asked for the menu: the launcher's pages where they can be, the menu itself in and around a match (it is light, and
+ * the game's own), without a launcher behind the game, or where that one draws nothing. */
+static void player_opens(int at)
+{
+    if (!match_near() && pages_open(at))
+        live_look(0);
+    else
+        open_menu();
 }
 
 static void load_pins(void);
@@ -3627,9 +3748,35 @@ int menu_frame(int *overlay, int f3)
         combo_since = 0;
         combo_armed = 1;
     }
-    if (InterlockedExchange(&open_request, 0) && !open_)
-        toggle = 1; /* (the game asked: opens as the Home button does, the press that asked not a press in it) */
-    int shot = script_events() || (f3 && open_);
+    int at = PAGES_AT_MENU;
+    if (InterlockedExchange(&open_request, 0) && !open_ && !pages_up())
+        toggle = 1, at = PAGES_AT_BUTTON; /* (the game asked: opens as the Home button does, the press that asked not a press in it) */
+    int shot = script_events() || (f3 && (open_ || pages_up()));
+    int order = pages_frame(pads);
+    if (order == PAGES_ORDER_QUIT)
+        quit_now();
+    if (order == PAGES_ORDER_SETTINGS)
+        live_look(1);
+    if (pages_up())
+    {
+        int asked = osk_state == 1 || (picks_state == 1 && !osk_state), none = pages_waiting(), match = match_near();
+        if (toggle || order == PAGES_ORDER_CLOSE || asked || none || match)
+        {
+            pages_close(match);
+            releasing = 1;
+            nav_held = news_held = news_y_held = nb;
+            mouse_held = 0;
+            if (none)
+                open_menu();
+        }
+        q_tail = q_head;
+        toggle = 0;
+        if (!asked)
+        {
+            match_follow();
+            return shot ? MENU_SHOT : 0;
+        }
+    }
     if (osk_state == 1 && news_open_)
         news_close_now(); /* (the game's text box comes first) */
     news_kb_y = 0;
@@ -3700,7 +3847,9 @@ int menu_frame(int *overlay, int f3)
         static const int EV_OF[] = {0, EV_ESC, EV_UP, EV_DOWN, EV_LEFT, EV_RIGHT, EV_ENTER, EV_BKSP, EV_NEXT, EV_PREV, EV_DEL, EV_PREV, EV_NEXT};
         if (v == MENU_KEY_ESC && !open_)
         {
-            open_menu();
+            player_opens(PAGES_AT_MENU);
+            if (pages_up())
+                break;
             continue;
         }
         if (open_ && v > 0 && v < (LONG)(sizeof EV_OF / sizeof *EV_OF))
@@ -3709,7 +3858,7 @@ int menu_frame(int *overlay, int f3)
             build();
     }
     if (toggle && !open_)
-        open_menu();
+        player_opens(at);
     else if (toggle)
         close_menu();
     if (toggle)
@@ -3849,7 +3998,7 @@ int menu_frame(int *overlay, int f3)
         nav_held = nb;
         nhits = 0;
     }
-    if (releasing && !open_ && !news_open_ && !nb && !keys_held())
+    if (releasing && !open_ && !news_open_ && !pages_up() && !nb && !keys_held())
         releasing = 0;
     if (osk_scripted && (osk_state == 3 || osk_state == 4))
     { /* (SSBU_MENU_OSK's keyboard: nobody waits for it) */
@@ -4891,6 +5040,12 @@ void menu_draw(float w, float h)
         wait_draw(w, h);
         return;
     }
+    pages_draw(w, h);
+    if (pages_up())
+    {
+        draw_toast(w, h, h / 1080.0f);
+        return;
+    }
     float s = h / 1080.0f;
     static int entries_seen;
     static ULONGLONG on_menu_since;
@@ -5345,6 +5500,6 @@ int menu_run_open(void)
     { /* (the next present takes the request and opens it; one that can't open leaves neither set) */
         gfx_present_again();
         Sleep(16);
-    } while (open_request || open_);
+    } while (open_request || open_ || pages_up());
     return 1;
 }

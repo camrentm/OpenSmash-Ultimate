@@ -14,6 +14,7 @@ WINDOW = (ROOT / 'runtime' / 'linux' / 'window.c').read_text(encoding='utf-8')
 MENU = (ROOT / 'runtime' / 'gpu_menu.c').read_text(encoding='utf-8')
 MAIN = '''#include <stdio.h>
 static int open_, capture_key = -1, capture_button = -1;
+static int pages_up(void) { return 0; }   /* (the launcher's pages: gpu_pages.c) */
 static void SDL_StartTextInput(void) { putchar('+'); }
 static void SDL_StopTextInput(void) { putchar('-'); }
 %s

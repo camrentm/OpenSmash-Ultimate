@@ -9323,8 +9323,10 @@ static int img_ready(VkCommandBuffer c, const unsigned char *rgba, unsigned w, u
         }
         img_state = 1;
     }
+    static unsigned made_w, made_h;
     if (img_image && img_made == version) return 1;
-    if (img_image) {
+    int again = img_image && made_w == w && made_h == h;   /* (the launcher's pages, gpu_pages.h: a new picture of the same size every frame) */
+    if (img_image && !again) {
         bury_view(img_view);
         bury_grave((Grave){img_image, VK_NULL_HANDLE, VK_NULL_HANDLE, img_alloc});
         img_image = VK_NULL_HANDLE; img_view = VK_NULL_HANDLE;
@@ -9335,18 +9337,20 @@ static int img_ready(VkCommandBuffer c, const unsigned char *rgba, unsigned w, u
     VkBuffer buf;
     VkDeviceSize off;
     u8 *p = arena((VkDeviceSize)w * h * 4, 16, &buf, &off);
-    if (!p || !(img_image = make_image(&ici, &img_alloc))) return 0;
+    if (!p || (!again && !(img_image = make_image(&ici, &img_alloc)))) return 0;
     memcpy(p, rgba, (size_t)w * h * 4);
-    image_layout(c, img_image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+    if (again) sync_all(c);   /* (after the frames before, which read it) */
+    else image_layout(c, img_image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
     VkBufferImageCopy r = {off, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {w, h, 1}};
     vkCmdCopyBufferToImage(c, buf, img_image, VK_IMAGE_LAYOUT_GENERAL, 1, &r);
     sync_all(c);
-    if (!(img_view = make_view(img_image, VK_IMAGE_VIEW_TYPE_2D, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_ASPECT_COLOR_BIT, 1, 1, NULL))) {
+    if (!again && !(img_view = make_view(img_image, VK_IMAGE_VIEW_TYPE_2D, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_ASPECT_COLOR_BIT, 1, 1, NULL))) {
         bury_grave((Grave){img_image, VK_NULL_HANDLE, VK_NULL_HANDLE, img_alloc});
         img_image = VK_NULL_HANDLE;
         return 0;
     }
     img_made = version;
+    made_w = w; made_h = h;
     return 1;
 }
 

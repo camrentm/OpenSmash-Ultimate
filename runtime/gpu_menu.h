@@ -24,6 +24,11 @@ void menu_char(unsigned ch);
  * is in the same ones, and its button presses and wheel notches through menu_key. */
 enum { MENU_MOUSE_LEFT = 32, MENU_MOUSE_RIGHT, MENU_WHEEL_UP, MENU_WHEEL_DOWN };
 void menu_mouse_move(int x, int y, int w, int h);
+/* The same threads, for the launcher's pages (gpu_pages.h), each 0 while they are not up: a key (a Windows virtual-key code;
+ * mods: 1 Shift, 2 Ctrl, 4 Alt), a typed character, and the left button let go. */
+int menu_window_key(int vk, int down, int repeat, int mods);
+int menu_window_text(unsigned c);
+int menu_mouse_up(void);
 
 /* The renderer, at each present before the overlay: the pads, the queued keys and what they
  * change. overlay is the frame-rate overlay's switch (F1). Returns MENU_SHOT when a screenshot

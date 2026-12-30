@@ -549,17 +549,27 @@ static void hud(const char *detail) {
 }
 
 /* ovl_image's texture: made again when the picture's version changes; 0 when there is none. */
-static int image_ready(ID3D11Device *dev) {
+static int image_ready(ID3D11Device *dev, ID3D11DeviceContext *ctx) {
     if (!img.n || !ips) return 0;
+    static unsigned made_w, made_h;
     if (img_srv && img_made == img.version) return 1;
+    if (img_srv && made_w == img.w && made_h == img.h) {   /* (the launcher's pages, gpu_pages.h: a new picture of the same size every frame) */
+        ID3D11Resource *old;
+        ID3D11ShaderResourceView_GetResource(img_srv, &old);
+        ID3D11DeviceContext_UpdateSubresource(ctx, old, 0, NULL, img.rgba, img.w * 4, 0);
+        ID3D11Resource_Release(old);
+        img_made = img.version;
+        return 1;
+    }
     if (img_srv) { ID3D11ShaderResourceView_Release(img_srv); img_srv = NULL; }
-    D3D11_TEXTURE2D_DESC td = {img.w, img.h, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0}, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE, 0, 0};
+    D3D11_TEXTURE2D_DESC td = {img.w, img.h, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0, 0};
     D3D11_SUBRESOURCE_DATA sd = {img.rgba, img.w * 4, 0};
     ID3D11Texture2D *tex;
     if (FAILED(ID3D11Device_CreateTexture2D(dev, &td, &sd, &tex))) return 0;
     HRESULT hr = ID3D11Device_CreateShaderResourceView(dev, (ID3D11Resource *)tex, NULL, &img_srv);
     ID3D11Texture2D_Release(tex);
     if (FAILED(hr)) { img_srv = NULL; return 0; }
+    made_w = img.w; made_h = img.h;
     img_made = img.version;
     return 1;
 }
@@ -567,7 +577,7 @@ static int image_ready(ID3D11Device *dev) {
 /* ovl_image's parts under the quads, every queued quad, its parts over them: over the game's picture at (x0, y0), w x h. */
 static void draw(ID3D11Device *dev, ID3D11DeviceContext *ctx, ID3D11RenderTargetView *rtv, unsigned x0, unsigned y0, unsigned w, unsigned h) {
     D3D11_MAPPED_SUBRESOURCE m;
-    unsigned quads = nverts, pic = image_ready(dev) && nverts + img.n * 6 <= MAX_QUADS * 6 ? (unsigned)img.n * 6 : 0, under = pic ? (unsigned)img.under * 6 : 0;
+    unsigned quads = nverts, pic = image_ready(dev, ctx) && nverts + img.n * 6 <= MAX_QUADS * 6 ? (unsigned)img.n * 6 : 0, under = pic ? (unsigned)img.under * 6 : 0;
     if (pic) nverts += image_parts(&verts[nverts]);
     if (FAILED(ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)vbuf, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return;
     memcpy(m.pData, verts, nverts * sizeof *verts);

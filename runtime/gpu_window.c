@@ -14,6 +14,7 @@
 #include "display.h"
 #include "gpu_backend.h"   /* (gfx_closing, gfx_window_handle) */
 #include "gpu_menu.h"
+#include "gpu_pages.h"
 #include "gpu_window.h"
 
 static HWND window;
@@ -28,7 +29,17 @@ long gfx_take_hotkeys(void) { return InterlockedExchange(&hotkeys, 0); }
 #ifdef _WIN32
 /* The settings menu's keys (gpu_menu.c): Esc always, the others while it is open. */
 static int menu_keys(UINT msg, WPARAM w, LPARAM l) {
+    if (msg == WM_KEYDOWN || msg == WM_KEYUP) {
+        int mods = (GetKeyState(VK_SHIFT) & 0x8000 ? 1 : 0) | (GetKeyState(VK_CONTROL) & 0x8000 ? 2 : 0) | (GetKeyState(VK_MENU) & 0x8000 ? 4 : 0);
+        if (menu_window_key((int)w, msg == WM_KEYDOWN, msg == WM_KEYDOWN && (l & (1 << 30)), mods)) return 1;
+    }
     if (msg == WM_CHAR) {
+        static unsigned high;   /* (a character past U+FFFF comes in two halves) */
+        unsigned c = (unsigned)w;
+        if (c >= 0xD800 && c < 0xDC00) { high = c; return menu_is_open(); }
+        if (c >= 0xDC00 && c < 0xE000) c = high ? 0x10000 + ((high - 0xD800) << 10) + (c - 0xDC00) : 0;
+        high = 0;
+        if (menu_window_text(c)) return 1;
         if (!menu_is_open()) return 0;
         menu_char((unsigned)w);
         return 1;
@@ -55,6 +66,7 @@ static int menu_keys(UINT msg, WPARAM w, LPARAM l) {
 
 /* The pointer, for the same menu. */
 static int menu_mouse(HWND h, UINT msg, WPARAM w, LPARAM l) {
+    if (msg == WM_LBUTTONUP && menu_mouse_up()) { ReleaseCapture(); return 1; }
     if (!menu_is_open()) return 0;
     if (msg == WM_MOUSEMOVE) {   /* (Windows also sends one when the window changes under a still pointer: not a move) */
         static POINT last;
@@ -69,7 +81,10 @@ static int menu_mouse(HWND h, UINT msg, WPARAM w, LPARAM l) {
         menu_mouse_move((short)LOWORD(l), (short)HIWORD(l), c.right, c.bottom);
     }
     switch (msg) {
-    case WM_LBUTTONDOWN: menu_key(MENU_MOUSE_LEFT); return 1;
+    case WM_LBUTTONDOWN:
+        menu_key(MENU_MOUSE_LEFT);
+        if (pages_up()) SetCapture(h);   /* (a slider dragged past the window's edge) */
+        return 1;
     case WM_RBUTTONDOWN: menu_key(MENU_MOUSE_RIGHT); return 1;
     case WM_MOUSEWHEEL: {   /* (a fine-grained wheel sends less than a notch at a time) */
         static int wheel;

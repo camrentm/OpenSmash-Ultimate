@@ -136,6 +136,34 @@ SHORT GetAsyncKeyState(int vk) {
     return down ? (SHORT)0x8000 : 0;
 }
 
+/* The Windows key code of a key (scancode_of's other way), for the launcher's pages (gpu_pages.h); 0: one they don't read. */
+static int vk_of(SDL_Scancode s) {
+    if (s == SDL_SCANCODE_KP_ENTER) return VK_RETURN;
+    if (s == SDL_SCANCODE_RSHIFT) return VK_SHIFT;
+    if (s == SDL_SCANCODE_RCTRL) return VK_CONTROL;
+    if (s == SDL_SCANCODE_RALT) return VK_MENU;
+    if (s == SDL_SCANCODE_DELETE) return 0x2E;
+    if (s == SDL_SCANCODE_HOME) return 0x24;
+    if (s == SDL_SCANCODE_END) return 0x23;
+    if (s == SDL_SCANCODE_PAGEUP) return 0x21;
+    if (s == SDL_SCANCODE_PAGEDOWN) return 0x22;
+    for (int vk = 1; s != SDL_SCANCODE_UNKNOWN && vk < 256; vk++) if (scancode_of(vk) == s) return vk;
+    return 0;
+}
+static int page_key(const SDL_KeyboardEvent *k, int down) {   /* 1: the pages took it */
+    int vk = vk_of(k->keysym.scancode), m = k->keysym.mod;
+    return vk && menu_window_key(vk, down, k->repeat, (m & KMOD_SHIFT ? 1 : 0) | (m & KMOD_CTRL ? 2 : 0) | (m & KMOD_ALT ? 4 : 0));
+}
+static void typed(const char *s) {
+    if (!menu_window_text(0)) { for (; *s; s++) menu_char((unsigned char)*s); return; }
+    while (*s) {
+        unsigned c = (unsigned char)*s++, n = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+        c &= n ? 0x3Fu >> n : 0x7F;
+        for (; n && (*s & 0xC0) == 0x80; n--) c = c << 6 | (*s++ & 0x3F);
+        menu_window_text(c);
+    }
+}
+
 HWND GetForegroundWindow(void) { return focused ? (HWND)window : NULL; }
 void *rt_window(void) { return window; }
 
@@ -285,10 +313,16 @@ void rt_window_loop(int every, void (*status)(void)) {
                 break;
             case SDL_TEXTINPUT:   /* (typed letters, for the settings menu) */
                 if (menu_is_open())
-                    for (const char *c = e.text.text; *c; c++) menu_char((unsigned char)*c);
+                    typed(e.text.text);
+                break;
+            case SDL_MOUSEBUTTONUP:
+                if (e.button.button == SDL_BUTTON_LEFT) menu_mouse_up();
+                break;
+            case SDL_KEYUP:
+                page_key(&e.key, 0);
                 break;
             case SDL_KEYDOWN:
-                menu_key_of(&e.key);
+                if (!page_key(&e.key, 1)) menu_key_of(&e.key);
                 if (e.key.repeat) break;
                 if ((e.key.keysym.scancode >= SDL_SCANCODE_F1 && e.key.keysym.scancode <= SDL_SCANCODE_F6) ||
                     e.key.keysym.scancode == SDL_SCANCODE_F9)   /* (F9: gpu_aspect.c's research picker) */
