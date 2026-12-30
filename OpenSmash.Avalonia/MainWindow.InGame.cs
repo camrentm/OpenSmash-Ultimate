@@ -25,6 +25,11 @@ public sealed partial class MainWindow
     /// <summary>the way the game is played: starting it the same way again is only going back to it</summary>
     string PlayedAs() => Surface.LaunchMode + "|" + (Surface.LaunchMode == "mods" ? Surface.PresetInUse : "") + "|" + Surface.HdrLaunch + "|" + (Surface.PrivatePlay != null);
 
+    // The main menu's OpenSmash button is made by the mods' step before a start (tools/mods.py menu_button), under the switch the game
+    // opens the pages from it with. Whoever set that switch themselves keeps it.
+    static readonly string? ShopAsked = Environment.GetEnvironmentVariable("SSBU_SHOP_MENU");
+    void ShopButton() { if (string.IsNullOrEmpty(ShopAsked)) Environment.SetEnvironmentVariable("SSBU_SHOP_MENU", OneProgram ? "1" : null); }
+
     IReadOnlyDictionary<string, string>? WithPages(IReadOnlyDictionary<string, string>? environment)
     {
         PagesEnd(); (_afterGame, _endAsked, _playedAs) = ("", false, PlayedAs());
@@ -62,6 +67,9 @@ public sealed partial class MainWindow
         or "act:setup" or "act:check" or "act:share" or "mods:set" or "mods:copycode" or "mods:export" or "mods:stop" or "shaders:why" or "update:check" or "update:report" or "storage:refresh" or "room:playing" or "room:over"
         or "replay:mode:off" or "hdr:page" or "hdr:room" or "hdr:about" or "hdr:details" or "hdr:cancel"
         or "arena:look" or "arena:board" or "arena:settings" or "arena:details" or "arena:logs" or "arena:rumble" or "arena:signin" or "arena:cancel" || id.StartsWith("community:") || id.StartsWith("modfolder:");
+    // What Action does something for, and so can't do beside a game unless BesideGame lists it. Anything else that is pressed is the page's own.
+    static readonly string[] ActionWords = ["arena:", "hdr:", "replay:", "room:", "act:", "mods:", "update:", "storage:", "dlc:", "settings:", "pick:", "clear:", "project:", "bootstrap:", "setup_", "shaders:", "community:", "modvariant:", "modfolder:"];
+    static bool NeedsGameClosed(string id) => id == "play" || ActionWords.Any(id.StartsWith);
     static bool StartsAgain(string id) => id is "play" or "room:host" or "room:join" or "hdr:play" or "hdr:skip" || id.StartsWith("replay:game:");   // (a match played in the game: afterwards its page is there, in this window)
 
     /// <summary>true: done here, or asked about first</summary>
@@ -73,6 +81,7 @@ public sealed partial class MainWindow
         if (id is "close" or "min" or "max") return true;   // (the game's window has its own)
         if (BesideGame(id)) return false;
         if (id == "play" && Surface.PrivatePlay == null && !Surface.HdrLaunch && _playedAs == PlayedAs() && Surface.GameWants.Count == 0) { GameAction("game:back"); return true; }
+        if (!NeedsGameClosed(id)) return false;   // (a slider let go, a list scrolled: nothing of the launcher's own to do)
         if (StartsAgain(id)) Surface.Confirm("Restart the game?", "The game closes and opens again for this.", () => LeaveGameFor(id), "Restart", main: true);
         else Surface.Confirm("Close the game?", "This can't be done while the game is open.", () => LeaveGameFor(id), "Close game");
         return true;

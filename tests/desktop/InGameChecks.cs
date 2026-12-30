@@ -199,8 +199,11 @@ static class InGameChecks
         p.S.ChangeSetting("in_game", "on"); Check(p.Text("launcher.ini").Contains("in_game = 1") && one.GetValue(p.Window) is true, "switched on it is remembered", p.Text("launcher.ini"));
         p.Open(); Check(p["in_game"] == "on", "and there the next time");
         var beside = typeof(MainWindow).GetMethod("BesideGame", BindingFlags.Static | BindingFlags.NonPublic)!; bool Beside(string id) => (bool)beside.Invoke(null, [id])!;
-        foreach (string id in new[] { "play", "hdr:play", "hdr:install", "room:host", "room:join", "act:add", "act:remove", "act:build", "act:refresh", "mods:update", "modvariant:x", "update:apply", "update:build", "storage:move", "storage:shaders", "dlc:files", "settings:game", "arena:play", "arena:install", "replay:game:x", "something new" })
+        foreach (string id in new[] { "play", "hdr:play", "hdr:install", "room:host", "room:join", "act:add", "act:remove", "act:build", "act:refresh", "mods:update", "modvariant:x", "update:apply", "update:build", "storage:move", "storage:shaders", "dlc:files", "settings:game", "arena:play", "arena:install", "replay:game:x" })
             Check(!Beside(id), id + " is not done beside a game");
+        var needs = typeof(MainWindow).GetMethod("NeedsGameClosed", BindingFlags.Static | BindingFlags.NonPublic)!;
+        foreach (string id in new[] { "vol:volume", "setscroll", "modscroll", "stick:x" }) Check(!(bool)needs.Invoke(null, [id])!, id + " let go asks nothing");
+        foreach (string id in new[] { "play", "act:add", "update:apply", "storage:move", "hdr:install" }) Check((bool)needs.Invoke(null, [id])!, id + " asks to close the game");
         foreach (string id in new[] { "mods:refresh", "act:setup", "community:profile", "modfolder:x", "update:check", "arena:board", "hdr:page" }) Check(Beside(id), id + " is done beside it");
     }
 }

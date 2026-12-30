@@ -158,7 +158,9 @@ void mods_start(const char *data_dir) {
     running = 0;
     for (char *s = t; s && *s;) {
         char *e = s + strcspn(s, "\r\n");
-        if (e > s) running++;
+        /* (OpenSmash's own main menu button, tools/mods.py MENU_BUTTON: no mod of the player's. Counted, it would turn the
+         * code patches on in a Vanilla start and part that player from the others online.) */
+        if (e > s && !(e - s == 12 && !strncmp(s, ".menu-button", 12))) running++;
         s = *e ? e + 1 : e;
     }
     free(t);

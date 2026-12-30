@@ -131,7 +131,7 @@ public sealed partial class ClassicSurface
         if (!InGame || !GameKeys.TryGetValue(code, out var key)) return;
         var with = (held & 1) != 0 ? KeyModifiers.Shift : 0; if ((held & 2) != 0) with |= KeyModifiers.Control; if ((held & 4) != 0) with |= KeyModifiers.Alt;
         var e = new KeyEventArgs { RoutedEvent = down ? KeyDownEvent : KeyUpEvent, Key = key, KeyModifiers = with, Source = this };
-        if (down && !_keys && key is Key.Up or Key.Down or Key.Left or Key.Right) _keys = true;
+        if (down && !_keys && (HasPrompt || key is Key.Up or Key.Down or Key.Left or Key.Right)) _keys = true;   // (a question came by a key: Enter answers it at once)
         RaiseEvent(e); if (down) _keyTaken = e.Handled;
         InvalidateVisual();
     }
