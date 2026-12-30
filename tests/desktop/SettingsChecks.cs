@@ -551,7 +551,7 @@ static class SettingsChecks
             s.Activate("tab:" + Tab("Privacy")); Frame();
             Check(((float[])Get("_rowHeadH")!).Skip(Start(Tab("Privacy"))).Take(2).All(h => h == 0), "sections: a tab with one section (Privacy, here) has no heading");
             s.Activate("tab:" + Tab("Game")); Frame();
-            Check(((float[])Get("_rowHeadH")!).Skip(Start(Tab("Game"))).Take(6).Count(h => h > 0) == 2, "sections: Game's save switches stand under a heading of their own");
+            Check(((float[])Get("_rowHeadH")!).Skip(Start(Tab("Game"))).Take(7).Count(h => h > 0) == 2, "sections: Game's save switches stand under a heading of their own");
 
             // (an open list: the highlight starts on the current choice, Down steps from it, Esc closes it unchanged)
             s.ChangeSetting("lobby", "lan");
