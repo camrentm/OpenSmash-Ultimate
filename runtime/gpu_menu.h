@@ -44,6 +44,12 @@ int menu_shader_wait(const struct ShaderPrep *p);
  * button asks the launcher for its page (gpu_news.h news_open_page), else opens its link in the browser. Esc / B / a right
  * click: close; L / R, Tab, the wheel: the other posts. */
 /* A message at the bottom of the picture for a few seconds (from any thread). */
+/* Opens the menu at the next present, as the Home button would (from any thread; nothing if it is open): the main
+ * menu's Nintendo eShop button under SSBU_SHOP_MENU=1 (hle_applet.c). */
+void menu_request_open(void);
+/* The same from the game's own thread, which waits here until the menu is closed again (the last frame shown again
+ * under it, as for the game's text box): 1, or 0 where the renderer can't show a frame again (nothing was opened). */
+int menu_run_open(void);
 void menu_toast(const char *text);
 int menu_too_old(void);   /* the lobby or the host refuses this game for its version: said, and what to do (1); else 0 */
 int menu_lobby_refused(void);   /* that, or the lobby's words when the player has to sign in first */

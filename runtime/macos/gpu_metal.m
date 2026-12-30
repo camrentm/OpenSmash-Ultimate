@@ -2729,6 +2729,7 @@ static Bound get_texture(const u32 *tic, int type, int shadow) {
     gfx_stat_textures++;
     tex_keep_made(g, tic);
 bind:;
+    texture_door_used(g);   /* (gpu_texture.h: the OpenSmash button's preview) */
     id<MTLTexture> v = as_type(t->tex, type, &t->view[type & 7]);
     if (!v || (shadow && !depth_like(v.pixelFormat))) return none;
     return (Bound){v, NULL, t->integer};

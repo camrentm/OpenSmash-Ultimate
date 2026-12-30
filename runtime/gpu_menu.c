@@ -222,6 +222,8 @@ static void push(LONG v)
     InterlockedExchange(&q_head, h + 1);
 }
 
+static volatile LONG open_request;   /* (menu_request_open: taken at the next menu_frame) */
+void menu_request_open(void) { InterlockedExchange(&open_request, 1); }
 void menu_key(int key) { push(key); }
 void menu_char(unsigned ch)
 {
@@ -3625,6 +3627,8 @@ int menu_frame(int *overlay, int f3)
         combo_since = 0;
         combo_armed = 1;
     }
+    if (InterlockedExchange(&open_request, 0) && !open_)
+        toggle = 1; /* (the game asked: opens as the Home button does, the press that asked not a press in it) */
     int shot = script_events() || (f3 && open_);
     if (osk_state == 1 && news_open_)
         news_close_now(); /* (the game's text box comes first) */
@@ -5325,4 +5329,22 @@ int menu_picks_run(const char *title, const MenuPick *toggles, int ntoggles, int
         Sleep(16);
     }
     return ok;
+}
+
+/* (hle_applet.c, on the game's thread) the menu opened by the game and kept until the player closes it, the last
+ * frame shown again under it while the game waits, as it would wait for the console's shop (SSBU_SHOP_MENU_WAIT=1
+ * only). The game darkens the picture before it asks, so the menu stands on that dark picture and the game
+ * brightens it again once this returns. 1 opened and closed, 0 not here (the renderer can't show a
+ * frame again: the caller opens it over the running game, menu_request_open). */
+int menu_run_open(void)
+{
+    if (!gfx_present_again())
+        return 0;
+    menu_request_open();
+    do
+    { /* (the next present takes the request and opens it; one that can't open leaves neither set) */
+        gfx_present_again();
+        Sleep(16);
+    } while (open_request || open_);
+    return 1;
 }

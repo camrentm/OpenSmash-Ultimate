@@ -2387,13 +2387,15 @@ def apply(tree, log=print):
         if hdr:   # (HDR's workspace has HDR's folders only: the costumes they list without shipping get a folder of their own)
             missing_shares(tree, list(hdr), log, HDR_SHARES)
         select_screen_arcropolis(tree, on, log)
+        menu_button_arcropolis(tree, on, log)
         sync_plugins(tree, log)
         shutil.copyfile(tree.vanilla_cfg, tree.cfg)
         write_applied(tree, state, on)
         log(f"{len(on)} mod(s) on: ARCropolis loads them as the game runs (the game's own data stays as it is)"
             + (" - HDR mode: ARCropolis' HDR workspace, HewDraw Remix alone" if hdr_mode(state) else ""))
         return {"mods": on, "files": 0, "skipped": {}}
-    if not on:
+    if not on and not menu_button_wanted():
+        shutil.rmtree(os.path.join(tree.work, "menu_button"), ignore_errors=True)   # (made under the switch: not kept without it)
         sync_plugins(tree, log)
         shutil.copyfile(tree.vanilla_cfg, tree.cfg)
         os.makedirs(tree.work, exist_ok=True)
@@ -2706,14 +2708,74 @@ def select_screen(tree, on, table, folder, log):
     return files
 
 
+def menu_button_wanted(env=None):
+    """Whether the main menu's shop button is to be OpenSmash's own: SSBU_SHOP_MENU=1, the switch the runtime
+    opens its menu from that button under (runtime/hle_applet.c). A trial, off unless it is set."""
+    return (os.environ if env is None else env).get("SSBU_SHOP_MENU", "")[:1] == "1"
+
+
+def menu_button(tree, on, table, folder, log, wanted=None):
+    """The main menu's Nintendo eShop button with OpenSmash's name, help line and picture (tools/menu_button.py),
+    made into `folder` from the game's main menu layout, or a turned-on mod's own copy of it (the last one, as it
+    would win); kept there and made again when what it is made from changes. Only under SSBU_SHOP_MENU=1: else
+    nothing is made and the folder goes. A layout the tool does not know (a mod's with other pictures) is left
+    as it is, the button too. [(data.arc path, file)] of the files made."""
+    import menu_button as mb
+    if not (menu_button_wanted() if wanted is None else wanted):
+        shutil.rmtree(folder, ignore_errors=True)
+        return []
+    base = None
+    for name in on:
+        for root in find_roots(os.path.join(tree.mods, name)) or [os.path.join(tree.mods, name)]:
+            own = os.path.join(root, *mb.LAYOUT.split("/"))
+            if os.path.isfile(own):
+                base = own
+    if base:
+        with open(base, "rb") as f:
+            layout = f.read()
+    else:
+        targets = table.file_targets(mb.LAYOUT)
+        if not targets:
+            log("the OpenSmash button: the game has no main menu layout here, so its shop button stays as it is")
+            return []
+        layout = table.original(*targets[0])
+    key = hashlib.sha1(layout + str(mb.VERSION).encode()).hexdigest()
+    stamp = os.path.join(folder, "made.txt")
+    files = [(p, os.path.join(folder, *p.split("/"))) for p in (mb.LAYOUT, mb.TEXT)]
+    try:
+        with open(stamp, encoding="utf-8") as f:
+            same = f.read().strip() == key and all(os.path.isfile(src) for _p, src in files)
+    except OSError:
+        same = False
+    if not same:
+        shutil.rmtree(folder, ignore_errors=True)
+        try:
+            mb.write_mod(folder, layout)
+        except (mb.Error, struct.error, ValueError, IndexError) as e:
+            shutil.rmtree(folder, ignore_errors=True)
+            log(f"the OpenSmash button: left as the shop button ({e})")
+            return []
+        with open(stamp, "w", encoding="utf-8") as f:
+            f.write(key + "\n")
+    log("the main menu's shop button: OpenSmash's name and picture (SSBU_SHOP_MENU=1)"
+        + (f" (on {os.path.relpath(base, tree.mods)})" if base else ""))
+    return files
+
+
 def select_screen_arcropolis(tree, on, log):
     """select_screen with the real ARCropolis: the files go in mods/.characters, which it loads last
     (characters_mod), and the mods' own copies of the layout are hidden from it (dump/skyline/hidden.txt)."""
+    made_for_arcropolis(tree, on, log, select_screen, "select_screen")
+
+
+def made_for_arcropolis(tree, on, log, make, folder):
+    """The files `make` makes (select_screen, menu_button) into mods/.characters, the mods' own copies of them
+    hidden from ARCropolis; a patch among them (.xmsbt) goes with the mods' own patches."""
     image = RomfsImage(tree.vanilla_cfg)
     try:
         arc_at = next(o for p, o, s in romfs_entries(image) if p == "data.arc")
         table = Table(Arc(lambda off, n: image.read(arc_at + off, n)))
-        made = select_screen(tree, on, table, os.path.join(tree.work, "select_screen"), log)
+        made = make(tree, on, table, os.path.join(tree.work, folder), log)
     finally:
         close_image(image)
     if not made:
@@ -2732,6 +2794,8 @@ def select_screen_arcropolis(tree, on, log):
     for name in on:
         for root in find_roots(os.path.join(tree.mods, name)) or [os.path.join(tree.mods, name)]:
             for path, _src in made:
+                if os.path.splitext(path)[1].lower() in PATCHES:   # (a patch goes with the mods' own patches)
+                    continue
                 own = os.path.join(root, *path.split("/"))
                 rel = os.path.relpath(own, tree.mods).replace(os.sep, "/")
                 if os.path.isfile(own) and rel not in hidden:
@@ -2739,6 +2803,15 @@ def select_screen_arcropolis(tree, on, log):
     os.makedirs(os.path.dirname(hidden_path), exist_ok=True)
     with open(hidden_path, "w", encoding="utf-8", newline="\n") as f:
         f.writelines(h + "\n" for h in hidden)
+
+
+def menu_button_arcropolis(tree, on, log):
+    """menu_button with the real ARCropolis: its layout and text patch in mods/.characters (made again at each
+    apply: characters_mod empties the folder first, so without the switch they are gone)."""
+    if not menu_button_wanted():   # (nothing to read the game's table for)
+        shutil.rmtree(os.path.join(tree.work, "menu_button"), ignore_errors=True)
+        return
+    made_for_arcropolis(tree, on, log, menu_button, "menu_button")
 
 
 SLOT = re.compile(r"/c(\d{2,3})/")
@@ -2840,6 +2913,13 @@ def _apply(tree, image, lines, state, on, log):
     # the select screen for more fighters than the game's holds (tools/css_layout.py)
     for path, src in select_screen(tree, on, table, os.path.join(tree.work, "select_screen"), log):
         chosen[path.lower()] = (path, src, "the select screen")
+    # the main menu's shop button as OpenSmash's own (tools/menu_button.py), under SSBU_SHOP_MENU=1
+    for path, src in menu_button(tree, on, table, os.path.join(tree.work, "menu_button"), log):
+        stem, ext = os.path.splitext(path)
+        if ext.lower() in PATCHES:   # (its two texts: after the mods' patches, so they stay)
+            patches.setdefault((stem + PATCHES[ext.lower()]).lower(), []).append((path, src, "the OpenSmash button", None))
+        else:
+            chosen[path.lower()] = (path, src, "the OpenSmash button")
     # the characters plugins add to the select screen (the CSK Collection's API: dump/skyline/csk.json)
     csk_entries = csk.load(tree.root)
     for target in csk.targets(csk_entries):

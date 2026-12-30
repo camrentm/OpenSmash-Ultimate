@@ -4989,6 +4989,7 @@ static ID3D11ShaderResourceView *get_texture(const u32 *tic, u32 shader_type, fl
         if (watch ? !hit->stale : hit->sample_hash == sh) {
             if (hit->dec) apply_ready_decode(hit);   /* (its decode finished since: the decoded copy draws now) */
             hit->used = ++tick;
+            texture_door_used(g);   /* (gpu_texture.h) */
             return hit->srv;
         }
         decode_cancel(&hit->dec);   /* contents changed: a pending decode's blocks are stale */
@@ -5184,6 +5185,7 @@ static ID3D11ShaderResourceView *get_texture(const u32 *tic, u32 shader_type, fl
     t->guest = g; t->size = size; t->watched = watch; t->stale = 0; t->asked = gfx_stat_presented;
     t->bytes = cpu_bc ? (u64)d.width * d.height * 4 * layers * (levels > 1 ? 4 : 3) / 3 : size;
     memcpy(t->tic, tic, 32); t->sample_hash = sh; t->used = ++tick;
+    texture_door_used(g);
     gfx_stat_textures++;
     tex_keep_made(g, tic);
     return t->srv;

@@ -7,6 +7,7 @@
  * file reads such images back into linear rows, one level at a time. */
 #define _CRT_SECURE_NO_WARNINGS
 #include <stdio.h>
+#include <string.h>
 
 #include "gpu_texture.h"
 
@@ -194,6 +195,8 @@ static void texture_row(const u8 *src, u8 *out, u32 row, u32 y, u64 stride) {
     }
 }
 
+u64 gfx_door_guest, gfx_door_seen;   /* (gpu_texture.h) */
+
 /* Read level `level` of layer `layer` into linear rows (pitch = width in blocks * bytes). */
 void texture_read(const TextureDesc *d, u64 guest, u32 layer, u32 level, u8 *out) {
     u32 w = DIV_UP(d->width >> level ? d->width >> level : 1, d->bw), h = DIV_UP(d->height >> level ? d->height >> level : 1, d->bh);
@@ -215,6 +218,10 @@ void texture_read(const TextureDesc *d, u64 guest, u32 layer, u32 level, u8 *out
         u32 by = y / block_rows, yin = y % block_rows;
         u64 line = (u64)by * gobs_x * (512ull << bh) + (yin / 8) * 512ull;
         texture_row(src + line, out + (size_t)y * row, row, yin, 512ull << bh);
+    }
+    if (!layer && !level) {   /* (the OpenSmash button's preview, or another picture where it was) */
+        if (d->bytes == 16 && row * h > 16 && !memcmp(out, door_sign, 16)) gfx_door_guest = guest;
+        else if (guest == gfx_door_guest) gfx_door_guest = 0;
     }
 }
 
