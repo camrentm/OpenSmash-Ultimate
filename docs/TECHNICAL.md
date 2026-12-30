@@ -464,6 +464,7 @@ Paths below are relative to the repository root. `tools/` holds what the install
 | [`ipc_reach.py`](../tools/dev/ipc_reach.py) | Trace direct-call reachability to service IPC boundaries; indirect calls make its result a lower bound. |
 | [`eh.py`](../tools/eh.py) | Inspect exception-frame information and C++ landing-pad tables. |
 | [`find_crc.py`](../tools/dev/find_crc.py) | Find the CRC-32 table and code references to it. |
+| [`main_menu_probe.py`](../tools/dev/main_menu_probe.py) | Summarize how the game's main menu is put together, from your own files: its layout's panes, animations and picture names, and its Lua scripts' functions, names and calls. Reads only. |
 | [`strrefs.py`](../tools/dev/strrefs.py) | Report strings referenced by instructions in a range. |
 | [`sym.py`](../tools/dev/sym.py) | Resolve module-relative offsets to nearby exported function symbols. |
 | [`hostsym.py`](../tools/dev/hostsym.py) | Resolve host executable offsets using a locally generated linker map. |

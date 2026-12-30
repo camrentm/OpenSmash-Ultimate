@@ -1,0 +1,276 @@
+"""tools/dev/main_menu_probe.py, the summary of the main menu's files: made-up layouts, animations, pictures and scripts
+of the game's formats, no game data.
+  - compiled Lua 5.3 put together here by its published format, with numbers of 4 and of 8 bytes: constants of every
+    kind, short and long strings, functions in functions, with and without debug names;
+  - names followed through the registers: globals, fields, methods, upvalues, a register that two ways leave different;
+  - damaged scripts and layouts refused, not read past;
+  - the layout: the selector's tree with places, sizes, parts and pictures; the animations' panes; the pictures' sizes;
+  - the lines kept to a few hundred without --full, and no path of the player's in them;
+  - where luac5.3 is installed: the same summary for a script it compiled, stripped or not."""
+import contextlib
+import io
+import os
+import random
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools', 'dev'))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import arc  # noqa: E402
+import css_layout  # noqa: E402
+import main_menu_probe as probe  # noqa: E402
+import menu_button as mb  # noqa: E402
+import nca  # noqa: E402
+from test_css_layout import content, pane, section, tag, target  # noqa: E402
+from test_menu_button import bntx  # noqa: E402
+
+
+# ---- compiled Lua, by hand -------------------------------------------------------------------------------
+def abc(op, a=0, b=0, c=0):
+    return op | a << 6 | c << 14 | b << 23
+
+
+def abx(op, a, bx):
+    return op | a << 6 | bx << 14
+
+
+def jump(op, a, by):
+    return abx(op, a, by + 131071)
+
+
+K = 0x100   # (an operand that is a constant)
+
+
+def string(s):
+    if s is None:
+        return b'\0'
+    raw = s.encode()
+    size = len(raw) + 1
+    return (bytes([size]) if size < 0xFF else b'\xff' + struct.pack('<Q', size)) + raw
+
+
+def dump(f, number, names=False):
+    """A function: dict(code, constants, upvalues, functions, params)."""
+    out = string('@made up') + struct.pack('<iiBBB', 1, 9, f.get('params', 0), 0, 20)
+    out += struct.pack(f"<i{len(f['code'])}I", len(f['code']), *f['code'])
+    out += struct.pack('<i', len(f.get('constants', ())))
+    for c in f.get('constants', ()):
+        if c is None:
+            out += b'\0'
+        elif isinstance(c, bool):
+            out += bytes((1, c))
+        elif isinstance(c, float):
+            out += b'\x03' + struct.pack({4: '<f', 8: '<d'}[number], c)
+        elif isinstance(c, int):
+            out += b'\x13' + struct.pack({4: '<i', 8: '<q'}[number], c)
+        else:
+            out += (b'\x04' if len(c) <= 40 else b'\x14') + string(c)
+    ups = f.get('upvalues', ())
+    out += struct.pack('<i', len(ups)) + b''.join(bytes(u) for u in ups)
+    out += struct.pack('<i', len(f.get('functions', ()))) + b''.join(dump(g, number, names) for g in f.get('functions', ()))
+    if not names:
+        return out + bytes(12)
+    out += struct.pack(f"<{len(f['code']) + 1}i", len(f['code']), *([1] * len(f['code'])))
+    out += struct.pack('<i', 1) + string('self') + struct.pack('<ii', 0, 1)
+    return out + struct.pack('<i', len(ups)) + b''.join(string('named') for _ in ups)
+
+
+def script(main, number=4, names=False):
+    test = struct.pack('<if' if number == 4 else '<qd', 0x5678, 370.5)
+    return b'\x1bLua\x53\0' + probe.LUA_DATA + bytes((4, 8, 4, number, number)) + test + b'\x01' + dump(main, number, names)
+
+
+LONG = 'set_parts_btn_' + 'x' * 300
+# function Layer:decide(n)  local c = common  if n then c.show_eshop(n) else c.other() end  (same call after both)  end
+DECIDE = dict(params=2, upvalues=[(1, 0), (0, 0)], constants=['show_eshop', 'other', 'view', 'play', 'anim_in'], code=[
+    abc(probe.GETUPVAL, 2, 0),
+    abc(probe.TEST, 1, 0, 0), jump(probe.JMP, 0, 4),
+    abc(probe.GETTABLE, 3, 2, K | 0), abc(probe.MOVE, 4, 1), abc(probe.CALL, 3, 2, 1), jump(probe.JMP, 0, 2),
+    abc(probe.GETTABLE, 3, 2, K | 1), abc(probe.CALL, 3, 1, 1),
+    abc(probe.GETTABLE, 3, 0, K | 2), abc(probe.SELF, 3, 3, K | 3), abx(probe.LOADK, 5, 4), abc(probe.CALL, 3, 3, 1),
+    abc(probe.RETURN, 0, 1)])
+# function pick(x)  local f = x and a or b  f()  (either: not known)
+PICK = dict(params=1, upvalues=[(0, 0)], constants=['a', 'b'], code=[
+    abc(probe.TEST, 0, 0, 0), jump(probe.JMP, 0, 2),
+    abc(probe.GETTABUP, 1, 0, K | 0), jump(probe.JMP, 0, 1),
+    abc(probe.GETTABUP, 1, 0, K | 1), abc(probe.CALL, 1, 1, 1), abc(probe.RETURN, 0, 1)])
+# common = require('common_x') (a local); Layer = {}; function Layer.decide; a local function; return Layer
+MAIN = dict(upvalues=[(1, 0)], constants=['require', 'common_x', 'Layer', 'decide', 1.5, 77, None, True, LONG],
+            functions=[DECIDE, PICK], code=[
+    abc(probe.GETTABUP, 0, 0, K | 0), abx(probe.LOADK, 1, 1), abc(probe.CALL, 0, 2, 2),
+    abc(probe.NEWTABLE, 1), abc(probe.SETTABUP, 0, K | 2, 1),
+    abc(probe.GETTABUP, 1, 0, K | 2), abx(probe.CLOSURE, 2, 0), abc(probe.SETTABLE, 1, K | 3, 2),
+    abx(probe.CLOSURE, 2, 1), abc(probe.GETTABUP, 3, 0, K | 2), abc(probe.RETURN, 3, 2), abc(probe.RETURN, 0, 1)])
+
+
+class Script(unittest.TestCase):
+    def test_every_part_is_read(self):
+        for number in (4, 8):
+            for names in (False, True):
+                main = probe.read_script(script(MAIN, number, names))
+                self.assertEqual(main.constants, MAIN['constants'])
+                self.assertEqual(list(main.code), MAIN['code'])
+                self.assertEqual([len(f.code) for f in main.functions], [14, 7])
+                self.assertEqual(main.functions[0].upvalues, [(1, 0), (0, 0)])
+                self.assertEqual(main.functions[0].params, 2)
+
+    def test_names(self):
+        found = probe.functions(probe.read_script(script(MAIN)))
+        self.assertEqual([(n, parent, name) for n, parent, name, _f in found], [(0, None, '(main)'), (1, 0, 'Layer.decide'), (2, 0, None)])
+        main, decide, pick = (f for *_n, f in found)
+        self.assertEqual((list(main.calls), list(main.sets), list(main.returns)), (['require'], ['Layer'], ['Layer']))
+        self.assertEqual(decide.calls, {"require('common_x').show_eshop": 1, "require('common_x').other": 1, 'arg1.view:play': 1})
+        self.assertEqual(pick.calls, {'?': 1})
+        # with its names kept, an upvalue nothing is known of has its own
+        found = probe.functions(probe.read_script(script(dict(MAIN, code=[abx(probe.CLOSURE, 5, 0), abc(probe.RETURN, 0, 1)]), names=True)))
+        self.assertIn('named.show_eshop', found[1][3].calls)
+
+    def test_loop_ends(self):
+        # (n = n.next, again and again: what n is called may not grow for ever)
+        loop = dict(params=1, upvalues=[(1, 0)], constants=['next'], code=[
+            abc(probe.TEST, 0, 0, 0), jump(probe.JMP, 0, 2), abc(probe.GETTABLE, 0, 0, K | 0), jump(probe.JMP, 0, -4),
+            abc(probe.CALL, 0, 1, 1), abc(probe.RETURN, 0, 1)])
+        f = probe.read_script(script(loop))
+        probe.follow(f, ['_ENV'])
+        self.assertEqual(f.calls, {'?': 1})
+
+    def test_damaged(self):
+        good = script(MAIN)
+        for bad in (good[:-1], good + b'\0', good[:40], b'\x1bLua\x51' + good[5:], good[:6] + b'\0' + good[7:],
+                    good[:12] + b'\x03' + good[13:], good[:17] + b'\0' + good[18:]):
+            with self.assertRaises(probe.Error):
+                probe.read_script(bad)
+        rng = random.Random(1)
+        for _ in range(1500):
+            data = bytearray(good)
+            for _k in range(rng.randint(1, 3)):
+                data[rng.randrange(len(data))] = rng.randrange(256)
+            try:
+                probe.functions(probe.read_script(bytes(data)))
+            except (probe.Error, struct.error, ValueError, IndexError):
+                pass   # (what the tool says as "not read")
+
+
+# ---- the layout --------------------------------------------------------------------------------------------
+def flyt():
+    mat = b'panel'.ljust(28, b'\0') + struct.pack('<I', 1) + bytes((0, 2, 4, 8)) + bytes(8) + struct.pack('<HBB', 1, 0, 0)
+    secs = [section(b'lyt1', struct.pack('<B3x4f', 1, 1920.0, 1080.0, 0.0, 0.0) + b'menu_top\0\0\0\0'),
+            section(b'txl1', struct.pack('<HHII', 2, 0, 8, 14) + b'other\0icon^s\0\0\0\0'),
+            section(b'mat1', struct.pack('<HHI', 1, 0, 16) + mat),
+            pane(b'pan1', 'RootPane'), section(b'pas1', b''), pane(b'pan1', 'elsewhere'), pane(b'pan1', 'selector_00'), section(b'pas1', b''),
+            pane(b'prt1', 'set_parts_btn_00', struct.pack('<Iff', 1, 1.0, 1.0) + b'inner'.ljust(0x28, b'\0') + b'menu_btn\0\0\0\0'),
+            pane(b'pic1', 'icon', bytes(16) + struct.pack('<HH', 0, 0)), section(b'pae1', b''), section(b'pae1', b'')]
+    body = b''.join(secs)
+    return b'FLYT' + struct.pack('<HHIIHH', 0xFEFF, 0x14, 0x09000000, 0x14 + len(body), len(secs), 0) + body
+
+
+def flan(names, frames=30):
+    conts = [content(n, [tag(b'FLPA', [target(0, 2, 5.0)]), tag(b'FLVI', [])]) for n in names]
+    offs, pos = [], 0x14 + 4 * len(conts)
+    for c in conts:
+        offs.append(pos)
+        pos += len(c)
+    body = section(b'pai1', struct.pack('<HBBHHI', frames, 1, 0, 0, len(conts), 0x14) + struct.pack(f'<{len(conts)}I', *offs) + b''.join(conts))
+    return b'FLAN' + struct.pack('<HHIIHH', 0xFEFF, 0x14, 0x09000000, 0x14 + len(body), 1, 0) + body
+
+
+def archive(more=()):
+    return css_layout.sarc_write([('blyt/menu_top.bflyt', flyt(), 16), ('anim/menu_top_anim_in.bflan', flan(['set_parts_btn_00', 'icon']), 16),
+                                  (mb.TEXTURES, bntx([('icon^s', mb.BC4_UNORM, 64, 32, 1, 1)]), 0x1000), *more])
+
+
+def run(*args):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = probe.main(list(args))
+    return code, out.getvalue()
+
+
+class Tool(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = folder.name
+
+    def file(self, name, data):
+        path = os.path.join(self.folder, name)
+        with open(path, 'wb') as f:
+            f.write(data)
+        return path
+
+    def test_layout(self):
+        code, text = run(self.file('layout.arc', archive()))
+        self.assertEqual(code, 0)
+        self.assertIn('menu_top: 1920x1080, 4 of 5 panes', text)
+        self.assertIn('      set_parts_btn_00 prt1 (-864, 415) 144x80 -> menu_btn (sets its inner)', text)
+        self.assertIn('icon pic1 (-864, 415) 144x80 = icon^s', text)
+        self.assertNotIn('elsewhere', text)
+        self.assertIn('menu_top anim_in 30 loop: set_parts_btn_00[PA+VI] icon[PA+VI]', text)
+        self.assertIn('icon^s 64x32 0x1d01', text)
+        self.assertIn('elsewhere pan1', run(self.file('layout.arc', archive()), '--full')[1])
+
+    def test_script_and_no_paths(self):
+        code, text = run(self.file('top.lc', script(MAIN)), self.file('mod.lua', b'-- a mod\n'))
+        self.assertEqual(code, 0)
+        self.assertIn('== top.lc: 3 functions, 33 instructions, numbers of 4 bytes', text)
+        self.assertIn('f1 in f0 Layer.decide(2) 14 instructions', text)
+        self.assertIn('the others (number, name, instructions): f2 ? 7', text)
+        self.assertIn('mod.lua: 9 bytes, Lua source', text)
+        self.assertNotIn(self.folder, text)
+        self.assertNotIn('made up', text)
+
+    def test_a_bad_file_does_not_stop_the_rest(self):
+        flat = css_layout.sarc_write([('blyt/broken.bflyt', b'FLYT' + bytes(8), 16)])
+        code, text = run(self.file('a.lc', script(MAIN)[:60]), self.file('b.arc', flat), self.file('c.lc', script(MAIN)))
+        self.assertEqual(code, 1)
+        self.assertIn('a.lc: not read', text)
+        self.assertIn('not read: blyt/broken.bflyt', text)
+        self.assertIn('c.lc: 3 functions', text)
+
+    def test_out_of_the_games_data(self):
+        have = {mb.LAYOUT: archive(), probe.SCRIPTS[1]: script(MAIN)}
+        asked = []
+        with mock.patch.object(nca, 'RomfsImage', lambda cfg: asked.append(cfg)), \
+                mock.patch.object(nca, 'romfs_entries', lambda image: [('data.arc', 64, 1)]), \
+                mock.patch.object(arc, 'Arc', lambda read: mock.Mock(get=have.get)):
+            code, text = run('--romfs-cfg', 'some.cfg')
+        self.assertEqual((code, asked), (1, ['some.cfg']))   # (1: two of the scripts are not there, and that is said)
+        self.assertIn('menu_top: 1920x1080', text)
+        self.assertIn(probe.SCRIPTS[1] + ': 3 functions', text)
+        self.assertEqual(text.count("the game's data has no such file"), 2)
+
+    def test_length(self):
+        many = [(f'anim/menu_top_select_{k:03d}.bflan', flan([f'pane_{j}' for j in range(20)]), 16) for k in range(300)]
+        big = dict(MAIN, functions=[DECIDE, PICK] + [DECIDE] * 300)
+        args = [self.file('layout.arc', archive(many))] + [self.file(f'{k}.lc', script(big)) for k in range(3)]
+        _code, short = run(*args)
+        _code, full = run(*args, '--full')
+        self.assertLess(len(short.splitlines()), 500)
+        self.assertIn('more lines (--full)', short)
+        self.assertGreater(len(full.splitlines()), 2000)
+        self.assertNotIn('--full', full)
+
+    @unittest.skipUnless(shutil.which('luac5.3'), 'luac5.3 is not installed')
+    def test_a_real_compiler(self):
+        source = self.file('a.lua', b"local common = require('common_x')\nlocal M = {}\nfunction M.open(self, n)\n"
+                           b"  for i, v in ipairs(self.items) do v:play('select_eshop', i) end\n  if n then common.show_eshop(n) end\n"
+                           b"  self.t = {1, 2, x = 2.5}\n  return function(...) return common.util.find(self.view, ...) end\nend\nLayer = M\nreturn M\n")
+        for strip in ([], ['-s']):
+            out = os.path.join(self.folder, 'a.lc')
+            subprocess.run(['luac5.3', *strip, '-o', out, source], check=True)
+            with open(out, 'rb') as f:
+                found = probe.functions(probe.read_script(f.read()))
+            self.assertEqual(len(found), 3)
+            self.assertEqual(list(found[0][3].sets), ['Layer'])
+            self.assertEqual(list(found[1][3].calls), ['ipairs', '?:play', "require('common_x').show_eshop"])
+            self.assertEqual(list(found[2][3].calls), ["require('common_x').util.find"])
+
+
+if __name__ == '__main__':
+    unittest.main()
