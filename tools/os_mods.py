@@ -63,10 +63,11 @@ CODE_ABOUT = ("The game-code fixes ARCropolis makes for costume slots a mod adds
 
 
 def mods_running(tree):
-    """How many mods the game runs: dump/skyline/mods.txt's (the last apply's) lines."""
+    """How many mods the game runs: dump/skyline/mods.txt's (the last apply's) lines, without the main menu's
+    OpenSmash button's own folder, which is no mod."""
     try:
         with open(os.path.join(tree.root, "dump", "skyline", "mods.txt"), encoding="utf-8") as f:
-            return sum(1 for line in f if line.strip())
+            return sum(1 for line in f if line.strip() not in ("", mods.MENU_BUTTON))
     except OSError:
         return 0
 

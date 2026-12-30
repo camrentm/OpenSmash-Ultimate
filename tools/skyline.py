@@ -537,7 +537,8 @@ def sync(tree, log=print, jobs=1, c_later=False):
             dirs[:] = [d for d in dirs if d.lower() not in mods.ROOTS]   # (not into a root's own data)
         for r in roots or [folder]:
             lines.append((n, os.path.relpath(r, t.mods).replace(os.sep, "/")))
-    for extra in (mods.CHARACTERS, mods.HDR_SHARES):   # (the plugins' new characters, HDR's costumes' shares: last)
+    # (the plugins' new characters, the main menu's OpenSmash button, HDR's costumes' shares: last)
+    for extra in (mods.CHARACTERS, mods.MENU_BUTTON, mods.HDR_SHARES):
         if os.path.isdir(os.path.join(t.mods, extra)):
             lines.append((extra, extra))
     written = []

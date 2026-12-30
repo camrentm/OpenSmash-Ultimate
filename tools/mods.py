@@ -921,8 +921,11 @@ def play_vanilla(tree, log=print):
     game's own, and for the real ARCropolis no mod in sd:/ultimate/mods (dump/skyline/mods.txt), so it
     loads none and runs none of their plugins. The community plugins OpenSmash brings still load - with no
     mods they change nothing - and no other: a mod's plugin with a name of its own is on the game's own list
-    (dump/skyline/plugins.txt), not ARCropolis', so it is taken off that (skyline.write_list)."""
-    vanilla_cfg(tree)
+    (dump/skyline/plugins.txt), not ARCropolis', so it is taken off that (skyline.write_list).
+    Under SSBU_SHOP_MENU=1 the main menu's OpenSmash button is there too: it is OpenSmash's, not a mod of the
+    player's, and is made from the game's own files alone (menu_button_vanilla)."""
+    lines = vanilla_cfg(tree)
+    menu_button_off(tree)
     shutil.copyfile(tree.vanilla_cfg, tree.cfg)
     listed = os.path.join(tree.root, "dump", "skyline", "mods.txt")
     if os.path.exists(listed):
@@ -930,6 +933,8 @@ def play_vanilla(tree, log=print):
     import skyline
     skyline.write_list(tree.root, log, vanilla=True)
     arcropolis = os.path.exists(os.path.join(tree.root, "skyline", "plugins", "libarcropolis.nro"))
+    if menu_button_wanted():
+        menu_button_vanilla(tree, lines, arcropolis, log)
     os.makedirs(tree.work, exist_ok=True)
     with open(os.path.join(tree.work, "applied.json"), "w", encoding="utf-8") as f:
         json.dump({"mods": [], "files": 0, "skipped": {}, "arcropolis": arcropolis}, f)
@@ -2373,6 +2378,7 @@ def apply(tree, log=print):
     global ONE_SLOT_PLUGIN
     ONE_SLOT_PLUGIN = os.path.exists(os.path.join(tree.root, "skyline", "plugins", "libone_slot_eff.nro"))
     lines = vanilla_cfg(tree)
+    menu_button_off(tree)
     state = tree.load()
     on = [n for n in state["order"] if state["mods"].get(n, {}).get("enabled")]
     prcxml_redirects(tree, on, log)
@@ -2394,10 +2400,11 @@ def apply(tree, log=print):
         log(f"{len(on)} mod(s) on: ARCropolis loads them as the game runs (the game's own data stays as it is)"
             + (" - HDR mode: ARCropolis' HDR workspace, HewDraw Remix alone" if hdr_mode(state) else ""))
         return {"mods": on, "files": 0, "skipped": {}}
-    if not on and not menu_button_wanted():
-        shutil.rmtree(os.path.join(tree.work, "menu_button"), ignore_errors=True)   # (made under the switch: not kept without it)
+    if not on:
         sync_plugins(tree, log)
         shutil.copyfile(tree.vanilla_cfg, tree.cfg)
+        if menu_button_wanted():
+            menu_button_layer(tree, lines, log)
         os.makedirs(tree.work, exist_ok=True)
         with open(os.path.join(tree.work, "applied.json"), "w", encoding="utf-8") as f:
             json.dump({"mods": [], "files": 0, "skipped": {}}, f)
@@ -2768,8 +2775,8 @@ def select_screen_arcropolis(tree, on, log):
     made_for_arcropolis(tree, on, log, select_screen, "select_screen")
 
 
-def made_for_arcropolis(tree, on, log, make, folder):
-    """The files `make` makes (select_screen, menu_button) into mods/.characters, the mods' own copies of them
+def made_for_arcropolis(tree, on, log, make, folder, into=CHARACTERS):
+    """The files `make` makes (select_screen, menu_button) into mods/`into`, the mods' own copies of them
     hidden from ARCropolis; a patch among them (.xmsbt) goes with the mods' own patches."""
     image = RomfsImage(tree.vanilla_cfg)
     try:
@@ -2780,8 +2787,8 @@ def made_for_arcropolis(tree, on, log, make, folder):
         close_image(image)
     if not made:
         return
-    top = os.path.join(tree.mods, CHARACTERS)
-    for path, src in made:   # (from the folder of its own into .characters itself, where ARCropolis reads)
+    top = os.path.join(tree.mods, into)
+    for path, src in made:   # (from the folder of its own into the one ARCropolis reads)
         out = os.path.join(top, *path.split("/"))
         os.makedirs(os.path.dirname(out), exist_ok=True)
         shutil.copyfile(src, out)
@@ -2805,13 +2812,83 @@ def made_for_arcropolis(tree, on, log, make, folder):
         f.writelines(h + "\n" for h in hidden)
 
 
+MENU_BUTTON = ".menu-button"   # (mods/.menu-button: the OpenSmash button's files alone, as a mod ARCropolis loads)
+
+
 def menu_button_arcropolis(tree, on, log):
-    """menu_button with the real ARCropolis: its layout and text patch in mods/.characters (made again at each
-    apply: characters_mod empties the folder first, so without the switch they are gone)."""
+    """menu_button with the real ARCropolis: its layout and text patch in mods/.menu-button, made again each time.
+    A folder of its own, not mods/.characters: that one holds what the mods' plugins add, which Vanilla must not load,
+    and a line of its own in dump/skyline/mods.txt can be told from a mod's (os_mods.py mods_running)."""
+    shutil.rmtree(os.path.join(tree.mods, MENU_BUTTON), ignore_errors=True)
     if not menu_button_wanted():   # (nothing to read the game's table for)
         shutil.rmtree(os.path.join(tree.work, "menu_button"), ignore_errors=True)
         return
-    made_for_arcropolis(tree, on, log, menu_button, "menu_button")
+    made_for_arcropolis(tree, on, log, menu_button, "menu_button", MENU_BUTTON)
+
+
+def drop_layer(tree):
+    """romfs.cfg the game's own again, the layer map and the changed files it named removed."""
+    shutil.copyfile(tree.vanilla_cfg, tree.cfg)
+    overlay = os.path.join(tree.work, "overlay.bin")
+    for path in (os.path.join(tree.modules, MODDED_MAP), overlay, overlay + ".tmp"):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def menu_button_layer(tree, lines, log):
+    """Without ARCropolis and with no mod to load: romfs.cfg made to read the game's data with the button alone changed
+    (`lines`: vanilla_cfg's). romfs.cfg is the game's own before this and stays so when the button can't be made: a
+    start without mods never stops for it."""
+    if lines[0] != "layered":
+        log("the OpenSmash button: left as the shop button (the game's data isn't read through a layer map here)")
+        return
+    try:
+        image = RomfsImage(tree.vanilla_cfg)
+        try:
+            _apply(tree, image, lines, {}, [], log, button_alone=True)
+        finally:
+            close_image(image)
+    except (Exception, SystemExit) as e:
+        drop_layer(tree)
+        log(f"the OpenSmash button: left as the shop button ({type(e).__name__}: {e})")
+
+
+def menu_button_vanilla(tree, lines, arcropolis, log):
+    """The button in a Vanilla start: made from the game's own layout, no mod looked at, and with ARCropolis its folder
+    the only one listed (dump/skyline/mods.txt)."""
+    if not arcropolis:
+        menu_button_layer(tree, lines, log)
+        return
+    try:
+        menu_button_arcropolis(tree, [], log)
+        if os.path.isdir(os.path.join(tree.mods, MENU_BUTTON)):
+            with open(os.path.join(tree.root, "dump", "skyline", "mods.txt"), "w", encoding="utf-8", newline="\n") as f:
+                f.write(MENU_BUTTON + "\n")
+    except (Exception, SystemExit) as e:   # (as in menu_button_layer: the game starts either way)
+        log(f"the OpenSmash button: left as the shop button ({type(e).__name__}: {e})")
+
+
+def menu_button_off(tree):
+    """What an earlier start under SSBU_SHOP_MENU=1 left, taken away before the next one is prepared: the layer map with
+    the button alone (menu_button_layer), and without the switch the button's files too."""
+    applied = tree.applied()
+    if applied and not applied.get("mods"):   # (romfs.cfg reads a layer map, and no mod is in it: the button's)
+        drop_layer(tree)
+    if menu_button_wanted():
+        return
+    shutil.rmtree(os.path.join(tree.work, "menu_button"), ignore_errors=True)
+    shutil.rmtree(os.path.join(tree.mods, MENU_BUTTON), ignore_errors=True)
+    every = os.path.join(tree.root, "dump", "skyline", "mods_all.txt")   # (what mods.txt is made from again: skyline.py)
+    try:
+        with open(every, encoding="utf-8") as f:
+            listed = f.readlines()
+    except OSError:
+        return
+    if MENU_BUTTON + "\n" in listed:
+        with open(every, "w", encoding="utf-8", newline="\n") as f:
+            f.writelines(line for line in listed if line != MENU_BUTTON + "\n")
 
 
 SLOT = re.compile(r"/c(\d{2,3})/")
@@ -2870,7 +2947,10 @@ def sync_plugins(tree, log):
         log(f"Skyline plugins: not updated: {e}")
 
 
-def _apply(tree, image, lines, state, on, log):
+def _apply(tree, image, lines, state, on, log, button_alone=False):
+    """apply's work without ARCropolis: the turned-on mods' files over the game's data. button_alone
+    (menu_button_layer): the main menu's OpenSmash button and nothing else, not what the mods' plugins add
+    either; None when there is no button to make."""
     t0 = time.time()
     size, entries = read_layers(lines[1])
     sources = lines[2:]
@@ -2911,17 +2991,20 @@ def _apply(tree, image, lines, state, on, log):
             else:
                 chosen[path.lower()] = (path, src, name)
     # the select screen for more fighters than the game's holds (tools/css_layout.py)
-    for path, src in select_screen(tree, on, table, os.path.join(tree.work, "select_screen"), log):
+    for path, src in [] if button_alone else select_screen(tree, on, table, os.path.join(tree.work, "select_screen"), log):
         chosen[path.lower()] = (path, src, "the select screen")
     # the main menu's shop button as OpenSmash's own (tools/menu_button.py), under SSBU_SHOP_MENU=1
-    for path, src in menu_button(tree, on, table, os.path.join(tree.work, "menu_button"), log):
+    button = menu_button(tree, on, table, os.path.join(tree.work, "menu_button"), log)
+    if button_alone and not button:
+        return None
+    for path, src in button:
         stem, ext = os.path.splitext(path)
         if ext.lower() in PATCHES:   # (its two texts: after the mods' patches, so they stay)
             patches.setdefault((stem + PATCHES[ext.lower()]).lower(), []).append((path, src, "the OpenSmash button", None))
         else:
             chosen[path.lower()] = (path, src, "the OpenSmash button")
     # the characters plugins add to the select screen (the CSK Collection's API: dump/skyline/csk.json)
-    csk_entries = csk.load(tree.root)
+    csk_entries = [] if button_alone else csk.load(tree.root)
     for target in csk.targets(csk_entries):
         patches.setdefault(target, []).append(("csk.json", None, "Skyline plugins", None))
     os.makedirs(tree.work, exist_ok=True)
@@ -3107,7 +3190,8 @@ def _apply(tree, image, lines, state, on, log):
                 else:
                     skipped.setdefault(name, []).append(path)
                     log(f"{name}: {path} left out: the game reads the {GAME_REGION} text of {key}")
-        plugin_file_callbacks(tree, table, log)
+        if not button_alone:
+            plugin_file_callbacks(tree, table, log)
         if table.kept_shared:
             log(f"{len(table.kept_shared)} file{'s' if len(table.kept_shared) > 1 else ''} kept shared with the fighter's other "
                 "costumes (made a costume's own, they'd stop those costumes' matches loading): the mod's version shows on "

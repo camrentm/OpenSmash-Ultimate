@@ -11,12 +11,17 @@
     a picture of another format, or a missing one, is refused;
   - the text patch: the two labels, read by tools/msbt.py;
   - mods.menu_button: made under the switch, kept while nothing changes, gone without it, and a layout it does
-    not know left as it is."""
+    not know left as it is;
+  - whole starts, Modded and Vanilla (mods.apply, mods.play_vanilla), with the real ARCropolis and without, over a
+    made-up game (a RomFS with a data.arc of two files): what the game then reads, and what is left without the switch."""
+import json
 import os
 import struct
 import sys
 import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
@@ -24,6 +29,13 @@ import css_layout  # noqa: E402
 import menu_button as mb  # noqa: E402
 import mods  # noqa: E402
 import msbt  # noqa: E402
+import nca  # noqa: E402
+import os_mods  # noqa: E402
+import paramconfig  # noqa: E402
+import skyline  # noqa: E402
+from arc import MAGIC, Arc, V3_TABLE_SIZE, hash40  # noqa: E402
+from test_arc_table import FILE_DATA, FS, compress, romfs  # noqa: E402
+from test_mod_patches import a_msbt  # noqa: E402
 
 W = H = 140   # (the size the game's two have)
 PREVIEW = (mb.PREVIEW, mb.BC7_SRGB, 100, 100, 1, 3)   # (the game's is 452 x 452: smaller here, for the time it takes)
@@ -270,7 +282,6 @@ class ModsUse(unittest.TestCase):
 
     def test_with_arcropolis(self):
         # (the files in mods/.characters, a mod's own layout hidden from ARCropolis, its text patches not)
-        from unittest import mock
         with tempfile.TemporaryDirectory() as d:
             tree = mods.Tree(d)
             for rel in (mb.LAYOUT, mb.TEXT):
@@ -285,7 +296,7 @@ class ModsUse(unittest.TestCase):
                     mock.patch.object(mods, 'Arc'), mock.patch.object(mods, 'Table', return_value=FakeTable()), \
                     mock.patch.object(mods, 'close_image'), mock.patch.dict(os.environ, {'SSBU_SHOP_MENU': '1'}):
                 mods.menu_button_arcropolis(tree, ['theme'], said.append)
-                top = os.path.join(tree.mods, mods.CHARACTERS)
+                top = os.path.join(tree.mods, mods.MENU_BUTTON)
                 self.assertTrue(all(os.path.isfile(os.path.join(top, *rel.split('/'))) for rel in (mb.LAYOUT, mb.TEXT)))
                 with open(os.path.join(d, 'dump', 'skyline', 'hidden.txt')) as f:
                     self.assertEqual(f.read().split(), ['theme/' + mb.LAYOUT])
@@ -295,6 +306,7 @@ class ModsUse(unittest.TestCase):
                     mock.patch.object(mods, 'close_image'), mock.patch.dict(os.environ, {'SSBU_SHOP_MENU': '0'}):
                 mods.menu_button_arcropolis(tree, ['theme'], said.append)
                 self.assertFalse(os.path.exists(os.path.join(tree.work, 'menu_button')))
+                self.assertFalse(os.path.exists(top))
 
     def test_a_mods_own_layout(self):
         with tempfile.TemporaryDirectory() as d:
@@ -323,6 +335,252 @@ class ModsUse(unittest.TestCase):
             table = FakeTable()
             table.files = {}
             self.assertEqual(mods.menu_button(tree, [], table, folder, said.append, wanted=True), [])
+
+
+GAME_TEXT = a_msbt([(mb.NAME_LABEL, 'the shop'), (mb.HELP_LABEL, 'its help'), ('other', 'kept')])
+MSG = 'ui/message/msg_menu.msbt'
+
+
+def data_arc(files):
+    """(its header and file table, its file section) of a data.arc of 13.0.5's form with `files` {path: bytes}, one folder
+    each (test_arc_table's, for more than one file)."""
+    n, stored = len(files), {p: compress(b) for p, b in files.items()}
+    t = bytearray(struct.pack('<11I', 0, n, n, 0, n, 0, n, n, n, 0, 0)) + bytes(0x38 - 44)
+    t += struct.pack('<BBHIIIIIII', 0, 0, 0, 0x0D0005, 0, 0, 0, 0, 0, 0) + struct.pack('<4I', 0, 0, 0, 0)
+    t += struct.pack('<4I', n, 1, 0, n)
+    paths = list(files)
+    t += b''.join(struct.pack('<Q', v) for v in sorted((hash40(p) | i << 40 for i, p in enumerate(paths)),
+                                                       key=lambda v: v & (1 << 40) - 1))
+    t += b''.join(struct.pack('<Q', hash40(p) | i << 40) + bytes(24) for i, p in enumerate(paths))
+    t += b''.join(struct.pack('<2I', 0, i) for i in range(n))
+    chunks, body = [], b''
+    for i, p in enumerate(paths):
+        chunks.append(struct.pack('<QIIIII', len(body), len(files[p]), mods.align(len(stored[p]), 16), i, 1, 0xFFFFFF))
+        body += stored[p] + bytes(-len(stored[p]) % 16)
+    t += b''.join(chunks)
+    t += b''.join(struct.pack('<4I', i, i, i, 0) for i in range(n))
+    t += b''.join(struct.pack('<3I', i, i, 0) for i in range(n))
+    t += b''.join(struct.pack('<4I', 0, len(stored[p]), len(files[p]), 3) for p in paths)
+    t += bytes(max(0, V3_TABLE_SIZE - len(t)))
+    struct.pack_into('<I', t, 0, len(t))
+    packed = compress(bytes(t))
+    return (struct.pack('<7Q', MAGIC, 0x38, FILE_DATA, 0, FS, 0, 0) + bytes(FS - 0x38)
+            + struct.pack('<4I', 0x10, len(t), len(packed), len(packed) + 0x10) + packed), body
+
+
+def game_image(folder, files):
+    """The made-up game in `folder`: a RomFS with data_arc's archive, its tables after it as in the game's, read through
+    a layer map (the archive's file section starts 2 GB in: a hole). romfs.cfg's bytes."""
+    head, body = data_arc(files)
+    body += bytes(-len(body) % 16)
+    image = romfs(b'')   # (its data starts at 0x100)
+    rhdr, tables = list(struct.unpack_from('<10Q', image)), bytearray(image[0x50:0x100])
+    size = FILE_DATA + len(body)
+    for k in (1, 3, 5, 7):
+        rhdr[k] += 0x100 + size - 0x50
+    struct.pack_into('<Q', tables, 0x18 + 0x10, size)   # (data.arc's entry: the tables have 0x18 bytes of folders first)
+    front = struct.pack('<10Q', *rhdr) + bytes(0xB0) + head
+    (folder / 'game.bin').write_bytes(front + body + tables)
+    nca.write_layers(str(folder / 'romfs.layers'), 0x100 + size + len(tables),
+                     [(0, 0, 0), (len(front), nca.LAYER_ZERO, 0), (0x100 + FILE_DATA, 0, len(front))])
+    return f"layered\n{folder / 'romfs.layers'}\n{folder / 'game.bin'}\n".encode()
+
+
+class Starts(unittest.TestCase):
+    """The launcher's starts over a made-up game, one after another, as the player would."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.tree = mods.Tree(str(self.root))
+        self.said = []
+        for target in ('hook_lists', 'seed_lists', 'prune_patches', 'write_c', 'cache_mod_plugins'):
+            self.patch(skyline, target)
+        self.patch(skyline, 'generate_image', return_value=False)
+        self.patch(skyline, 'built_in', return_value=True)
+        self.patch(skyline, 'module_of', side_effect=lambda _p, source, _r, _f=None: (Path(source).stem.upper(), Path(source).stem))
+        self.patch(paramconfig, 'write')
+        self.patch(mb, 'preview', side_effect=lambda w, h: b'\x10\x20\x30\xff' * (w * h))   # (its own tests draw it: quicker)
+        modules = self.root / 'dump' / 'modules'
+        modules.mkdir(parents=True)
+        (self.root / 'dump' / 'skyline').mkdir()
+        self.game_cfg = game_image(modules, {mb.LAYOUT: layout_arc(), MSG: GAME_TEXT})
+        (modules / 'romfs.cfg').write_bytes(self.game_cfg)
+
+    def patch(self, *a, **k):
+        p = mock.patch.object(*a, **k)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def arcropolis(self):
+        self.put('skyline/plugins/libarcropolis.nro', b'synthetic')
+
+    def put(self, rel, data):
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+    def mod(self, name, files):
+        for rel, data in files.items():
+            self.put(f'mods/{name}/{rel}', data)
+        state = self.tree.load()
+        state['mods'][name] = {'enabled': True}
+        self.tree.save(state)
+
+    def start(self, command, switch):
+        """`os_mods.py <command>` as the launcher runs it."""
+        self.said.clear()
+        env = {k: v for k, v in os.environ.items() if k != 'SSBU_SHOP_MENU'} | ({'SSBU_SHOP_MENU': '1'} if switch else {})
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(os_mods, 'ROOT', str(self.root)), \
+                mock.patch.object(os_mods, 'log', self.said.append), mock.patch('sys.stdout'):
+            self.assertEqual(os_mods.main(['os_mods.py', command]) or 0, 0, self.said)
+
+    def reads(self, path):
+        """A file of data.arc as romfs.cfg gives it to the game."""
+        image = nca.RomfsImage(self.tree.cfg)
+        try:
+            at = next(o for p, o, _s in nca.romfs_entries(image) if p == 'data.arc')
+            return Arc(lambda off, n: image.read(at + off, n)).get(path)
+        finally:
+            mods.close_image(image)
+
+    def listed(self, name='mods.txt'):
+        path = self.root / 'dump' / 'skyline' / name
+        return path.read_text().splitlines() if path.exists() else []
+
+    def applied(self):
+        return json.loads((self.root / 'dump/mods/applied.json').read_text())
+
+    def files(self):
+        """Every file of the install, but mods.py's copy of romfs.cfg (kept from the first start on)."""
+        return {str(p.relative_to(self.root)): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
+
+    def assert_layer(self):
+        self.assertEqual(self.reads(mb.LAYOUT), mb.make_layout(layout_arc()))
+        self.assertEqual(self.reads(MSG), msbt.patch_bytes(GAME_TEXT, mb.text_patch()))
+        self.assertEqual(self.applied()['mods'], [])
+
+    def assert_folder(self, layout=None):
+        """mods/.menu-button holds the button's two files and nothing else; the game's own data is as it was."""
+        top = self.root / 'mods' / mods.MENU_BUTTON
+        self.assertEqual({p.relative_to(top).as_posix(): p.read_bytes() for p in top.rglob('*') if p.is_file()},
+                         {mb.LAYOUT: mb.make_layout(layout or layout_arc()), mb.TEXT: mb.text_patch()})
+        self.assertEqual(Path(self.tree.cfg).read_bytes(), self.game_cfg)
+
+    def assert_nothing_left(self):
+        self.assertEqual(Path(self.tree.cfg).read_bytes(), self.game_cfg)
+        for rel in ('mods/' + mods.MENU_BUTTON, 'dump/mods/menu_button', 'dump/mods/overlay.bin', 'dump/modules/romfs_mods.layers'):
+            self.assertFalse((self.root / rel).exists(), rel)
+        self.assertNotIn(mods.MENU_BUTTON, self.listed() + self.listed('mods_all.txt'))
+
+    def test_without_arcropolis_no_mod_on(self):
+        for command in ('vanilla', 'apply'):
+            with self.subTest(command):
+                self.start(command, True)
+                self.assert_layer()
+                self.start(command, True)   # (twice in a row: the same)
+                self.assert_layer()
+                self.start('vanilla' if command == 'apply' else 'apply', False)
+                self.assert_nothing_left()
+
+    def test_without_arcropolis_vanilla_has_the_button_alone(self):
+        theme = layout_arc([('x^s', mb.BC4_UNORM, 64, 64, 1, 1), (mb.SHADOW, mb.BC4_UNORM, 80, 80, 1, 2),
+                            (mb.PICTURE, mb.BC4_UNORM, 80, 80, 1, 2), PREVIEW])
+        own = '<?xml version="1.0" encoding="utf-16"?><xmsbt><entry label="other"><text>a mod</text></entry></xmsbt>'
+        self.mod('Theme', {mb.LAYOUT: theme, mb.TEXT: own.encode('utf-16')})
+        # (what a mod's plugin adds to the select screen, and to files as they load: not Vanilla's either)
+        with mock.patch.object(mods, 'plugin_file_callbacks') as callbacks, mock.patch.object(mods.csk, 'load', return_value=[]) as added:
+            self.start('vanilla', True)
+            callbacks.assert_not_called()
+            added.assert_not_called()
+        self.assert_layer()
+        self.assertTrue(self.tree.load()['mods']['Theme']['enabled'])
+        self.start('apply', True)
+        self.assertEqual(self.reads(mb.LAYOUT), mb.make_layout(theme))
+        self.assertEqual(self.reads(MSG), msbt.patch_bytes(msbt.patch_bytes(GAME_TEXT, own.encode('utf-16')), mb.text_patch()))
+        self.assertEqual(self.applied()['mods'], ['Theme'])
+        self.start('apply', False)   # (the mod stays, the button goes)
+        self.assertEqual(self.reads(mb.LAYOUT), theme)
+        self.assertFalse((self.root / 'dump/mods/menu_button').exists())
+
+    def test_with_arcropolis_vanilla(self):
+        self.arcropolis()
+        self.mod('Theme', {mb.LAYOUT: layout_arc([(mb.PICTURE, 0x2006, W, H, 1, 2)]), 'fighter/mario/x.bin': b'x'})
+        self.put('mods/.characters/ui/param/database/ui_chara_db.prc', b'made from a mod')
+        self.start('vanilla', True)   # (the very first start: no list there yet)
+        self.assertEqual(self.listed(), [mods.MENU_BUTTON])
+        self.assert_folder()
+        self.assertEqual(self.applied(), {'mods': [], 'files': 0, 'skipped': {}, 'arcropolis': True})
+        self.assertFalse(self.tree.is_modded())
+        self.assertEqual(os_mods.mods_running(self.tree), 0)
+        self.start('vanilla', False)
+        self.assert_nothing_left()
+        self.assertEqual(self.listed(), [])
+
+    def test_with_arcropolis_modded(self):
+        self.arcropolis()
+        self.start('apply', True)
+        self.assertEqual(self.listed(), [mods.MENU_BUTTON])
+        self.assert_folder()
+        self.assertEqual(self.applied()['mods'], [])
+        theme = layout_arc([(mb.SHADOW, mb.BC4_UNORM, 80, 80, 1, 2), (mb.PICTURE, mb.BC4_UNORM, 80, 80, 1, 2), PREVIEW])
+        self.mod('Theme', {mb.LAYOUT: theme})
+        self.start('apply', True)
+        self.assertEqual(self.listed(), ['Theme', mods.MENU_BUTTON])
+        self.assert_folder(theme)
+        self.assertEqual(self.listed('hidden.txt'), ['Theme/' + mb.LAYOUT])
+        self.assertEqual(os_mods.mods_running(self.tree), 1)
+        self.start('vanilla', True)   # (the game's own layout again, not the mod's)
+        self.assertEqual(self.listed(), [mods.MENU_BUTTON])
+        self.assert_folder()
+        self.start('apply', True)
+        self.assertEqual(self.listed(), ['Theme', mods.MENU_BUTTON])
+        self.start('vanilla', False)
+        self.assert_nothing_left()
+        self.start('apply', False)
+        self.assert_nothing_left()
+        self.assertEqual(self.listed(), ['Theme'])
+        self.assertEqual(self.listed('hidden.txt'), [])
+
+    def test_without_the_switch_as_if_it_had_never_been(self):
+        for arcropolis in (False, True):
+            if arcropolis:
+                self.arcropolis()
+            for command in ('vanilla', 'apply'):
+                with self.subTest(arcropolis=arcropolis, command=command):
+                    self.start('apply', False)
+                    self.start(command, False)
+                    before = self.files()
+                    self.start('vanilla', True)
+                    self.start('apply', True)
+                    self.start('apply', False)
+                    self.start(command, False)
+                    self.assertEqual(self.files(), before)
+
+    def test_a_button_that_cannot_be_made_never_stops_a_start_without_mods(self):
+        for arcropolis in (False, True):
+            if arcropolis:
+                self.arcropolis()
+            for name, broken in (('write_mod', mb.Error('odd')), ('write_mod', OSError('disk full'))):
+                with self.subTest(arcropolis=arcropolis, broken=broken), mock.patch.object(mb, name, side_effect=broken):
+                    self.start('vanilla', True)
+                    self.assertTrue(any('left as the shop button' in line for line in self.said), self.said)
+                    self.assertEqual(Path(self.tree.cfg).read_bytes(), self.game_cfg)
+                    self.assertEqual(self.listed(), [])
+
+    def test_hdr_mode_is_left_alone(self):
+        self.arcropolis()
+        self.put('dump/hdr/installed.json', b'{}')
+        for name in mods.HDR_FOLDERS[:3]:
+            self.put(f'mods/{name}/ui/x.bin', b'x')
+        self.start('apply', True)
+        self.assertEqual(self.listed(), [mods.MENU_BUTTON])
+        state = self.tree.load()
+        state['hdr_only'] = {'workspace': True, 'mods': list(mods.HDR_FOLDERS[:3])}
+        self.tree.save(state)
+        skyline.write_mods_list(str(self.root), self.said.append)
+        self.assertEqual(self.listed(), list(mods.HDR_FOLDERS[:3]))
 
 
 if __name__ == '__main__':
