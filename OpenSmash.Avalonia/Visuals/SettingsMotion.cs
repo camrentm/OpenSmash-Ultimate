@@ -85,7 +85,7 @@ public sealed partial class ClassicSurface
         if (!_levelTracks.TryGetValue(key, out var track) || _settings.FirstOrDefault(r => r.Key == key) is not { } row) return;
         string value = LevelAt(row, row.Min + (x - track.X) / track.W * (row.Max - row.Min));
         if (value == _iniValues.GetValueOrDefault(key, "")) return;
-        if (GameRunning && !IsArenaRow(key)) { ChangeSetting(key, value); return; }   // (says that the game has to be closed first)
+        if (GameShut && !IsArenaRow(key)) { ChangeSetting(key, value); return; }   // (says that the game has to be closed first)
         _iniValues[key] = value; _levelHeld = key;
     }
     static string LevelAt(Setting row, float value) => Math.Clamp(row.Min + (int)Math.Round((value - row.Min) / row.Step) * row.Step, row.Min, row.Max).ToString();

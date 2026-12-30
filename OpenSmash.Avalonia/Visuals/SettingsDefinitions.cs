@@ -127,7 +127,7 @@ void InitializeSettings() {
         string SettingHelp(string key) => key.StartsWith("arena") ? ArenaSettingHelp(key) : key is "reports" or "telemetry" && Community is { SignedIn: false, Resuming: false, Unreachable: false } ? "Only sent while you are signed in."   // (CrashReport.cs SendIfAnyAsync; the row still counts: it stops the setup errors too, which need no account)
              : key == "menu_sounds" && SoundsOn && GetSetting("volume") == "0" ? "Silent while Volume is 0."   // (they are as loud as the game: MenuSounds.cs)
              : key == "renderer" && RowsOf == DesktopPlatform.Linux ? "Choose DXVK if the picture is wrong."
-             : key == "hide_cursor" ? "When idle" : key == "aspect" && !_wideOnline ? "Online matches are always 16:9." : SettingCatalog.Help(key);
+             : key == "hide_cursor" ? "When idle" : key == "aspect" && !_wideOnline ? "Online matches are always 16:9." : InGame && SettingCatalog.Help(key) == "Applies the next time you press Play." ? LiveSettings.Contains(key) ? "" : "Applies after a restart." : SettingCatalog.Help(key);   // (InGame.cs)
         bool _wideOnline;   // (the game menu's experimental "Ultrawide online", which is what keeps another shape there: runtime/gpu_display.c display_aspect_take)
         // An On / Off row: Off and On beside each other, like the other choices (DetailsArtwork.cs); a click beside them flips it
         static bool IsSwitch(Setting s) => !s.Text && !s.Slider && s.Action == null && s.Values.Length == 2 && s.Labels is { Length: 2 } l && l[0] == "On" && l[1] == "Off";
@@ -351,6 +351,7 @@ void InitializeSettings() {
             _iniValues["keyboard_player"] = SettingsAsGame.Used("keyboard_player", IniValue(pads, "general", "keyboard_player") ?? SettingDefaults.Of("keyboard_player"));
             // (controllers in the background: no row here; what the game's menu or an earlier launcher saved stays as it is)
             _iniValues["menu_sounds"] = SoundsOn ? "on" : "off";   // (MenuSounds.cs)
+            _iniValues["in_game"] = InGameChosen ? "on" : "off";   // (InGame.cs)
             // online_server.txt is the truth (the game's settings menu writes it too); launcher.ini only remembers the
             // code and the server typed here, for when that choice is picked again.
             string serverFile = Project.ConfigFile("online_server.txt");

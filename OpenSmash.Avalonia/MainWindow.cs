@@ -91,7 +91,7 @@ public sealed partial class MainWindow : Window
         StartTimes.Mark("window");
         if(_project==null)Surface.ShowFirstRun(DefaultBootstrapParent());
         else if(!_project.IsBuilt&&Core.GameFiles.AwayFolder(_project) is { } away)Surface.Alert("Game files not found",AwayText(away));   // (not an install to begin again: MainWindow.Play.cs)
-        if(args.Contains("--play")&&_project?.IsBuilt==true)Opened+=async(_,_)=>{if(!_playAsked){_playAsked=true;await Action("play");}};   // (not again after the game; as the button: the start-up check of the mods is on by now, and Play() alone would leave without a word)
+        if((args.Contains("--play")||OneProgram)&&_project?.IsBuilt==true)Opened+=async(_,_)=>{if(!_playAsked){_playAsked=true;await Action("play");}};   // (not again after the game; as the button: the start-up check of the mods is on by now, and Play() alone would leave without a word)
     }
 
     bool _playAsked;
@@ -207,6 +207,7 @@ public sealed partial class MainWindow : Window
                 _playQueued=id;if(id=="play"&&!Surface.HasPrompt&&!Surface.OperationRunning)Surface.StartingGame=true;return;
             }
             if((_checkingChanges||_playPreflight)&&id is not ("close" or "min" or "max" or "arena:cancel" or "hdr:cancel" or "play:stop"))return;
+            if(await ActionInGame(id))return;   // (MainWindow.InGame.cs)
             switch(id)
             {
                 case "close":_closeButton=true;try{Close();}finally{_closeButton=false;}break;

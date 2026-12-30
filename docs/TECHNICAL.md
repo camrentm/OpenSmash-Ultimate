@@ -372,6 +372,16 @@ The Maxwell level is the one taken: the game's C stays as it is; everything that
 
 With `vulkan` asked for, the game is drawn by Vulkan (menus, the select screen, fights with animated fighters, the overlay and the settings menu, as the captures in R8's notes show); if Vulkan cannot start (no dynamic rendering, no shader translator: neither `ssbu_glslang.dll` nor vkd3d-shader), Direct3D 11 draws and the log says why.
 
+### The launcher's pages in the game's window (SSBU_PAGES)
+
+Settings > Game > Open straight into the game (`launcher.ini` `in_game`, off by default; `OPENSMASH_IN_GAME=1` or `0` for one run) makes the
+launcher and the game one program: the launcher starts the game as it opens and stays hidden behind it, and Esc or Home opens the
+launcher's own pages in the game's window. The launcher paints them on the processor into shared memory, and the game draws them as
+it draws its settings menu ([gpu_pages.h](../runtime/gpu_pages.h) has the layout and the messages); controllers, keys and the mouse go
+the other way. Nothing is painted while they are closed. In and around a match, and without a launcher (`SSBU_PAGES` not set), the
+settings menu of `gpu_menu.c` opens as before. What needs the game closed, such as another way to play, adding mods or an update,
+asks, ends the game and goes on in the launcher's window in its place. Windows and Linux; on macOS the switch does nothing yet.
+
 ### Audio and video
 
 `ipc_audio.c` supplies the audio-service path. The game appends short buffers (10.67 ms each, about five at a time) and mixes the next one when one is reported played; the runtime copies them into its own queue, the output device (WASAPI on Windows, waveOut if WASAPI cannot start; SDL on Linux and macOS) takes from that queue at its own pace, and a buffer is reported played once the device is within 20 ms of its end, so a late report never leaves the device without sound. `SSBU_AUDIO_LATENCY_MS` changes those 20 ms, `SSBU_AUDIO=waveout` picks waveOut, `SSBU_AUDIO_LOG=1` logs every buffer, and the log says when the game's sound ran out. `ipc_opus.c` uses a statically linked libopus. The video path reconstructs VP9 frame information and decodes with libvpx. [`gpu_vp9.c`](../runtime/gpu_vp9.c) contains frame/header logic; its default probability tables carry [libvpx attribution](../NOTICE.md).

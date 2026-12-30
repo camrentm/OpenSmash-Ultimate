@@ -9,13 +9,13 @@ public sealed partial class ClassicSurface
             float s = _s, cy = HeaderH * s / 2;
             bool maximized = Avalonia.Controls.TopLevel.GetTopLevel(this) is Avalonia.Controls.Window { WindowState: Avalonia.Controls.WindowState.Maximized };
             float bx = W - 40 * s, a = 6.5f * s;
-            foreach (string id in new[] { "close", "max", "min" })
+            foreach (string id in InGame ? new[] { "game:leave" } : new[] { "close", "max", "min" })   // (InGame.cs)
             {
                 float lit = ArtworkTheme.Ease(Hov(id, _hover == id)); bool held = Down(id);
                 if (lit > 0) using (var b = new SolidBrush(A(ArtworkTheme.Fade(held ? ArtworkTheme.Mix(WindowButton(id), Color.Black, .25f) : WindowButton(id), lit)))) g.FillRectangle(b, bx - 20 * s, cy - 20 * s, 40 * s, 40 * s);
                 Color ink = A(ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, lit));
                 using var pen = new Pen(ink, Math.Max(1.3f, 1.6f * s));
-                if (id == "close") { g.DrawLine(pen, bx - a, cy - a, bx + a, cy + a); g.DrawLine(pen, bx + a, cy - a, bx - a, cy + a); }
+                if (id is "close" or "game:leave") { g.DrawLine(pen, bx - a, cy - a, bx + a, cy + a); g.DrawLine(pen, bx + a, cy - a, bx - a, cy + a); }
                 else if (id == "min") g.DrawLine(pen, bx - a, cy, bx + a, cy);
                 else if (!maximized) g.DrawRectangle(pen, bx - a, cy - a, 2 * a, 2 * a);
                 else

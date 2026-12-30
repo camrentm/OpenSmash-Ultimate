@@ -16,7 +16,7 @@ public sealed partial class ClassicSurface
         if (IsInstaller || id == "sticks:done") return "";   // (setup says it itself; the sticks: what to do is there)
         if (id.StartsWith("remap:") || id.StartsWith("sticks:")) return "Connect a controller.";
         if (id == "storage:shaders" && Project?.IsBuilt != true) return "Set up the game first";
-        return GameRunning || RoomGameRunning ? "Close the game first." : "OpenSmash is busy: wait for it to finish.";
+        return GameShut || RoomGameRunning ? "Close the game first." : "OpenSmash is busy: wait for it to finish.";
     }
 
     // The help bar, once the page is painted. (The corner's button comes after the bar, so it is asked for here.)

@@ -119,7 +119,7 @@ public sealed partial class ClassicSurface
     internal bool OnPadPage => _view == "settings" && !IsInstaller && _settingsOpen && PadTab(_settingsTab);
     bool PadTab(int tab) => tab >= 0 && tab < _settingsTabs.Length && _settingsTabs[tab].Name == "Controls";
     bool PadsBusy => OnPadPage && (_padsOpen || _editRow != null || _remap?.Capturing != null || _keyMap?.Capturing != null || _sticks?.Measuring == true);
-    bool PadsFree => !GameRunning && !StartingGame && !RoomGameRunning;   // (a running game has them: PadMenu.cs)
+    bool PadsFree => !GameShut && !StartingGame && !RoomGameRunning;   // (a running game has them: PadMenu.cs)
     bool _padsWereFree, _padsTried;   // (_padsTried: opened with the mouse or the keyboard, the controller only shows what it does and moves nothing: every button can be tried)
     void FollowPadPage()
     {

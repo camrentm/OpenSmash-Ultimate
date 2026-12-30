@@ -96,6 +96,13 @@ if(args.Contains("--cant-use"))
     try{CantUseChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--in-game"))
+{   // (only the pages in the game's window, InGameChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-in-game-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{InGameChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--cards"))
 {   // (only Play's cards on the three systems, CardsEverywhereChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-cards-").FullName;
@@ -844,6 +851,7 @@ try
     OptionEdgeChecks.Run(root);
     RowStateChecks.Run(Directory.CreateDirectory(Path.Combine(root,"row-states")).FullName);   // (its own folder: it leaves Window mode and Complete save changed, and the next checks count rows)
     CantUseChecks.Run(root);   // (its own folder there)
+    InGameChecks.Run(root);
     OldLauncherChecks.Run(root);
     DlcChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     RemapChecks.Run(root);

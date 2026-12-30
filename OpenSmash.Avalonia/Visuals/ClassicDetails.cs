@@ -151,7 +151,7 @@ public sealed partial class ClassicSurface
     {
         bool outside=SettingsFilesStamp()!=_settingsStamp;string[] were=[.._changedSettings];var before=_iniValues.ToArray();
         change();
-        if(SaveSettings()){if(outside)ReadSettingsAgain();else _settingsStamp=SettingsFilesStamp();return;}
+        if(SaveSettings()){if(outside)ReadSettingsAgain();else _settingsStamp=SettingsFilesStamp();if(InGame)ActionRequested?.Invoke("game:settings");return;}
         _iniValues.Clear();foreach(var (key,value) in before)_iniValues[key]=value;
         _changedSettings.Clear();_changedSettings.UnionWith(were);ReadSettingsAgain();
     }
@@ -187,6 +187,7 @@ public sealed partial class ClassicSurface
             InvalidateVisual();return;
         }
         if(key=="menu_sounds"){SoundsOn=value=="on";_iniValues[key]=value;_openDropdownKey=null;InvalidateVisual();return;}   // (the launcher's own: MenuSounds.cs)
+        if(key=="in_game"){InGameChosen=value=="on";_iniValues[key]=InGameChosen?"on":"off";_openDropdownKey=null;InvalidateVisual();return;}   // (InGame.cs)
         if(key=="room_password"){_iniValues[key]=value;InvalidateVisual();return;}   // (this run only: never written)
         if(key is "room_server" or "room_nickname" or "room_format")
         {
@@ -194,7 +195,7 @@ public sealed partial class ClassicSurface
             SaveChange(()=>{_iniValues[key]=value;_changedSettings.Add(key);});
             InvalidateVisual();return;
         }
-        if(GameRunning) { Alert("Close the game","Close the game before changing its settings.");return; }
+        if(GameShut) { Alert("Close the game","Close the game before changing its settings.");return; }
         if(AsksForRenderer(key,value))return;
         // (written at once and only on a choice here: closing after a game keeps the game's own language choice)
         if(key=="ui_language")
@@ -205,7 +206,7 @@ public sealed partial class ClassicSurface
         if(key=="lobby")
         {
             // (OpenSmash.Core.OnlineSettings: what the new choice does not use is reset, and written with it)
-            string before=GameLobby();
+            string before=GameLobby();GameNeeds(key);   // (InGame.cs)
             if(GetSetting("lobby")==YuzuLobby)
             {   // (leaving Yuzu room: launcher.ini forgets it, and the choice goes on from the game's own line)
                 try{OpenSmash.Core.OnlineSettings.SaveRoomMode(Project.ConfigFile("launcher.ini"),false);}
@@ -229,7 +230,7 @@ public sealed partial class ClassicSurface
         if(key=="code")value=OpenSmash.Core.OnlineInput.LobbyCode(value);else if(key=="name")value=OpenSmash.Core.OnlineInput.Name(value);else if(key=="server")value=OpenSmash.Core.OnlineInput.Server(value)??value.Trim();
         SaveChange(()=>
         {
-            _changedSettings.Add(key);
+            _changedSettings.Add(key);GameNeeds(key);   // (InGame.cs)
             _iniValues[key]=value;_fileAnswers=null;   // (the shaders wanted go by the renderer)
             if(key=="window_size"&&value.Split('x') is {Length:2} parts) {_iniValues["width"]=parts[0];_iniValues["height"]=parts[1];_changedSettings.UnionWith(["width","height"]);}
         });
@@ -256,7 +257,7 @@ public sealed partial class ClassicSurface
         {string group=_mods.FirstOrDefault(m=>_modLines[row].Names.Contains(m.Name))?.Group??"";if(!_openGroups.Remove(group))_openGroups.Add(group);BuildModLines();return true;}
         if(id.StartsWith("modrow:")||id.StartsWith("modtoggle:")){if(int.TryParse(id[(id.IndexOf(':')+1)..],out int switched))ModToggle(id[3]=='r'?switched-ModActionCount:switched);return true;}   // (anywhere on a mod's row: its switch)
         if(id=="setup_log"){Alert("Log",string.Join("\n",_setupLog.Split('\n',StringSplitOptions.RemoveEmptyEntries).TakeLast(12)));return true;}
-        if(id=="modfind"){if(_padKey)OpenBoard("Search",_modFind,40,false,text=>{_modFind=text.Trim();ModsRefilter(true);},fresh:true);else _modFindOn=true;return true;}   // (PadBoard.cs)
+        if(id=="modfind"){if(_padKey||InGame)OpenBoard("Search",_modFind,40,false,text=>{_modFind=text.Trim();ModsRefilter(true);},fresh:true);else _modFindOn=true;return true;}   // (PadBoard.cs)
         if(id=="modfind:clear"){ModsSearchOff();return true;}
         if(id.StartsWith("modshow:")){_modShow=id[8..];ModsRefilter(false);return true;}
         if(id.StartsWith("modremove:")&&int.TryParse(id[10..],out int gone)&&gone>=0&&gone<_modLines.Count)
@@ -280,7 +281,7 @@ public sealed partial class ClassicSurface
             {ChangeSetting(setting.Key,setting.Values[option]);_openDropdownKey=null;return true;}
             if(setting.Key=="pads"){ActionRequested?.Invoke("settings:pads");return true;}
             int longest=setting.Key switch{"room_server" or "server"=>255,"room_nickname"=>20,"room_password"=>128,"name" or "code"=>32,_=>64};   // (a name, a code: as many as the game keeps, net_relay.c NAME_LEN)
-            if(setting.Text&&_padKey){string key=setting.Key;string from=_iniValues.GetValueOrDefault(key,"");OpenBoard(setting.Label,from,longest,key=="room_password",v=>{if(v!=from)ChangeSetting(key,key=="room_password"?v:v.Trim());});return true;}   // (PadBoard.cs)
+            if(setting.Text&&(_padKey||InGame)){string key=setting.Key;string from=_iniValues.GetValueOrDefault(key,"");OpenBoard(setting.Label,from,longest,key=="room_password",v=>{if(v!=from)ChangeSetting(key,key=="room_password"?v:v.Trim());});return true;}   // (PadBoard.cs)
             if(setting.Text&&_editRects.TryGetValue(setting.Key,out var rect))
             {CommitEdit();_editingKey=setting.Key;
              // (Room password: masked; a room's address can be a long host name, its nickname 20 characters - YuzuRoomSettings)

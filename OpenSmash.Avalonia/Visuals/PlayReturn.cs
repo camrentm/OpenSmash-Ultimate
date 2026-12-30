@@ -32,5 +32,5 @@ public sealed partial class ClassicSurface
         InvalidateVisual();
         return true;
     }
-    void GoBack() { if (!BackToPlay()) Navigate(ParentView); }
+    void GoBack() { if (BackToPlay()) return; if (InGame && ParentView == "play") LeaveForGame(); else Navigate(ParentView); }   // (InGame.cs)
 }

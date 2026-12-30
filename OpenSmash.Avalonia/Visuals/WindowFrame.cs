@@ -65,15 +65,31 @@ sealed class WindowFrame(PixelSize size) : IDisposable
             context.Custom(new Operation(_shot.Hold(), bounds, scale, size));
             return true;
         }
-        (_pixels, _before) = (_before, _pixels);
-        _pixels ??= new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
-        using (var fb = _pixels.Lock())
-        using (var surface = SKSurface.Create(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul), fb.Address, fb.RowBytes))
-        using (var g = Graphics.ForFrame(surface.Canvas, w, h, fb.Address, fb.RowBytes)) { paint(g); surface.Canvas.Flush(); }
+        ByHand(paint);
         // Avalonia takes DrawImage's source rect as pixels but derives it from the DPI-scaled size; at 96 DPI both agree.
         context.DrawImage(_pixels, bounds);
         if (_card == 0) context.Custom(new Operation(null, bounds, scale, size));
         return true;
+    }
+
+    void ByHand(Action<Graphics> paint)
+    {
+        int w = size.Width, h = size.Height;
+        (_pixels, _before) = (_before, _pixels);
+        _pixels ??= new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
+        using var fb = _pixels.Lock();
+        using var surface = SKSurface.Create(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul), fb.Address, fb.RowBytes);
+        using var g = Graphics.ForFrame(surface.Canvas, w, h, fb.Address, fb.RowBytes);
+        paint(g); surface.Canvas.Flush();
+    }
+
+    /// <summary>a frame for the game's window (InGame.cs), as RGBA: painted by the processor, as this window is hidden and has no card to draw with</summary>
+    public void PaintFor(nint picture, Action<Graphics> paint)
+    {
+        _shot?.Release(); _shot = null; ByHand(paint);
+        using var from = _pixels!.Lock();
+        using var pixels = new SKPixmap(new SKImageInfo(size.Width, size.Height, SKColorType.Bgra8888, SKAlphaType.Premul), from.Address, from.RowBytes);
+        pixels.ReadPixels(new SKImageInfo(size.Width, size.Height, SKColorType.Rgba8888, SKAlphaType.Premul), picture, size.Width * 4);
     }
 
     /// <summary>the window as it was last drawn</summary>

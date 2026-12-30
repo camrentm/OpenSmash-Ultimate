@@ -2,6 +2,7 @@ using OpenSmash.Core;
 using OpenSmash.Launcher;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Threading;
 
 namespace OpenSmash;
 
@@ -45,7 +46,7 @@ public sealed partial class MainWindow
         finally { _playPreflight = false; if (!go) { StartEnded(); await OwnModsHome(); } }   // (a preset may have been switched to already)
         if (!go) return;
         Surface.StartingGame = true; Surface.GameRunning = true; Surface.InvalidateVisual();
-        bool opened = false;
+        bool opened = false, goesOn = false; string next = "";
         try
         {
             // (the internet holds no start back. The lobby ticket and Discord's files, #394: OnlineFiles.cs, are asked for beside the
@@ -74,17 +75,18 @@ public sealed partial class MainWindow
             Surface.GivePads();   // (Visuals/PadMenu.cs)
             try
             {
-                exit = await GameLaunch.Monitor(Commands.Play(p, true) with { Environment = WithShaderWord(WithHdr(WithPrivatePlay(ticket))) }, log,
+                exit = await GameLaunch.Monitor(Commands.Play(p, true) with { Environment = WithPages(WithShaderWord(WithHdr(WithPrivatePlay(ticket)))) }, log,   // (WithPages: MainWindow.InGame.cs)
                     () => { opened = true; Surface.GameOpened(); _ = KeepTicket(); _ = HideForGame(); },
-                    nativeLog: p.Platform == DesktopPlatform.MacOS ? p.PathIn("build", "play.log") : null, Surface.StartCanStop ? stop.Token : default, LooksForUnseen(p), id => pid = id);
+                    nativeLog: p.Platform == DesktopPlatform.MacOS ? p.PathIn("build", "play.log") : null, Surface.StartCanStop ? stop.Token : default, LooksForUnseen(p), id => pid = _gamePid = id);
             }
-            finally { AccountGameEnded(p.Root); }
+            finally { goesOn = GameLeftFor(out next); AccountGameEnded(p.Root); }
+            if (goesOn) exit = 0;   // (it was told to end)
             if (_unseenEnded) exit = 0;   // (MainWindow.Unseen.cs: the player ended it, that is no crash)
             string said = p.Platform == DesktopPlatform.MacOS ? p.PathIn("build", "play.log") : log;
             // (v0.5.5: the report the game wrote, or one made from its exit code when it crashed without one; MainWindow.Account.cs)
             _ = AccountCrashReport(p.Root, started, exit, said, OperatingSystem.IsWindows() ? pid : null);
             // (a window this launcher did not see, in a game that ran for a minute, is no failed start)
-            RestoreAfterGame(exit, said, p.PathIn("build"), opened || DateTime.UtcNow - started > TimeSpan.FromMinutes(1), started);
+            if (!goesOn) RestoreAfterGame(exit, said, p.PathIn("build"), opened || DateTime.UtcNow - started > TimeSpan.FromMinutes(1), started);
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { ShowAfterGame(); }   // (the player stopped it)
         catch (Exception error)
@@ -94,7 +96,13 @@ public sealed partial class MainWindow
             if (!_closed) Surface.ShowGameFailure(new("The game didn't start", why, ""), () => Surface.OpenOrSay(p.PathIn("build")), again: Surface.PrivatePlay == null);
             ShowAfterGame();
         }
-        finally { Surface.GameRunning = false; StartEnded(); PresenceStart(); await OwnModsHome(); }
+        finally
+        {
+            Surface.GameRunning = false; StartEnded(); PresenceStart();
+            if (_goingOn && !_closed) Surface.CoverGame();   // (the starting screen stays from one game to the next)
+            await OwnModsHome();
+            if (goesOn) Dispatcher.UIThread.Post(() => _ = GoOnAfterGame(next), DispatcherPriority.Background);   // (once whoever asked for this start is done with it)
+        }
     }
 
     internal static bool AsksForController = true;   // (tests: a machine without one starts its stand-in games unasked)
@@ -182,6 +190,7 @@ public sealed partial class MainWindow
         if (!IsVisible) return;
         (_stateBefore, _placeBefore) = (WindowState, Position);
         Hide(); Surface.RestBehindGame();   // (Visuals/BehindGame.cs)
+        Uncover();   // (MainWindow.InGame.cs)
         WatchFront();   // (MainWindow.Front.cs)
     }
 
@@ -218,6 +227,7 @@ public sealed partial class MainWindow
             Surface.ShowGameFailure(end, () => Surface.OpenOrSay(logsDirectory), mod == null ? null : preset != null ? () => TakeOutAfterCrash(preset, mod) : () => _ = TurnOffAfterCrash(mod),
                 again: again && Surface.PrivatePlay == null, preset != null ? "Take out of preset" : "Turn off the mod");
         }
+        else if (again && exit == 0 && OneProgram && !_closed) { Close(); return; }   // (one program: closing the game closes it)
         ShowAfterGame();
     }
 

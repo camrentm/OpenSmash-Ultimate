@@ -184,7 +184,7 @@ public sealed partial class ClassicSurface
     void EditRoomField(int i)
     {
         var box = new[] { _roomServer!, _roomNick!, _roomPassword! }[i];
-        if (!_padKey) { box.Focus(); box.SelectAll(); return; }
+        if (!_padKey && !InGame) { box.Focus(); box.SelectAll(); return; }
         _boardBack = _hover;
         OpenBoard(new[] { "Server", "Nickname", "Password (not saved)" }[i], box.Text ?? "", box.MaxLength, i == 2, v => box.Text = v);
     }

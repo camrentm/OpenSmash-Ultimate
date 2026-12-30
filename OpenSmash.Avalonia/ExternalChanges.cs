@@ -95,7 +95,7 @@ public sealed partial class MainWindow
     {
         string queued=_playQueued;_playQueued="";
         if(queued!=""&&!_closed&&!Surface.HasPrompt)await Action(queued);
-        if(!_playPreflight&&!Surface.GameRunning&&!_arenaStarting)Surface.StartingGame=false;
+        if(!_playPreflight&&!Surface.GameRunning&&!_arenaStarting&&!_goingOn)Surface.StartingGame=false;
     }
     async Task<bool> PrepareExternalChanges(bool forPlay,bool force=false)
     {

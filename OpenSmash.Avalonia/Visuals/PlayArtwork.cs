@@ -184,7 +184,7 @@ public sealed partial class ClassicSurface
         "arena:signin" => "Finish in the browser.",
         "arena:update" when Arena.PlayBusy => "Close SSBU Arena's game first.",
         "arena:play" or "arena:offline" when Arena.PlayBusy => "Close SSBU Arena's window first.",
-        _ => GameRunning ? "Close the game first." : PlayShut && StartsGame(item.Id) ? "Play opens when the shaders are ready." : "OpenSmash is busy: wait for it to finish.",
+        _ => GameShut ? "Close the game first." : PlayShut && StartsGame(item.Id) ? "Play opens when the shaders are ready." : "OpenSmash is busy: wait for it to finish.",
     };
 
     // Where the panels or the open menu's choices were last drawn.

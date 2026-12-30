@@ -30,7 +30,7 @@ public sealed partial class ClassicSurface
     bool RankedShown => CompetitiveOn && ArenaSupported;
 
     /// <summary>why SSBU Arena cannot start now ("": it can)</summary>
-    internal string ArenaBlocked => GameRunning ? "Close OpenSmash's game to play SSBU Arena." : Busy ? "OpenSmash is busy: wait for it to finish." : "";
+    internal string ArenaBlocked => GameShut ? "Close OpenSmash's game to play SSBU Arena." : Busy ? "OpenSmash is busy: wait for it to finish." : "";
 
     // The state's buttons as this launcher shows them. The main one is "play:arena" whatever it does, so the keyboard keeps
     // its place in the menu when the state changes.
@@ -102,7 +102,7 @@ public sealed partial class ClassicSurface
                     : s.ErrorName == "opensmash_data_damaged" ? UiLocale.Text("OpenSmash's game data is damaged. Check it in setup, then retry.")   // (the shared sentence is too long here)
                     : UiLocale.Text(ArenaText.Error(s.ErrorName));
             case ArenaStateKind.Ready:
-                if (GameRunning) return UiLocale.Text(ArenaBlocked);
+                if (GameShut) return UiLocale.Text(ArenaBlocked);
                 if (Community.Busy) return UiLocale.Text("Finish in the browser.");
                 if (s.Play?.Hint == "smart_app_control") return UiLocale.Text("Windows blocked SSBU Arena's game. Turn off Smart App Control in Windows Security.");   // (the shared sentence is too long here)
                 if (ArenaText.LastPlay(s) is { Length: > 0 } last) return UiLocale.Text(last);

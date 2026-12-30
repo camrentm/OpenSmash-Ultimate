@@ -60,6 +60,8 @@ namespace OpenSmash.Launcher
                     Help = "Applies the next time you press Play." },
             new() { Key = "menu_sounds", Tab = "Game", Section = "General", Label = "Menu sounds", In = SettingLaunchers.Avalonia,   // (the launcher's own: Visuals/MenuSounds.cs)
                     Values = OnOff, Labels = OnOffLabels },
+            new() { Key = "in_game", Tab = "Game", Section = "General", Label = "Open straight into the game", In = SettingLaunchers.Avalonia,   // (the launcher's own: MainWindow.InGame.cs)
+                    Values = OnOff, Labels = OnOffLabels },
             new() { Key = "complete_save", Tab = "Game", Section = "Save data", Label = "Complete save",
                     Values = OnOff, Labels = OnOffLabels,
                     Help = "Your save is backed up first." },

@@ -155,7 +155,7 @@ public sealed partial class ClassicSurface
         {
             case "min": return (T("Minimize"), button, null);
             case "max": return (T(TopLevel.GetTopLevel(this) is Window { WindowState: WindowState.Maximized } ? "Restore" : "Maximize"), button, null);
-            case "close": return (T("Close"), button, null);
+            case "close" or "game:leave": return (T("Close"), button, null);
             case "nav:back" or "play:back": return (T("Back"), button, null);
             case "nav:profile": return (Joined(T("Profile"), Community.SignedIn ? Community.Me?.Username ?? "" : T("Sign in")), tab, _view is "profile" or "replay");
             case "brand": return ("OpenSmash", button, null);

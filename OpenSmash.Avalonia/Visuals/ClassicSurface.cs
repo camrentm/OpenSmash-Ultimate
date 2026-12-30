@@ -72,7 +72,7 @@ public sealed partial class ClassicSurface : Control
     int _sel;
     // (what the menus dim: not while the game starts, when the page is on its way out anyway)
     bool Taken => Busy && !StartingGame;
-    bool Busy => GameRunning || ModsRunning || OperationRunning || _setupModding || _running;
+    bool Busy => GameShut || ModsRunning || OperationRunning || _setupModding || _running;
     // The room left and right of a page, in 1/720 of the height; less in a window narrower than the launcher's own 16:9.
     float Gutter=>Math.Clamp(96-(1000-ClientSize.Width/_s)*.18f,28,96);
     const float HeaderH=64, StatusH=48, ContentTop=164;
@@ -157,10 +157,10 @@ public sealed partial class ClassicSurface : Control
     void Tick()
     {
         UpdateNativeControls();
-        _loadOn=StartingGame||OperationRunning||GameRunning||ModsRunning;_loadLabel=StartingGame?"Starting the game":OperationRunning?_operationLabel:GameRunning?"Game running":"Mod manager open";
+        _loadOn=StartingGame||OperationRunning||GameShut||ModsRunning;_loadLabel=StartingGame?"Starting the game":OperationRunning?_operationLabel:GameRunning?"Game running":"Mod manager open";
         double now=Now;
         _pendingDt+=Math.Max(0,now-_lastTick);_lastTick=now;
-        if(TopLevel.GetTopLevel(this) is Window window)
+        if(!InGame&&TopLevel.GetTopLevel(this) is Window window)   // (InGame.cs)
         if(window.WindowState==WindowState.Minimized||!IsEffectivelyVisible||GameRunning&&!StartingGame&&!window.IsActive){_pendingDt=0;if(Now-_wokenAt>2){if(_scenes.Count>0)DropPictures();else GiveBack(_wokenAt);}return;}   // (nobody looks: PlayScenes.cs)
         float dt=(float)Math.Min(.1,_pendingDt);_pendingDt=0;
         foreach(string key in _hov.Keys.ToArray())
@@ -405,16 +405,22 @@ public sealed partial class ClassicSurface : Control
         // (nor does a mouse nudged on its table by a player who holds a controller: the signs in the help bar would flicker away and come back)
         if(_pressed==""&&_used==UsedLast.Pad&&_pointerWas is { } rest&&Math.Abs(p.X-rest.Here.X)<4&&Math.Abs(p.Y-rest.Here.Y)<4)return;
         _pointerWas=(p,onScreen);_inputAt=Now;base.OnPointerMoved(e);_keys=false;_used=UsedLast.Mouse;
-        _hover=HitAt(p);_pointerAt=new((float)(p.X*_pixelScale),(float)(p.Y*_pixelScale));if(_view is "play" or ModsHome&&!IsInstaller&&!HasPrompt)PlayPointed(_hover);   // (PlayArtwork.cs)
+        PointedAt(p,(float)(p.X*_pixelScale),(float)(p.Y*_pixelScale));
         var edge=_pressed==""?EdgeAt(p):null;if(edge!=null)_hover="";
         var shape=edge is { } e2?EdgeCursor(e2):_hover is "" or "log" or "replay:field"||_hover.StartsWith("step:")||!HasPrompt&&_cant.ContainsKey(_hover)?StandardCursorType.Arrow:StandardCursorType.Hand;
         if(shape!=_cursorShape){Cursor=new Cursor(shape);_cursorShape=shape;}   // (a new one only when it changes, not for every move)
-        if(_pressed is "modscroll" or "setscroll")ScrollDetailsTo((float)(p.Y*_pixelScale));
-        if(_pressed.StartsWith("vol:"))DragLevel((float)(p.X*_pixelScale));
-        DragStickSlider(_pressed,(float)(p.X*_pixelScale)); // (a stick's sliders: StickArtwork.cs)
+        InvalidateVisual();
+    }
+    // (px, py: in the picture's own points. The game's mouse comes here too: InGame.cs)
+    void PointedAt(Avalonia.Point p,float px,float py)
+    {
+        _hover=HitAt(p);_pointerAt=new(px,py);if(_view is "play" or ModsHome&&!IsInstaller&&!HasPrompt)PlayPointed(_hover);   // (PlayArtwork.cs)
+        if(_pressed is "modscroll" or "setscroll")ScrollDetailsTo(py);
+        if(_pressed.StartsWith("vol:"))DragLevel(px);
+        DragStickSlider(_pressed,px); // (a stick's sliders: StickArtwork.cs)
         ReplayDrag();   // (ReplayArtwork.cs)
         if(_hover.Contains(":opt:")&&int.TryParse(_hover.Split(':').Last(),out int option))_dropdownHoverIndex=option;
-        SideFollowPointer();InvalidateVisual();
+        SideFollowPointer();
     }
     protected override void OnPointerExited(PointerEventArgs e) { if(_finger!=null){base.OnPointerExited(e);return;}_hover="";_pointerAt=null;_pointerWas=null;base.OnPointerExited(e);InvalidateVisual(); }
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -460,20 +466,27 @@ public sealed partial class ClassicSurface : Control
     }
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
-        if(_folders!=null||_openDropdownKey!=null&&_modal==null||_view=="profile"&&_fighterPickOpen){if(WheelWhole(e.Delta.Y) is var rows&&rows!=0&&(FolderWheel(rows)||ScrollSettingsDropdown(rows)||FighterWheel(rows)))InvalidateVisual();e.Handled=true;return;}
-        if(PresetPicking&&_modal==null&&_board==null){if(WheelWhole(e.Delta.Y) is var picks&&picks!=0)PickWheel(picks);e.Handled=true;return;}   // (PresetPicker.cs)
-        if(HasPrompt){e.Handled=true;return;}   // (the page under a question box stays where it is)
-        if(IsInstaller)_logScroll=Math.Max(0,_logScroll+(int)Math.Round(WheelWhole(e.Delta.Y,1/3d)*3));
-        else if(_view=="settings")_settingsScroll=Math.Clamp(_settingsScroll-(float)e.Delta.Y*40*_s,0,_settingsMaxScroll);
-        else if(_view=="news")NewsWheel(e.Delta.Y);   // (NewsArtwork.cs)
-        else if(_view=="mods")_modScroll=Math.Clamp(_modScroll-(int)Math.Round(WheelWhole(e.Delta.Y,1/40d)*40),0,_modMaxScroll);
-        else if(_view=="profile")ReplaysWheel(WheelWhole(e.Delta.Y));   // (ReplaysArtwork.cs)
-        else if(_view=="presets")PresetsWheel(WheelWhole(e.Delta.Y),e.GetPosition(this).X);   // (PresetsArtwork.cs)
-        else if(_view==DownloadsPage)DownloadsWheel(WheelWhole(e.Delta.Y));   // (DownloadsArtwork.cs)
+        if(Wheel(e.Delta,e.GetPosition(this).X)){e.Handled=true;return;}
         InvalidateVisual();base.OnPointerWheelChanged(e);
+    }
+    /// <summary>true: taken by what lies over the page</summary>
+    bool Wheel(Vector by,double x)
+    {
+        if(_folders!=null||_openDropdownKey!=null&&_modal==null||_view=="profile"&&_fighterPickOpen){if(WheelWhole(by.Y) is var rows&&rows!=0&&(FolderWheel(rows)||ScrollSettingsDropdown(rows)||FighterWheel(rows)))InvalidateVisual();return true;}
+        if(PresetPicking&&_modal==null&&_board==null){if(WheelWhole(by.Y) is var picks&&picks!=0)PickWheel(picks);return true;}   // (PresetPicker.cs)
+        if(HasPrompt){return true;}   // (the page under a question box stays where it is)
+        if(IsInstaller)_logScroll=Math.Max(0,_logScroll+(int)Math.Round(WheelWhole(by.Y,1/3d)*3));
+        else if(_view=="settings")_settingsScroll=Math.Clamp(_settingsScroll-(float)by.Y*40*_s,0,_settingsMaxScroll);
+        else if(_view=="news")NewsWheel(by.Y);   // (NewsArtwork.cs)
+        else if(_view=="mods")_modScroll=Math.Clamp(_modScroll-(int)Math.Round(WheelWhole(by.Y,1/40d)*40),0,_modMaxScroll);
+        else if(_view=="profile")ReplaysWheel(WheelWhole(by.Y));   // (ReplaysArtwork.cs)
+        else if(_view=="presets")PresetsWheel(WheelWhole(by.Y),x);   // (PresetsArtwork.cs)
+        else if(_view==DownloadsPage)DownloadsWheel(WheelWhole(by.Y));   // (DownloadsArtwork.cs)
+        return false;
     }
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        if(GameLeft(e.Key)){e.Handled=true;return;}   // (InGame.cs)
         if(LargeKey(e)){e.Handled=true;return;}   // (PcKeys.cs)
         if(SkipOpening()){e.Handled=true;return;}   // (InstallerArtwork.cs)
         if(SpaceKey(e)){e.Handled=true;return;}   // (PcKeys.cs)

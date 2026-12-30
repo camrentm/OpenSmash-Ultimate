@@ -193,7 +193,7 @@ public sealed partial class ClassicSurface
             if (id == "ps:ask:cancel") PresetAskClose();
             else if (PresetPicking) ActivatePicker(id);   // (PresetPicker.cs)
             else if (id == "ps:ask:save") PresetAskDone();
-            else if (id == "ps:ask:name") { if (_padKey) OpenBoard(_presetAsk == "rename" ? "Rename preset" : "New preset", _presetName!.Text ?? "", LaunchPresets.MaxName, false, v => { _presetName.Text = v; _hover = PresetNamed ? "ps:ask:save" : "ps:ask:name"; }, fresh: _presetAsk != "rename"); else _presetName!.Focus(); }   // (PadBoard.cs)
+            else if (id == "ps:ask:name") { if (_padKey || InGame) OpenBoard(_presetAsk == "rename" ? "Rename preset" : "New preset", _presetName!.Text ?? "", LaunchPresets.MaxName, false, v => { _presetName.Text = v; _hover = PresetNamed ? "ps:ask:save" : "ps:ask:name"; }, fresh: _presetAsk != "rename"); else _presetName!.Focus(); }   // (PadBoard.cs)
             return true;
         }
         if (ModsHeld && (id.StartsWith("modtoggle:") || id.StartsWith("modrow:") || id.StartsWith("modpick:"))) { Refuse(Avalonia.Input.Key.Right); return true; }   // (PresetNote says why)
@@ -280,7 +280,8 @@ public sealed partial class ClassicSurface
         _presetName.Foreground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Text));
         _presetName.Text = name;
         UpdateNativeControls(); InvalidateVisual();
-        if (_used != UsedLast.Pad) Dispatcher.UIThread.Post(() => { if (_presetAsk != "") { _presetName.Focus(); _presetName.SelectAll(); } });
+        if (InGame) Dispatcher.UIThread.Post(() => { if (_presetAsk is not ("" or "add")) Activate("ps:ask:name"); });   // (InGame.cs)
+        else if (_used != UsedLast.Pad) Dispatcher.UIThread.Post(() => { if (_presetAsk != "") { _presetName.Focus(); _presetName.SelectAll(); } });
     }
     void PresetAskClose() { _presetAsk = ""; if (_keys) _hover = ""; Focus(); UpdateNativeControls(); InvalidateVisual(); }
     void PresetAskKey(Key key)

@@ -185,7 +185,7 @@ public sealed partial class ClassicSurface
     internal void Sound(MenuSound sound)
     {
         _sounded = true; if (sound != MenuSound.Edge) _edge = "";
-        double held = Held(sound); if (held == 0 || !Awake || !SoundsOn || GameRunning && !StartingGame) return;
+        double held = Held(sound); if (held == 0 || !Awake || !SoundsOn || GameShut && !StartingGame) return;
         _soundedAt = Now; MenuSounds.Play(sound, held * (int.TryParse(GetSetting("volume"), out int v) ? Math.Clamp(v, 0, 100) / 100.0 : 1));
     }
     double _soundedAt = -9;

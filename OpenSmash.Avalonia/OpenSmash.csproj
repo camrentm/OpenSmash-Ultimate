@@ -5,6 +5,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>   <!-- (GamePages.cs: pictures in memory that the game has open too) -->
     <AssemblyName>OpenSmash.Avalonia</AssemblyName>
     <ApplicationIcon>../media/opensmash.ico</ApplicationIcon>
     <!-- (the release workflow builds with -p:Version=X.Y.Z; a local build is 0.0.0-dev, older than any release: OpenSmash.Core.Updater) -->
