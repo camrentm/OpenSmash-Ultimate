@@ -2783,42 +2783,52 @@ def menu_button(tree, on, table, folder, log, wanted=None):
     level = menu_level_wanted()
     scripts = menu_level_scripts(tree, on, table, level, log) if level else []
     own_row = bool(scripts) and level in ("text", "1")
+    texts = ()
+    if own_row:
+        import menu_level as ml
+        texts = ml.TEXTS
+    # (the regions the game has a text for; none for one text for all: each gets the patch in its own language, whichever is played)
+    regions = sorted({r for _f, _d, rs in table.region_targets(os.path.splitext(mb.TEXT)[0] + ".msbt") for r in rs or () if r in REGIONS})
     key = hashlib.sha1(layout + str(mb.VERSION).encode())
+    for path, patch in mb.text_files(texts, regions):   # (the launcher's translations are in them)
+        key.update(path.encode() + patch)
     if level:   # (the scripts go in as they were made: with their own version, and what a mod changed)
         key.update(f" level {level} ".encode() + b"".join(data for _path, data in scripts))
     if own_row:
-        import menu_level as ml
         key.update(f" row {ml.VERSION}".encode())
     key = key.hexdigest()
-    stamp = os.path.join(folder, "made.txt")   # (the key, a line for each file made, and "# why" when the row was not)
+    stamp = os.path.join(folder, "made.txt")   # (the key, a line for each file made, "# why" when the row was not, "#: " what is told of it)
     try:
         with open(stamp, encoding="utf-8") as f:
             was, *lines = f.read().splitlines()
         why = next((line[2:] for line in lines if line.startswith("# ")), "")
-        made = [line for line in lines if not line.startswith("# ")]
+        notes = [line[3:] for line in lines if line.startswith("#: ")]
+        made = [line for line in lines if not line.startswith("#")]
         same = was == key and bool(made) and all(os.path.isfile(os.path.join(folder, *p.split("/"))) for p in made)
     except (OSError, ValueError):
         same = False
     if not same:
-        why = ""
+        why, notes = "", []
         errors = (mb.Error, struct.error, ValueError, IndexError)
         shutil.rmtree(folder, ignore_errors=True)
         try:
             try:
                 if own_row:
-                    made = mb.write_mod(folder, layout, True, scripts, lambda arc: ml.add_row(arc, level == "1"), ml.TEXTS)
+                    made = mb.write_mod(folder, layout, True, scripts, lambda arc: ml.add_row(arc, level == "1", notes.append), texts, regions)
             except errors as e:
-                own_row, scripts, why = False, [], str(e)
+                own_row, scripts, why, notes = False, [], str(e), []
             if not own_row:
-                made = mb.write_mod(folder, layout, bool(level), scripts)
+                made = mb.write_mod(folder, layout, bool(level), scripts, regions=regions)
         except errors as e:
             shutil.rmtree(folder, ignore_errors=True)
             log(f"the OpenSmash button: left as the shop button ({e})")
             return []
         with open(stamp, "w", encoding="utf-8") as f:
-            f.write("\n".join([key, *made] + ([f"# {why}"] if why else [])) + "\n")
+            f.write("\n".join([key, *made] + ([f"# {why}"] if why else []) + [f"#: {n}" for n in notes]) + "\n")
     if why:
         log(f"the OpenSmash button's own row: not made, the button opens its pages (SSBU_MENU_LEVEL: {why})")
+    for note in notes:
+        log(f"the OpenSmash button's own row: {note}")
     log("the main menu's shop button: OpenSmash's name and picture (SSBU_SHOP_MENU=1)"
         + (f" (on {os.path.relpath(base, tree.mods)})" if base else ""))
     return [(p, os.path.join(folder, *p.split("/"))) for p in made]
@@ -3053,9 +3063,10 @@ def _apply(tree, image, lines, state, on, log, button_alone=False):
     if button_alone and not button:
         return None
     for path, src in button:
-        stem, ext = os.path.splitext(path)
-        if ext.lower() in PATCHES:   # (its two texts: after the mods' patches, so they stay)
-            patches.setdefault((stem + PATCHES[ext.lower()]).lower(), []).append((path, src, "the OpenSmash button", None))
+        base, region = strip_region(path)
+        stem, ext = os.path.splitext(base)
+        if ext.lower() in PATCHES:   # (its texts, a patch for each region: after the mods' patches, so they stay)
+            patches.setdefault((stem + PATCHES[ext.lower()]).lower(), []).append((path, src, "the OpenSmash button", region))
         else:
             chosen[path.lower()] = (path, src, "the OpenSmash button")
     # the characters plugins add to the select screen (the CSK Collection's API: dump/skyline/csk.json)

@@ -308,6 +308,9 @@ class FakeTable:
     def file_targets(self, path):
         return [(path, 0)] if path in self.files else None
 
+    def region_targets(self, path):
+        return [(path, 0, None)] if path in self.files else []
+
     def original(self, path, _data):
         return self.files[path]
 
@@ -397,12 +400,14 @@ GAME_TEXT = a_msbt([(mb.NAME_LABEL, 'the shop'), (mb.HELP_LABEL, 'its help'), ('
 MSG = 'ui/message/msg_menu.msbt'
 
 
-def data_arc(files):
+def data_arc(files, regional={}):
     """(its header and file table, its file section) of a data.arc of 13.0.5's form with `files` {path: bytes}, one folder
-    each (test_arc_table's, for more than one file)."""
+    each (test_arc_table's, for more than one file). regional: {path: {region: bytes}}, files of those with one for each."""
     n, stored = len(files), {p: compress(b) for p, b in files.items()}
-    t = bytearray(struct.pack('<11I', 0, n, n, 0, n, 0, n, n, n, 0, 0)) + bytes(0x38 - 44)
-    t += struct.pack('<BBHIIIIIII', 0, 0, 0, 0x0D0005, 0, 0, 0, 0, 0, 0) + struct.pack('<4I', 0, 0, 0, 0)
+    each = [(p, r, b) for p, by in regional.items() for r, b in by.items()]
+    more, regions = len(each), max(map(len, regional.values()), default=0)
+    t = bytearray(struct.pack('<11I', 0, n, n, 0, n, 0, n, n + more + len(regional), n + more, 0, 0)) + bytes(0x38 - 44)
+    t += struct.pack('<BBHIIIIIII', regions, 0, 0, 0x0D0005, 0, 0, 0, 0, 0, 0) + bytes(12 * regions) + struct.pack('<4I', 0, 0, 0, 0)
     t += struct.pack('<4I', n, 1, 0, n)
     paths = list(files)
     t += b''.join(struct.pack('<Q', v) for v in sorted((hash40(p) | i << 40 for i, p in enumerate(paths)),
@@ -410,13 +415,22 @@ def data_arc(files):
     t += b''.join(struct.pack('<Q', hash40(p) | i << 40) + bytes(24) for i, p in enumerate(paths))
     t += b''.join(struct.pack('<2I', 0, i) for i in range(n))
     chunks, body = [], b''
+    theirs, inside, first = [], [], {}   # (each region's data: in its file's folder; what they are listed as)
     for i, p in enumerate(paths):
-        chunks.append(struct.pack('<QIIIII', len(body), len(files[p]), mods.align(len(stored[p]), 16), i, 1, 0xFFFFFF))
-        body += stored[p] + bytes(-len(stored[p]) % 16)
+        chunk = stored[p] + bytes(-len(stored[p]) % 16)
+        if p in regional:   # (an entry of none, then one for each region)
+            first[p] = n + len(inside)
+            inside.append((i, i, 0))
+            for r, data in regional[p].items():
+                inside.append((i, n + len(theirs), 0))
+                theirs.append((len(chunk) // 4, len(compress(data)), len(data), 3))
+                chunk += compress(data) + bytes(-len(compress(data)) % 16)
+        chunks.append(struct.pack('<QIIIII', len(body), len(files[p]), len(chunk), i, 1, 0xFFFFFF))
+        body += chunk
     t += b''.join(chunks)
-    t += b''.join(struct.pack('<4I', i, i, i, 0) for i in range(n))
-    t += b''.join(struct.pack('<3I', i, i, 0) for i in range(n))
-    t += b''.join(struct.pack('<4I', 0, len(stored[p]), len(files[p]), 3) for p in paths)
+    t += b''.join(struct.pack('<4I', i, i, first.get(p, i), 0x8000 if p in regional else 0) for i, p in enumerate(paths))
+    t += b''.join(struct.pack('<3I', *e) for e in [(i, i, 0) for i in range(n)] + inside)
+    t += b''.join(struct.pack('<4I', *e) for e in [(0, len(stored[p]), len(files[p]), 3) for p in paths] + theirs)
     t += bytes(max(0, V3_TABLE_SIZE - len(t)))
     struct.pack_into('<I', t, 0, len(t))
     packed = compress(bytes(t))
@@ -424,10 +438,10 @@ def data_arc(files):
             + struct.pack('<4I', 0x10, len(t), len(packed), len(packed) + 0x10) + packed), body
 
 
-def game_image(folder, files):
+def game_image(folder, files, regional={}):
     """The made-up game in `folder`: a RomFS with data_arc's archive, its tables after it as in the game's, read through
     a layer map (the archive's file section starts 2 GB in: a hole). romfs.cfg's bytes."""
-    head, body = data_arc(files)
+    head, body = data_arc(files, regional)
     body += bytes(-len(body) % 16)
     image = romfs(b'')   # (its data starts at 0x100)
     rhdr, tables = list(struct.unpack_from('<10Q', image)), bytearray(image[0x50:0x100])
@@ -496,12 +510,16 @@ class StartsCase(unittest.TestCase):
                 mock.patch.object(os_mods, 'log', self.said.append), mock.patch('sys.stdout'):
             self.assertEqual(os_mods.main(['os_mods.py', command]) or 0, 0, self.said)
 
-    def reads(self, path):
-        """A file of data.arc as romfs.cfg gives it to the game."""
+    def reads(self, path, region=None):
+        """A file of data.arc as romfs.cfg gives it to the game (a file with one for each region: that region's)."""
         image = nca.RomfsImage(self.tree.cfg)
         try:
             at = next(o for p, o, _s in nca.romfs_entries(image) if p == 'data.arc')
-            return Arc(lambda off, n: image.read(at + off, n)).get(path)
+            arc = Arc(lambda off, n: image.read(at + off, n))
+            if region:
+                table = mods.Table(arc)
+                return table.original(*next((f, d) for f, d, rs in table.region_targets(path) if region in rs))
+            return arc.get(path)
         finally:
             mods.close_image(image)
 

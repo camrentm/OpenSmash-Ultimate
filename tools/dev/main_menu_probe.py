@@ -16,7 +16,10 @@ A few hundred lines; --full prints every pane, animation, picture and function, 
     key by key (tN: the table made at instruction N);
   - the label of each text pane (never the text), what a screen sets in the parts it uses, the panes of each group;
   - layout.info's names, in their order;
-  - the pictures each select_ animation shows, and the keys (frame:value) of the two that open and close Games & More.
+  - the pictures each select_ animation shows, and the keys (frame:value) of the ones that open and close the first levels,
+    of the one the menu comes in with, and of what a button's text looks like picked and not (BlinkOn, BlinkOff);
+  - which panes are turned or lie at another depth, and how each text pane is drawn (its flags, 1: with a shadow; its shadow's
+    place and colours; its material's flags).
 
 It only reads. No picture, text or instruction is printed: names, counts, places and sizes. The scripts have no debug
 names, so a call's name is followed through the registers: argN is a function's Nth argument, upN a local of an outer
@@ -43,7 +46,8 @@ SCRIPTS = tuple(f"ui/script/menu/main/{n}.lc" for n in ("main_menu", "main_menu_
 MORE_SCRIPTS = tuple(f"ui/script/menu/main/main_menu_{n}.lc" for n in (
     "common", "button", "footer", "layer_other", "layer_collection", "layer_record", "layer_special", "layer_replay",
     "layer_kumite", "layer_homerun", "layer_dlc", "layer_online_melee")) + ("ui/script/common/state_function.lc",)
-KEYS_OF = re.compile(r"^(dis)?appear_other_top$")                 # the animations whose keys are told (--full)
+KEYS_OF = re.compile(r"^((dis)?appear_(\w+_top|osmash)|in)$")      # the animations whose keys are told (--full)
+LOOKS = re.compile(r"^Blink(On|Off)$")                            # (and of these a text's: the pane's and its material's)
 SELECTOR = re.compile(r"selector", re.I)                          # the pane whose tree is printed
 MENU = re.compile(r"selector|set_parts_btn|eshop", re.I)          # a layout with such a pane (or name) is one of the menu's
 TOLD = re.compile(r"eshop|selector|btn|button|sequence|help|tip|decide|select|anim|layer", re.I)   # scripts: told in full
@@ -138,6 +142,25 @@ def label_of(s):
     return name if NAME.fullmatch(name) else "?" if at else "-"
 
 
+def drawn(s, materials, version):
+    """How a text pane is drawn: its flags, its shadow's place and colours (in bytes), its material's name and flags."""
+    if len(s) < 0x9C:
+        return "?"
+    m = struct.unpack_from("<H", s, 0x58)[0]
+    of = materials[m] if m < len(materials) else None
+    x, y = struct.unpack_from("<2f", s, 0x84)
+    return f"flags {s[0x5E]:#x}, shadow ({x:.5g}, {y:.5g}) {bytes(s[0x94:0x98]).hex()} {bytes(s[0x98:0x9C]).hex()}, material " + (
+        f"{cstr(of[:28], 0)} {struct.unpack_from('<I', of, 28 if version >= 8 else 36)[0]:#x}" if of else "?")
+
+
+def material_bodies(secs):
+    for s in secs:
+        if s[:4] == b"mat1":
+            count = struct.unpack_from("<H", s, 8)[0]
+            return [bytes(s[at:]) for at in struct.unpack_from(f"<{count}I", s, 12)]
+    return []
+
+
 def user_data(s):
     """[name=value] of a pane's own data (usd1); a value that is not a name or a number is not told, only its length."""
     out = []
@@ -187,6 +210,7 @@ def read_layout(lyt, more=False):
     head, secs = sections(lyt)
     version = struct.unpack_from("<I", head, 8)[0] >> 24
     pictures = material_pictures(secs, version)
+    materials = material_bodies(secs) if more else []
     size, panes, depth, told = None, [], 0, []
     for s in secs:
         kind = bytes(s[:4])
@@ -194,6 +218,7 @@ def read_layout(lyt, more=False):
             try:
                 if kind == b"txt1":
                     told.append(f"{pane_name(s)} text {label_of(s)}")
+                    told.append(f"{pane_name(s)} drawn: {drawn(s, materials, version)}")
                 elif kind == b"prt1":
                     told += [f"{pane_name(s)} sets {what}" for what in part_sets(s, pictures)]
                 elif kind == b"usd1" and panes:
@@ -214,6 +239,9 @@ def read_layout(lyt, more=False):
         if name is None:
             continue
         x, y = struct.unpack_from("<2f", s, 44)
+        z, *turns = struct.unpack_from("<4f", s, 52)
+        if more and (z or any(turns)):
+            told.append(f"{name} turned ({', '.join(f'{v:.5g}' for v in turns)}), depth {z:.5g}")
         sx, sy, w, h = struct.unpack_from("<4f", s, 68)
         note = ""
         if kind == b"prt1":
@@ -285,8 +313,9 @@ def animation_keys(anim):
         if size < 8:
             raise Error("a section with no length")
         if anim[o:o + 4] == b"pat1" and struct.unpack_from("<H", anim, o + 10)[0]:
-            at = struct.unpack_from("<I", anim, o + 16)[0]   # (the groups' names, one after another)
-            groups = [g.decode("latin-1") for g in anim[o + at:o + size].split(b"\0") if g and at]
+            # (the groups' names, 28 bytes each: one that fills them has no closing zero)
+            many, at = struct.unpack_from("<H", anim, o + 10)[0], struct.unpack_from("<I", anim, o + 16)[0]
+            groups = [g for g in (cstr(anim[o + at + 28 * k:min(o + size, o + at + 28 * k + 28)], 0) for k in range(many)) if g and at]
         elif anim[o:o + 4] == b"pai1":
             count, conts, table = struct.unpack_from("<HHI", anim, o + 0x0C)
             pictures = [cstr(anim, o + 0x14 + p) for p in struct.unpack_from(f"<{count}I", anim, o + 0x14)]
@@ -359,7 +388,7 @@ def tell_layout(arc, out):
             out.packed([f"{n} {name} {frames}{' loop' if loops else ''}: " + (" ".join(
                 f"{'m:' if kind == 'material' else ''}{who}[{'+'.join(tags)}]" for who, kind, tags in (moved if out.full else moved[:12])))
                 + ("" if out.full or len(moved) <= 12 else f" +{len(moved) - 12}")], "  ")
-            if not out.full or not (KEYS_OF.match(name) or any("TP" in tags for *_w, tags in moved)):
+            if not out.full or not (KEYS_OF.match(name) or LOOKS.match(name) or any("TP" in tags for *_w, tags in moved)):
                 continue
             try:
                 keys, groups, _p = animation_keys(body)
@@ -371,7 +400,7 @@ def tell_layout(arc, out):
             for who, tag, target, found in keys:
                 if tag == "TP":
                     out.line(f"    . {who} shows " + " ".join(dict.fromkeys(str(v) for _f, v in found)))
-                elif KEYS_OF.match(name):
+                elif KEYS_OF.match(name) or LOOKS.match(name) and who.startswith("txt"):
                     out.line(f"    . {who} {tag}{target} " + " ".join(f"{f:.5g}:{v:.5g}" for f, v in found))
 
     if out.full and "info/layout.info" in files:   # (names alone: which layouts and animations the game is told of; | an empty one)

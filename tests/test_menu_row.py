@@ -7,7 +7,14 @@ data.
   - new pictures in a picture file with its dictionary and table of addresses: every name found as the game looks for it, each
     address in the table, the old pictures byte for byte as they were; files that are not so are refused;
   - the row in a made-up layout archive: ours beside the originals, which stay as they were; what is missing is said;
+  - names as long as their place allows, with no closing zero, in every kind of place there is (the game has such ones);
+  - the two looks of the button whose text is borrowed, and the row's own place and zoom in the menu, reckoned as the console
+    does it;
+  - the texts in each region's language;
   - whole starts on both routes and what is left when the layout can't take the row."""
+import cmath
+import json
+import math
 import os
 import shutil
 import struct
@@ -227,11 +234,11 @@ def materials(entries):
     return section(b'mat1', struct.pack('<HH', len(bodies), 0) + struct.pack(f'<{len(bodies)}I', *offs) + b''.join(bodies))
 
 
-def pane(kind, name, extra=b'', alpha=255):
+def pane(kind, name, extra=b'', alpha=255, at=(1.0, 2.0, 0.0), turn=0.0, scale=1.0):
     body = bytearray(0x4C)
     body[0], body[2] = 1, alpha
-    body[4:4 + len(name)] = name.encode()
-    struct.pack_into('<10f', body, 0x24, 1.0, 2.0, 0, 0, 0, 0, 1.0, 1.0, 144.0, 80.0)
+    body[4:28] = name.encode().ljust(24, b'\0')
+    struct.pack_into('<10f', body, 0x24, *at, 0, 0, turn, scale, scale, 144.0, 80.0)
     return section(kind, bytes(body) + extra)
 
 
@@ -240,17 +247,19 @@ def pic(name, material):
 
 
 def text(name, material, label, font=0):
-    return pane(b'txt1', name, struct.pack('<HHHH', 40, 12, material, font) + bytes(0x80 - 0x5C) + struct.pack('<I', 0x90) + bytes(12) + ml.padded(label))
+    return pane(b'txt1', name, struct.pack('<HHHHHBx', 40, 12, material, font, 0, 0x11) + bytes(0x80 - 0x60) + struct.pack('<I', 0x90) + bytes(12) + ml.padded(label))
 
 
 def part(name, layout, props=0, alpha=255):
-    return pane(b'prt1', name, struct.pack('<Iff', props, 1, 1) + b'position'.ljust(0x28, b'\0') * props + ml.padded(layout), alpha)
+    return pane(b'prt1', name, struct.pack('<Iff', props, 1, 1) + (LONG[24].encode() + bytes(16)) * props + ml.padded(layout), alpha)
 
 
 def group(name, panes):
     return section(b'grp1', name.encode().ljust(34, b'\0') + struct.pack('<H', len(panes)) + b''.join(p.encode().ljust(24, b'\0') for p in panes))
 
 
+# (a name for each width a place has: as long as it can be, so with no zero after it)
+LONG = {n: ('a_name_that_fills_all_the_place_it_is_in'[:n - 2] + str(n)) for n in (24, 28, 34)}
 IN, OUT = section(b'pas1', b''), section(b'pae1', b'')
 DATA = section(b'usd1', bytes(4))
 
@@ -277,8 +286,14 @@ def bflan(name, groups, moves, pictures=()):
     pai = section(b'pai1', struct.pack('<HBBHHI', 20, 0, 0, len(pictures), len(moves), front) + struct.pack(f'<{len(offs)}I', *offs) + text_
                   + struct.pack(f'<{len(where)}I', *where) + b''.join(conts))
     raw = ml.padded(name)
+    groups = groups + [LONG[28]]
     pat = section(b'pat1', struct.pack('<HHIIHHI', 0, len(groups), 0x1C, 0x1C + len(raw), 0, 20, 0) + raw + b''.join(g.encode().ljust(28, b'\0') for g in groups))
     return b'FLAN' + struct.pack('<HHIIHH', 0xFEFF, 0x14, 0x09000000, 0x14 + len(pat + pai), 2, 0) + pat + pai
+
+
+def moved_by(index, *keys):
+    """A place's target with these keys: (frame, value, slope)."""
+    return struct.pack('<BBBBHHI', 0, index, 2, 0, len(keys), 0, 12) + b''.join(struct.pack('<3f', *k) for k in keys)
 
 
 def shows(at):
@@ -292,6 +307,7 @@ def button(name, words):
     on = '^t' if name in ('p5_other_top_btn3_07', 'other_top_btn3_05') else '^u'
     pictures = [f'{number}_icon_off^s', f'{number}_icon_on{on}', f'{name}_cnr3_c^u'] + ([] if words else [f'{name}_logo_ami_on^u'])
     mats = [('icon_off', 0), ('icon_on', 1), ('baseLT', 2)] + ([(p, None) for p, _l in words] or [('pic_logo_on', 3)])
+    mats.append((LONG[28], None))
     inner = []
     for k, (p, label) in enumerate(words):
         inner += [text(p, 3 + k, label), DATA] if len(words) == 1 else [pane(b'pan1', 'nul_' + p), IN, text(p, 3 + k, label), DATA, OUT]
@@ -300,9 +316,10 @@ def button(name, words):
     return bflyt(name, lines(b'txl1', pictures), *([lines(b'fnl1', ['other_font', 'menu_font'][:2 if len(words) == 1 else 1])] if words else []),
                  materials(mats), pane(b'pan1', 'RootPane'), IN,
                  pane(b'pan1', 'enable'), IN, pic('icon_off', 0), pic('icon_on', 1), *inner, OUT, part('set_pats_btn_key_help', 'com_btn_keyhelp_04', 1),
-                 OUT, group('RootGroup', []), group('blink_grp', ['icon_on', 'icon_off'] + [p for p, _l in words]))
+                 pane(b'pan1', LONG[24]), OUT, group('RootGroup', []), group(LONG[34], [LONG[24]]), group('blink_grp', ['icon_on', 'icon_off'] + [p for p, _l in words]))
 
 
+ZOOM = {0: -500.0, 1: -80.0, 2: 1000.0, 5: -30.0}   # (the menu's place, depth and turn as Games & More is open)
 LABELS = {'other_top_btn3_03': 'mnu_oth_top_make_miifighter_02', 'other_top_btn3_05': 'mnu_oth_top_build_stage_02'}
 MENU_PARTS = (('set_menu_other', 'other_top', 0), ('set_header_other', 'main_menu_lct_header_title', 5), ('set_menu_preview_other', 'other_top_preview', 0))
 
@@ -316,11 +333,24 @@ def menu_files():
             files[f'anim/{name}_{a}.bflan'] = data
         if anims or name == 'main_menu':
             info.extend([name + ('.bflyt' if name == 'main_menu' else ''), *(a for a, _d in anims), ''])
-    moves = [(p[0], [tag(b'FLVC', [target(16, 2, 255.0)])]) for p in MENU_PARTS]
-    add('main_menu', bflyt('main_menu', lines(b'txl1', ['com_white32^s']), materials([('bg', 0)]), pane(b'pan1', 'RootPane'), IN, pane(b'pan1', 'null_menu_other'), IN,
-                           *(part(n, l, p, 7) for n, l, p in MENU_PARTS[:2]), OUT, pane(b'pan1', 'nul_preview_other'), IN, part(*MENU_PARTS[2][:2]), OUT, OUT,
-                           group('RootGroup', []), group('menu_anim_grp', ['null_menu_other', 'set_menu_other', 'set_header_other', 'set_menu_preview_other'])),
-        [(a, bflan(a, ['menu_anim_grp'], [('menu_anim', [tag(b'FLPA', [target(0, 2, 5.0)])])] + moves)) for a in ('appear_other_top', 'disappear_other_top', 'in')])
+    moves = [(p[0], [tag(b'FLVC', [target(16, 2, 255.0)])]) for p in MENU_PARTS] + [('null_btn_other', [tag(b'FLVC', [target(16, 2, 0.0)])])]
+
+    def zoom(*frames):
+        """The menu moved from nothing to ZOOM, or back: the values at the frames, their slopes 1 / 10 of them."""
+        return [('menu_anim', [tag(b'FLPA', [moved_by(k, *((float(f), v * by, v / 10) for f, by in frames)) for k, v in ZOOM.items()])])]
+    # (the tile's pane is somewhere else in the file than where the menu's coming in leaves it)
+    comes = [('eshop', [tag(b'FLPA', [moved_by(0, (0, 900.0, 0), (9, 100.0, 0)), moved_by(1, (0, 0, 0), (9, -500.0, 0))])])]
+    add('main_menu', bflyt('main_menu', lines(b'txl1', ['com_white32^s']), materials([('bg', 0), (LONG[28], None)]), pane(b'pan1', 'RootPane', at=(0, 0, 0)), IN,
+                           pane(b'pan1', 'menu_anim', at=(0, 0, 0)), IN, pane(b'pan1', 'other', at=(10.0, 20.0, 0)), IN, pane(b'pan1', 'null_btn_other'),
+                           pane(b'pan1', 'null_menu_other', at=(390.0, 480.0, 5.0), turn=30.0), IN,
+                           *(part(n, l, p, 7) for n, l, p in MENU_PARTS[:2]), OUT, OUT,
+                           pane(b'pan1', 'eshop', at=(1.0, 1.0, 0)), IN, pane(b'pic1', 'mask_eshop', bytes(16) + bytes(4), at=(600.0, 200.0, 0)), IN, part('set_parts_bg_eshop', 'online_bg'), OUT,
+                           pane(b'pan1', 'null_btn_eshop', at=(0, 0, 0)), IN, part('set_parts_btn_eshop', 'main_menu_btn3_00'), OUT, OUT,
+                           pane(b'pan1', 'center', at=(0, 0, 0)), OUT, pane(b'pan1', 'nul_preview_other'), IN, part(*MENU_PARTS[2][:2]), OUT, pane(b'pan1', LONG[24]), OUT,
+                           group('RootGroup', []), group(LONG[34][:33], [LONG[24]]),
+                           group('menu_anim_grp', ['menu_anim', LONG[24], 'null_menu_other', 'null_btn_other', 'set_menu_other', 'set_header_other', 'set_menu_preview_other'])),
+        [(a, bflan(a, ['menu_anim_grp'], k + moves + [(LONG[28], [])])) for a, k in (('appear_other_top', zoom((0, 0), (20, 1))), ('disappear_other_top', zoom((0, 1), (15, 0))))]
+        + [('in', bflan('in', ['anim_in'], comes))])
     every = [f'set_parts_btn_0{k}' for k in range(9)]
     uses = dict((e[1], e[2]) for e in ml.ENTRIES) | {'set_parts_btn_05': 'other_top_btn3_06', 'set_parts_btn_07': 'p3_other_top_btn3_07'}
     add('other_top', bflyt('other_top', lines(b'fnl1', ['menu_font']), materials([('txt_play', None), ('txt_edit', None)]), pane(b'pan1', 'RootPane'), IN,
@@ -365,8 +395,8 @@ def contents(arc):
 class Row(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.game = menu_arc()
-        cls.before, cls.after, cls.plain = contents(cls.game), contents(ml.add_row(cls.game)), contents(ml.add_row(cls.game, False))
+        cls.game, cls.told_of = menu_arc(), []
+        cls.before, cls.after, cls.plain = contents(cls.game), contents(ml.add_row(cls.game, True, cls.told_of.append)), contents(ml.add_row(cls.game, False))
 
     def told(self, files, name):
         return probe.read_layout(files[f'blyt/{name}.bflyt'], True)
@@ -383,20 +413,90 @@ class Row(unittest.TestCase):
     def test_the_menu_has_ours_beside_its_own(self):
         before, after = self.told(self.before, 'main_menu'), self.told(self.after, 'main_menu')
         ours = {'set_menu_osmash': 'osm_row', 'set_header_osmash': 'osmash_header', 'set_menu_preview_osmash': 'osmash_preview'}
-        self.assertEqual([p for p in after['panes'] if p[2] not in ours], before['panes'])
+        self.assertEqual([p for p in after['panes'] if p[2] not in ours and p[2] != 'null_menu_osmash'], before['panes'])
         for (name, layout), (old, *_r) in zip(ours.items(), MENU_PARTS):
             a, b = (next(p for p in after['panes'] if p[2] == n) for n in (old, name))
             self.assertEqual((b[:2], b[3:10], b[10].split()[1]), (a[:2], a[3:10], layout))
-        self.assertIn('group menu_anim_grp: null_menu_other set_menu_other set_menu_osmash set_header_other set_header_osmash '
+        self.assertIn(f'group menu_anim_grp: menu_anim {LONG[24]} null_menu_other null_btn_other null_btn_eshop set_menu_other set_menu_osmash set_header_other set_header_osmash '
                       'set_menu_preview_other set_menu_preview_osmash', after['told'])
         lay = ml.Layout(self.after['blyt/main_menu.bflyt'])
         self.assertEqual([lay.secs[lay.pane(n)[0]][10] for n in ('set_menu_other', 'set_menu_osmash')], [7, 0])
         for old, new in (('appear_other_top', 'appear_osmash'), ('disappear_other_top', 'disappear_osmash')):
             (a, ga, _p), (b, gb, _q) = (probe.animation_keys(self.after[f'anim/main_menu_{n}.bflan']) for n in (old, new))
-            self.assertEqual(ga, gb)
-            swap = dict(zip((p[0] for p in MENU_PARTS), ours))
-            self.assertEqual([(swap.get(k[0], k[0]), *k[1:]) for k in a], b)
+            self.assertEqual((ga, gb), (['menu_anim_grp', LONG[28]],) * 2)
+            swap = dict(zip((p[0] for p in MENU_PARTS), ours)) | {'null_btn_other': 'null_btn_eshop'}
+            self.assertEqual([(swap.get(k[0], k[0]), *k[1:]) for k in a if k[0] != 'menu_anim'], [k for k in b if k[0] != 'menu_anim'])
             self.assertIn(new.encode() + b'\0', self.after[f'anim/main_menu_{new}.bflan'])
+
+    def screen(self, files, anim, name, first=False):
+        """Where the pane `name` is on the screen, its size with its turn, and its depth, at an end of the animation: every pane
+        it lies in reckoned with, as the console does (scaled, turned, then moved)."""
+        lay = ml.Layout(files['blyt/main_menu.bflyt'])
+        keys = {}
+        for a in ('in', anim):
+            keys |= {(k[0], k[2]): k[3][0 if first and a != 'in' else -1][1] for k in probe.animation_keys(files[f'anim/main_menu_{a}.bflan'])[0] if k[1] == 'PA'}
+        b, z, a = 0j, 0.0, 1 + 0j
+        for n in lay.path(name):
+            v = [keys.get((n, i), v) for i, v in enumerate(struct.unpack_from('<8f', lay.secs[lay.pane(n)[0]], 44))]
+            b, z, a = b + a * complex(*v[:2]), z + v[2], a * cmath.rect(v[6], math.radians(v[5]))
+        return b, a, z
+
+    def test_the_zoom_goes_to_our_tile(self):
+        """At its end our row is where the game's would be, reckoned pane by pane; and it is our tile that lies there."""
+        def near(a, b):
+            self.assertTrue(all(abs(x - y) < 0.01 for x, y in zip(a, b)), (a, b))
+        for theirs, ours, first in (('appear_other_top', 'appear_osmash', False), ('disappear_other_top', 'disappear_osmash', True)):
+            for old, new in (('set_menu_other', 'set_menu_osmash'), ('set_header_other', 'set_header_osmash')):
+                near(self.screen(self.after, ours, new, first), self.screen(self.after, theirs, old, first))
+            tile, row, back = (self.screen(self.after, ours, n, first) for n in ('mask_eshop', 'null_menu_osmash', 'menu_anim'))
+            self.assertLess(abs(tile[0] - row[0]), 0.01)
+            near((back[1],), (1,))   # (our tile is not turned)
+            near(self.screen(self.after, ours, 'menu_anim', not first), (0, 1, 0))   # (closed: the menu is where it was)
+        lay = ml.Layout(self.after['blyt/main_menu.bflyt'])
+        self.assertEqual(lay.path('set_menu_osmash'), ['RootPane', 'menu_anim', 'eshop', 'null_menu_osmash', 'set_menu_osmash'])
+        self.assertEqual([lay.path(n)[-2] for n in ('set_menu_other', 'center', 'set_menu_preview_osmash')], ['null_menu_other', 'menu_anim', 'nul_preview_other'])
+        self.assertTrue(any('zoom to its own button' in t and '(700, -300)' in t for t in self.told_of), self.told_of)
+
+    def test_no_zoom_where_the_place_is_not_known(self):
+        files = menu_files()
+        files['blyt/main_menu.bflyt'] = files['blyt/main_menu.bflyt'].replace(b'mask_eshop', b'mask_other')
+        said = []
+        after = contents(ml.add_row(menu_arc(files), False, said.append))
+        self.assertTrue(any('with no zoom' in t and 'mask_eshop' in t for t in said), said)
+        for name, old in (('appear_osmash', 'appear_other_top'), ('disappear_osmash', 'disappear_other_top')):
+            ours, theirs = ({k[2]: k[3] for k in probe.animation_keys(after[f'anim/main_menu_{n}.bflan'])[0] if k[0] == 'menu_anim'} for n in (name, old))
+            for k, found in ours.items():
+                self.assertEqual({v for _f, v in found}, {theirs[k][-1][1]})   # (where it ends, from the first frame on)
+        self.assertEqual(ml.Layout(after['blyt/main_menu.bflyt']).path('set_menu_osmash')[-2], 'null_menu_other')
+
+    def test_names_that_fill_their_place(self):
+        """A pane, a material, a part's own, a group, a group's pane and an animation's: each kept whole, one letter more refused."""
+        for name in ('main_menu', 'osmash_btn_1', 'osmash_btn_6'):
+            lay = ml.Layout(self.after[f'blyt/{name}.bflyt'])
+            self.assertIn(LONG[24], [ml.pane_name(s) for s in lay.secs])
+            self.assertIn(LONG[28].encode(), [bytes(m[:28]) for m in lay.materials()])
+            grouped = [n for s in lay.secs if s[:4] == b'grp1' for n in lay.group(s)[2]]
+            self.assertEqual(grouped.count(LONG[24]), 2 if name == 'main_menu' else 1)
+            self.assertTrue(any(t.startswith(f'group {LONG[34][:33]}') for t in self.told(self.after, name)['told']))
+        self.assertIn(f'(sets its {LONG[24]} ', next(p[10] for p in self.told(self.after, 'main_menu')['panes'] if p[2] == 'set_header_osmash'))
+        self.assertIn(LONG[28], [m[0] for m in probe.read_animation(self.after['anim/main_menu_appear_osmash.bflan'])[2]])
+        for change in (lambda names: names + ['x' * 25], lambda names: names + ['é' * 13]):
+            with self.assertRaises(ml.Error) as e:
+                ml.Layout(self.before['blyt/main_menu.bflyt']).regroup(change)
+            self.assertIn('too long for a group (24 bytes)', str(e.exception))
+        lay = ml.Layout(self.before['blyt/main_menu.bflyt'])
+        lay.copy_part('set_menu_other', LONG[24][::-1], 'other_top', 'osm_row')
+        self.assertIn(LONG[24][::-1], lay.path(LONG[24][::-1]))
+        with self.assertRaises(ml.Error) as e:
+            lay.copy_part('set_menu_other', 'x' * 25, 'other_top', 'osm_row')
+        self.assertIn('too long for a pane (24 bytes)', str(e.exception))
+        anim, old = self.before['anim/main_menu_appear_other_top.bflan'], 'appear_other_top'
+        longest = ml.anim_named(anim, old, old, {'set_menu_other': LONG[28][::-1]})
+        self.assertIn(LONG[28][::-1], [m[0] for m in probe.read_animation(longest)[2]])
+        self.assertEqual(len(ml.anim_contents(longest, LONG[28][::-1])), 1)
+        with self.assertRaises(ml.Error) as e:
+            ml.anim_named(anim, old, old, {'set_menu_other': 'x' * 29})
+        self.assertIn('too long for an animation (28 bytes)', str(e.exception))
 
     def test_the_row(self):
         for files in (self.after, self.plain):
@@ -432,19 +532,36 @@ class Row(unittest.TestCase):
         lay, given = (ml.Layout(self.after[f'blyt/{n}.bflyt']) for n in ('osmash_btn_6', 'other_top_btn3_03'))
         told = self.told(self.after, 'osmash_btn_6')
         panes = [p[2] for p in told['panes']]
-        self.assertEqual((panes[panes.index('nul_logo') + 1:][:2], [p[9] for p in told['panes'] if p[2] == 'nul_logo']), (['pic_logo_on', 'txt_other'], [False]))
-        self.assertIn('group blink_grp: icon_on icon_off txt_other', told['told'])
-        material, font = struct.unpack_from('<HH', lay.secs[lay.pane('txt_other')[0]], 0x58)
-        self.assertEqual((ml.cstr(lay.materials()[material], 0), lay.names(b'fnl1')[font]), ('txt_other', 'other_font'))
-        self.assertEqual(lay.materials()[material], given.materials()[4])
+        self.assertEqual((panes[panes.index('nul_logo') + 1:][:3], [p[9] for p in told['panes'] if p[2] == 'nul_logo']),
+                         (['pic_logo_on', 'txt_other', 'txt_off'], [False]))
+        self.assertIn('group blink_grp: icon_on icon_off txt_other txt_off', told['told'])
+        on, off = (lay.secs[lay.pane(n)[0]] for n in ('txt_other', 'txt_off'))
+        for sec, name, flags, alpha in ((on, 'txt_other', 0x11, 0), (off, 'txt_off', 0x10, 255)):   # (picked: with its shadow)
+            material, font = struct.unpack_from('<HH', sec, 0x58)
+            self.assertEqual((ml.cstr(lay.materials()[material], 0), lay.names(b'fnl1')[font]), (name, 'other_font'))
+            self.assertEqual(lay.materials()[material][28:], given.materials()[4][28:])
+            self.assertEqual((sec[0x5E], sec[10], ml.cstr(sec, 0x90)), (flags, alpha, 'mnu_osm_way'))
         for a in ANIMS:
             was, now, words = (probe.read_animation(f)[2] for f in (self.before[f'anim/{BTN[5]}_{a}.bflan'], self.after[f'anim/osmash_btn_6_{a}.bflan'],
                                                                     self.before[f'anim/{BTN[4]}_{a}.bflan']))
-            self.assertEqual(now, was + [w for w in words if w[0] == 'txt_other'])
-        a = self.after['anim/osmash_btn_6_BlinkOn.bflan']
-        self.assertEqual(struct.unpack_from('<I', a, 0x0C)[0], len(a))
-        keys, wanted = (probe.animation_keys(f)[0] for f in (a, self.before[f'anim/{BTN[4]}_BlinkOn.bflan']))
-        self.assertEqual([k for k in keys if k[0] == 'txt_other'], [k for k in wanted if k[0] == 'txt_other'])
+            theirs = [w for w in words if w[0] == 'txt_other']
+            looks = [(n, 'pane', ['VC']) for n in ('txt_other', 'txt_off')] if a.startswith('Blink') else []
+            self.assertEqual(now, was + theirs + [('txt_off', *w[1:]) for w in theirs] + looks)
+        for a, shown in (('BlinkOn', (255, 0)), ('BlinkOff', (0, 255))):
+            body = self.after[f'anim/osmash_btn_6_{a}.bflan']
+            self.assertEqual(struct.unpack_from('<I', body, 0x0C)[0], len(body))
+            keys, wanted = (probe.animation_keys(f)[0] for f in (body, self.before[f'anim/{BTN[4]}_{a}.bflan']))
+            for name, alpha in zip(('txt_other', 'txt_off'), shown):
+                self.assertEqual([k[1:] for k in keys if k[0] == name], [k[1:] for k in wanted if k[0] == 'txt_other'] + [('VC', 16, [(0.0, alpha)])])
+
+    def test_a_text_without_a_shadow_is_told(self):
+        files, said = menu_files(), []
+        name = f'blyt/{BTN[4]}.bflyt'
+        flags = struct.pack('<HB', 0, 0x11)
+        files[name] = files[name].replace(flags + b'\0' + bytes(0x20), struct.pack('<HB', 0, 0x10) + b'\0' + bytes(0x20))
+        ml.add_row(menu_arc(files), False, said.append)
+        self.assertTrue(any('no shadow' in t for t in said), said)
+        self.assertFalse(any('no shadow' in t for t in self.told_of))
 
     def test_the_large_pictures(self):
         found = mb.textures(self.after[mb.TEXTURES])
@@ -497,8 +614,50 @@ class Row(unittest.TestCase):
     def test_the_texts(self):
         got = dict(msbt.read_xmsbt(mb.text_patch(ml.TEXTS)))
         self.assertEqual(len(got), 2 + 1 + 14)
-        self.assertEqual((got['mnu_osm_title'], got['mnu_osm_way'], got['mnu_osm_help_way']), ('OpenSmash', 'Way to\nplay', 'Vanilla, Modded or HDR.'))
+        self.assertEqual((got['mnu_osm_title'], got['mnu_osm_way'], got['mnu_osm_help_way']), ('OpenSmash', 'Way to\nplay', 'Choose Vanilla, Modded or HDR.'))
         self.assertTrue(all(len(t) <= 40 for t in got.values()))
+
+
+class Languages(unittest.TestCase):
+    """Each region's words. The row's names are the launcher's, letter for letter, but for those said here."""
+
+    def words(self, region):
+        return dict(msbt.read_xmsbt(mb.text_patch(ml.TEXTS, region)))
+
+    def test_every_text_in_every_language(self):
+        english = self.words(None)
+        self.assertEqual(self.words('us_en'), english)
+        self.assertEqual(self.words('eu_it'), english)    # (no such catalog)
+        for region, language in mb.LANGUAGE_OF.items():
+            self.assertIn(region, mods.REGIONS)
+            with open(os.path.join(ROOT, 'locales', language + '.json'), encoding='utf-8') as f:
+                catalog = json.load(f)['messages']
+            got = self.words(region)
+            self.assertEqual(set(got), set(english))
+            for entry in ml.ENTRIES:
+                name, wanted = got[f'mnu_osm_{entry[4]}'], catalog[entry[5].replace('\n', ' ')]
+                if (language, entry[4]) != ('de', 'news'):   # (the launcher's word is longer than the button's text)
+                    self.assertEqual(name.replace('\n', ' '), wanted)
+                self.assertLessEqual(max(map(len, name.split('\n'))), 13)
+                self.assertNotEqual(got[f'mnu_osm_help_{entry[4]}'], english[f'mnu_osm_help_{entry[4]}'], (region, entry[4]))
+            self.assertNotEqual(got[mb.HELP_LABEL], english[mb.HELP_LABEL])
+            self.assertEqual((got[mb.NAME_LABEL], got[ml.TITLE]), ('OpenSmash', 'OpenSmash'))
+            self.assertLessEqual(max(map(len, got.values())), 60)
+        self.assertEqual((self.words('eu_fr')['mnu_osm_way'], self.words('eu_fr')['mnu_osm_controls']), ('Façon\nde jouer', 'Commandes'))
+
+    def test_no_word_of_the_table_is_left_over(self):
+        self.assertLessEqual(set(mb.WORDS), {mb.HELP, *(t for _l, t in ml.TEXTS)})
+
+    def test_without_the_catalogs(self):
+        with mock.patch.object(mb, 'LOCALES', os.path.join(ROOT, 'no such folder')):
+            got = self.words('eu_fr')
+        self.assertEqual((got['mnu_osm_settings'], got['mnu_osm_help_online']), ('Settings', 'Créer ou rejoindre un salon privé.'))
+
+    def test_a_file_for_each_region(self):
+        self.assertEqual([p for p, _b in mb.text_files()], [mb.TEXT])
+        files = dict(mb.text_files(ml.TEXTS, ['eu_fr', 'us_en']))
+        self.assertEqual({p: mods.strip_region(p) for p in files}, {f'ui/message/msg_menu+{r}.xmsbt': (mb.TEXT, r) for r in ('eu_fr', 'us_en')})
+        self.assertEqual(msbt.read_xmsbt(files['ui/message/msg_menu+us_en.xmsbt'])[0][1], 'OpenSmash')
 
 
 # ---- the scripts, run -----------------------------------------------------------------------------------------------------
@@ -705,6 +864,28 @@ class Starts(tmb.StartsCase):
                             self.assertEqual(self.reads(tmb.MSG), msbt.patch_bytes(tmb.GAME_TEXT, patch))
                 self.start(command, False, '1')
                 self.assert_nothing_left()
+
+    def test_the_texts_of_each_region(self):
+        """The game with a text file for each region: each is given its own language's words, on both routes."""
+        regions = {r: tmb.a_msbt([('other', 'kept ' + r), (mb.NAME_LABEL, 'the shop')]) for r in mods.REGIONS}
+        game = tmb.game_image(self.root / 'dump' / 'modules', self.game_files(), {tmb.MSG: regions})
+        (self.root / 'dump' / 'modules' / 'romfs.cfg').write_bytes(game)
+        for _ in range(2):   # (the second start: kept as made, and told again)
+            self.start('apply', True, 'text')
+            self.assertTrue(any('own row: it opens with a zoom' in line for line in self.said), self.said)
+        self.assertFalse(any('left out' in line for line in self.said), self.said)
+        for r, theirs in regions.items():
+            got = self.reads(tmb.MSG, r)
+            self.assertEqual(got, msbt.patch_bytes(theirs, mb.text_patch(ml.TEXTS, r)), r)
+        self.assertEqual(msbt.Msbt(self.reads(tmb.MSG, 'eu_fr')).text('mnu_osm_settings'), 'Paramètres')
+        self.assertEqual(msbt.Msbt(self.reads(tmb.MSG, 'us_en')).text('mnu_osm_settings'), 'Settings')
+        with mock.patch.object(mb, 'LOCALES', 'none'), mock.patch.object(mb, 'write_mod', side_effect=mb.Error('made again')):
+            self.start('apply', True, 'text')   # (the launcher's words changed: made again)
+            self.assertTrue(any('made again' in line for line in self.said), self.said)
+        self.arcropolis()
+        self.start('apply', True, 'text')
+        top = self.root / 'mods' / mods.MENU_BUTTON / 'ui' / 'message'
+        self.assertEqual({p.name: p.read_bytes() for p in top.iterdir()}, {f'msg_menu+{r}.xmsbt': mb.text_patch(ml.TEXTS, r) for r in regions})
 
     def test_a_layout_that_cannot_take_it(self):
         self.mod('Theme', {mb.LAYOUT: menu_arc({n: b for n, b in menu_files().items() if n != 'info/layout.info'})})

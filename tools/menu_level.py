@@ -56,6 +56,10 @@ the captions are left out of the copy, so the cursor has nowhere else to go. Eve
 layout (a mod's too), and one that is not put together as this knows it is refused, and why is said: the button then opens
 the pages as without this.
 
+Opening a level of the menu is a zoom: the animation moves the whole menu (menu_anim) until the small row that lies in the
+button's tile fills the screen. Ours lies in our button's own tile, so the zoom goes there (own_place); where the tile's place
+can't be worked out it lies beside Games & More's and opens without a zoom.
+
 The player's PC has no Lua compiler, so our functions are put together here, instruction by instruction, and the
 player's script goes in between byte for byte: a function in our main function, the way luac's joined scripts hold theirs.
 One byte of it changes. A main function finds the globals in the loader's hand (its one upvalue is marked "of the caller's
@@ -68,18 +72,20 @@ together was read from one player's files (tools/dev/main_menu_probe.py --full).
 Formats: Lua 5.3's, from its published source (ldump.c, lundump.c, lopcodes.h), checked against luac5.3 and lua5.3; the
 layout's (FLYT, FLAN) as tools/css_layout.py and the probe read them."""
 import argparse
+import cmath
+import math
 import os
 import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import menu_button as mb  # noqa: E402
-from css_layout import PANES, Error, pane_name, sarc_read, sarc_write, sections, set_name  # noqa: E402
+from css_layout import PANES, Error, pane_name, sarc_read, sarc_write, sections  # noqa: E402
 
 SCRIPT = "ui/script/menu/main/main_menu_layer_top.lc"
 OTHER_SCRIPT = "ui/script/menu/main/main_menu_layer_other.lc"
 LEVELS = ("control", "row", "text", "1")        # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
-VERSION = 1                                     # (tools/mods.py makes the files again when this changes)
+VERSION = 2                                     # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
 
 # OpenSmash's entries in the row, in their order: the button's name in the game's script (which slot it is), its pane there,
@@ -91,7 +97,7 @@ ENTRIES = (
     ("OTHER_KUMITE", "set_parts_btn_02", "other_top_btn3_02", "sparring", "controls", "Controls", "Set up controllers and the keyboard."),
     ("OTHER_HOMERUN", "set_parts_btn_08", "p5_other_top_btn3_07", "homerun", "settings", "Settings", "Display, sound, online and more."),
     ("OTHER_CHARAMAKE", "set_parts_btn_03", "other_top_btn3_03", "make_miifighter", "online", "Online", "Host or join a private room."),
-    ("OTHER_AMIIBO", "set_parts_btn_04", "other_top_btn3_04", "amiibo", "way", "Way to\nplay", "Vanilla, Modded or HDR."),
+    ("OTHER_AMIIBO", "set_parts_btn_04", "other_top_btn3_04", "amiibo", "way", "Way to\nplay", "Choose Vanilla, Modded or HDR."),
     ("OTHER_STAGEMAKE", "set_parts_btn_06", "other_top_btn3_05", "edit_stage", "news", "News", "See what is new in OpenSmash."),
 )
 NOT_OURS = ("set_parts_btn_05", "set_parts_btn_07")   # (the challenger's button, VR)
@@ -499,6 +505,15 @@ def put_name(data, at, new, room=None):
     data[at:at + room] = raw + bytes(room - len(raw))
 
 
+def put_fixed(data, at, name, width, what):
+    """The name in a place of `width` bytes. One that fills it has no closing zero (the game's own group of the menu's panes
+    names set_menu_preview_spirits, 24 letters in 24 bytes), so every reader of such a place takes its bytes, not up to a zero."""
+    raw = name.encode()
+    if len(raw) > width:
+        raise Error(f"name too long for {what} ({width} bytes): {name}")
+    data[at:at + width] = raw.ljust(width, b"\0")
+
+
 class Layout:
     """A .bflyt as its sections, to be changed and written again."""
 
@@ -584,11 +599,7 @@ class Layout:
                 continue
             body = bytearray(24 * len(new))
             for k, n in enumerate(new):
-                # (a group's names fill their 24 bytes with no closing zero: the game's own set_menu_preview_spirits is 24 long,
-                # which set_name, made for names that end in one, refuses)
-                if len(n.encode()) > 24:
-                    raise Error(f"name too long for a group: {n}")
-                body[24 * k:24 * k + 24] = n.encode().ljust(24, b"\0")
+                put_fixed(body, 24 * k, n, 24, "a group")
             struct.pack_into("<H", s, count_at, len(new))
             self.secs[i] = sized(s[:at] + body + s[at + 24 * len(names):])
 
@@ -622,17 +633,34 @@ class Layout:
             raise Error(f"the text {name} has no label")
         put_name(s, at, label)
 
-    def copy_part(self, old, new, old_layout, new_layout):
-        """A part beside `old` with the same place, in every group it is in, not seen until an animation shows it."""
+    def copy_part(self, old, new, old_layout, new_layout, into=None):
+        """A part beside `old` with the same place, or last in the pane `into`; in every group `old` is in, not seen until an
+        animation shows it."""
         a, b = self.pane(old)
         if any(s[:4] == b"pas1" for s in self.secs[a:b]):
             raise Error(f"the part {old} has panes in it")
         more = [bytearray(s) for s in self.secs[a:b]]
-        set_name(more[0], 12, new, 24)
+        put_fixed(more[0], 12, new, 24, "a pane")
         more[0][10] = 0                         # (its alpha: the game's own is 0 too while its row is closed)
-        self.secs[b:b] = more
+        at = self.pane(into)[1] - 1 if into else b
+        self.secs[at:at] = more
         self.set_part(new, old_layout, new_layout)
+        self.group_with(old, new)
+
+    def group_with(self, old, new):
+        """`new` after `old` in every group that has it."""
         self.regroup(lambda names: [x for n in names for x in ((n, new) if n == old else (n,))])
+
+    def path(self, name):
+        """The panes `name` lies in, from the outermost, and itself."""
+        path, last = [], None
+        for s in self.secs[:self.pane(name)[0]]:
+            if s[:4] == b"pas1":
+                path.append(last)
+            elif s[:4] == b"pae1":
+                path.pop()
+            last = pane_name(s) or last
+        return path + [name]
 
 
 def picture_place(material, version):
@@ -673,7 +701,7 @@ def anim_named(anim, old, new, panes=None):
     for c in struct.unpack_from(f"<{count}I", a, o + table):
         was = cstr(a[o + c:o + c + 28], 0)
         if was in left:
-            set_name(a, o + c, left.pop(was), 28)
+            put_fixed(a, o + c, left.pop(was), 28, "an animation")
     if left:
         raise Error(f"the animation {old} does not move " + ", ".join(left))
     return bytes(a)
@@ -692,15 +720,30 @@ def anim_picture(anim, names):
     return bytes(a)
 
 
-def anim_with(anim, other, name):
-    """The animation with what `other` does to `name` too (`anim` as it is when that is nothing)."""
-    a, o = anim_parts(anim)
-    b, p = anim_parts(other)
-    b_size, (b_count, b_table) = struct.unpack_from("<I", b, p + 4)[0], struct.unpack_from("<HI", b, p + 0x0E)
-    offsets = struct.unpack_from(f"<{b_count}I", b, p + b_table)
-    more = [bytes(b[p + c:p + min([x for x in offsets if x > c], default=b_size)]) for c in offsets if cstr(b[p + c:p + c + 28], 0) == name]
+def anim_contents(anim, name, new=None):
+    """What the animation does to `name`, pane or material, as it is written there: [bytes], for the name `new`."""
+    b, p = anim_parts(anim)
+    size, (count, table) = struct.unpack_from("<I", b, p + 4)[0], struct.unpack_from("<HI", b, p + 0x0E)
+    offsets = struct.unpack_from(f"<{count}I", b, p + table)
+    out = []
+    for c in offsets:
+        if cstr(b[p + c:p + c + 28], 0) == name:
+            out.append(b[p + c:p + min([x for x in offsets if x > c], default=size)])
+            put_fixed(out[-1], 0, new or name, 28, "an animation")
+    return out
+
+
+def shown_as(name, alpha):
+    """What an animation does to the pane `name` to have its alpha at `alpha` (one key at frame 0)."""
+    key = struct.pack("<BBBBHHI", 0, 16, 2, 0, 1, 0, 12) + struct.pack("<3f", 0.0, alpha, 0.0)
+    return bytearray(name.encode().ljust(28, b"\0") + struct.pack("<BBxxI", 1, 0, 36) + b"FLVC" + struct.pack("<B3xI", 1, 12) + key)
+
+
+def anim_with(anim, more):
+    """The animation with `more` (anim_contents, shown_as) too."""
     if not more:
         return anim
+    a, o = anim_parts(anim)
     size, (pictures, count, table) = struct.unpack_from("<I", a, o + 4)[0], struct.unpack_from("<HHI", a, o + 0x0C)
     own = list(struct.unpack_from(f"<{count}I", a, o + table))
     if own and min(own) < table + 4 * count or size % 4:
@@ -718,6 +761,40 @@ def anim_with(anim, other, name):
     struct.pack_into("<H", pai, 0x0E, len(own))
     a[o:o + size] = sized(pai)
     struct.pack_into("<I", a, 0x0C, len(a))
+    return bytes(a)
+
+
+def place_keys(anim):
+    """(the animation as a bytearray, where it puts panes (FLPA): {(pane, target): [where each key's (frame, value, slope)
+    lies], none for one that goes in steps}). The targets: 0 to 2 the place, 3 to 5 the turns, 6 and 7 the scale."""
+    a, o = anim_parts(anim)
+    count, table = struct.unpack_from("<HI", a, o + 0x0E)
+    out = {}
+    for c in struct.unpack_from(f"<{count}I", a, o + table):
+        c += o
+        for t in struct.unpack_from(f"<{a[c + 28]}I", a, c + 32):
+            t += c
+            if a[t:t + 4] != b"FLPA":
+                continue
+            for k in struct.unpack_from(f"<{a[t + 4]}I", a, t + 8):
+                k += t
+                many, at = struct.unpack_from("<HxxI", a, k + 4)
+                out[cstr(a[c:c + 28], 0), a[k + 1]] = [k + at + 12 * j for j in range(many)] if a[k + 2] == 2 else []
+    return a, out
+
+
+def anim_moved(anim, change):
+    """The animation with the menu itself (menu_anim) moved otherwise. change: {target: what each value is multiplied by},
+    None: no movement, all is from the first frame where it is at the last."""
+    a, keys = place_keys(anim)
+    for (pane, target), places in keys.items():
+        if pane != MOVED or not places:
+            continue
+        last = struct.unpack_from("<f", a, places[-1] + 4)[0]
+        for at in places:
+            _frame, value, slope = struct.unpack_from("<3f", a, at)
+            by = 0.0 if change is None else change.get(target, 1.0)
+            struct.pack_into("<2f", a, at + 4, last if change is None else value * by, slope * by)
     return bytes(a)
 
 
@@ -791,8 +868,70 @@ class Files:
         self.put(INFO, b"\0".join(names))
 
 
-def add_row(arc, pictures=True):
-    """The main menu's layout archive with OpenSmash's row beside Games & More's. pictures: with ours, else the game's."""
+MOVED, THEIR_PLACE, OUR_PLACE = "menu_anim", "null_menu_other", "null_menu_osmash"
+THEIR_BUTTON, OUR_TILE, OUR_TILE_BUTTON = "null_btn_other", "mask_eshop", "null_btn_eshop"
+OPEN, CLOSE = ("appear_other_top", "appear_osmash"), ("disappear_other_top", "disappear_osmash")
+
+
+def own_place(menu, opening, closing, coming):
+    """The row's own place in the menu, in the middle of our button's tile, and the zoom that goes there:
+    (its pane's (x, y, z, turn, scale) beside the tile's button, {target: factor} for anim_moved, the tile's middle).
+
+    At the zoom's end the game has turned and moved the menu so that the pane its row lies in is upright in the middle of the
+    screen. As a point of the plane (a complex number) that pane is at b with the size and turn a, and the menu's movement takes
+    any p to t + r p. Ours is at another place c, so it needs t + r b - c to come to the same place on the screen, at the
+    same depth, which is all of the size. Without r: the game turns this tile as it comes near, but ours is
+    the smallest and a turned screen could look past its edges. The pane has the turn a r instead, which is none.
+    coming: the animation the menu comes in with, which leaves the tiles where they are to be."""
+    arrives, came = place_keys(coming) if coming else (b"", {})
+
+    def last(data, places, first=False):
+        if not places:
+            raise Error("a pane of the menu moves in steps")
+        return struct.unpack_from("<f", data, places[0 if first else -1] + 4)[0]
+
+    def own(name):
+        v = list(struct.unpack_from("<8f", menu.secs[menu.pane(name)[0]], 44))
+        for k in range(8):
+            if (name, k) in came:
+                v[k] = last(arrives, came[name, k])
+        if max(abs(v[3]), abs(v[4])) > 0.01 or abs(v[6] - v[7]) > 0.001 or v[6] <= 0:
+            raise Error(f"the pane {name} is turned or stretched in a way this does not know")
+        return complex(v[0], v[1]), v[2], cmath.rect(v[6], math.radians(v[5]))
+
+    def within(name):
+        path = menu.path(name)
+        if MOVED not in path:
+            raise Error(f"the pane {name} does not lie in {MOVED}")
+        b, z, a = 0j, 0.0, 1 + 0j
+        for pane in path[path.index(MOVED) + 1:]:
+            place, deep, turn = own(pane)
+            b, z, a = b + a * place, z + deep, a * turn
+        return b, z, a
+
+    (opened, open_keys), (closed, close_keys) = place_keys(opening), place_keys(closing)
+    end = [last(opened, open_keys[MOVED, k]) if (MOVED, k) in open_keys else 0.0 for k in range(6)]
+    begin = [last(closed, close_keys[MOVED, k], True) if (MOVED, k) in close_keys else 0.0 for k in range(6)]
+    if max(abs(x - y) for x, y in zip(end, begin)) > 0.5 or max(abs(end[3]), abs(end[4])) > 0.01 or min(abs(end[0]), abs(end[1])) < 1 \
+            or any((MOVED, k) in keys for k in (6, 7) for keys in (open_keys, close_keys)):
+        raise Error("the zoom to Games & More is not as this knows it")
+    if not (anim_contents(opening, THEIR_BUTTON) and anim_contents(closing, THEIR_BUTTON)):
+        raise Error("the zoom to Games & More leaves its button as it is")
+    r = cmath.rect(1, math.radians(end[5]))
+    b, z, a = within(THEIR_PLACE)
+    c, _z, _a2 = within(OUR_TILE)
+    tile = menu.path(OUR_TILE)[-2]
+    if menu.path(OUR_TILE_BUTTON)[-2] != tile:
+        raise Error(f"{OUR_TILE_BUTTON} does not lie beside {OUR_TILE}")
+    tile_b, tile_z, tile_a = within(tile)
+    to = complex(end[0], end[1]) + r * b - c
+    place, turned = (c - tile_b) / tile_a, a * r / tile_a
+    return (place.real, place.imag, z - tile_z, math.degrees(cmath.phase(turned)), abs(turned)), {0: to.real / end[0], 1: to.imag / end[1], 5: 0.0}, c
+
+
+def add_row(arc, pictures=True, tell=lambda text: None):
+    """The main menu's layout archive with OpenSmash's row beside Games & More's. pictures: with ours, else the game's; tell:
+    takes a line for the log on what differs from one layout to another."""
     f = Files(arc)
     new = []                                    # (mb.add_pictures': name, the one it is made after, its bytes)
     textures = bytearray(f.get(mb.TEXTURES)) if pictures else None
@@ -809,7 +948,7 @@ def add_row(arc, pictures=True):
         row.drop(pane)
     for pane in ("txt_play", "txt_edit"):
         row.hide(pane)
-    words = f.layout(ENTRIES[WORDS - 1][2])
+    words, words_part = f.layout(ENTRIES[WORDS - 1][2]), ENTRIES[WORDS - 1][2]
     for n, (_slot, pane, part, _preview, label, _text, _help) in enumerate(ENTRIES, 1):
         ours = OUR_BUTTON.format(n)
         row.set_part(pane, part, ours)
@@ -823,12 +962,16 @@ def add_row(arc, pictures=True):
             raise Error(f"the layout {part} does not have two icons")
         b.set_names(b"txl1", [icons.get(name, name) for name in names])
         if n == WORDLESS:
-            give_words(b, words)
+            if not {"BlinkOn", "BlinkOff"} <= set(f.anims(part)) & set(f.anims(words_part)):
+                raise Error(f"the layout {part} does not have the two looks of a button")
+            if not give_words(b, words):
+                tell(f"the text of {words_part} has no shadow: the black outline of entry {n} may stay when it is not picked")
         panes = {pane_name(s) for s in b.secs}
         shown = [p for p in ("txt", "txt_other") if p in panes]
         if len(shown) != 1:
             raise Error(f"the layout {part} does not have one text")
-        b.set_label(shown[0], f"mnu_osm_{label}")
+        for p in shown + ["txt_off"] * (n == WORDLESS):
+            b.set_label(p, f"mnu_osm_{label}")
         if "nul_txt_jp" in panes:               # (the text for Japan and the one for elsewhere: ours has the second alone)
             b.hide("nul_txt_jp")
             other = b.secs[b.pane("nul_txt_other")[0]]
@@ -839,8 +982,10 @@ def add_row(arc, pictures=True):
         f.put(f"blyt/{ours}.bflyt", b.write())
         for anim in f.anims(part):
             body = f.anim(part, anim)
-            if n == WORDLESS and anim in f.anims(ENTRIES[WORDS - 1][2]):
-                body = anim_with(body, f.anim(ENTRIES[WORDS - 1][2], anim), "txt_other")
+            if n == WORDLESS and anim in f.anims(words_part):
+                theirs, picked = f.anim(words_part, anim), anim == "BlinkOn"
+                looks = [shown_as("txt_other", 255.0 * picked), shown_as("txt_off", 255.0 * (not picked))] if anim.startswith("Blink") else []
+                body = anim_with(body, anim_contents(theirs, "txt_other") + anim_contents(theirs, "txt_other", "txt_off") + looks)
             f.put(f"anim/{ours}_{anim}.bflan", body)
         f.list_copy(part, ours, f.anims(part))
     f.put(f"blyt/{OUR_ROW}.bflyt", row.write())
@@ -887,19 +1032,43 @@ def add_row(arc, pictures=True):
     menu = f.layout(MENU)
     ours = {"set_menu_other": "set_menu_osmash", "set_header_other": "set_header_osmash",
             "set_menu_preview_other": "set_menu_preview_osmash"}
+    moved, into = dict(ours), None
+    try:
+        place, zoom, where = own_place(menu, f.anim(MENU, OPEN[0]), f.anim(MENU, CLOSE[0]), f.anim(MENU, "in") if "in" in f.anims(MENU) else None)
+        pane = bytearray(menu.secs[menu.pane(THEIR_PLACE)[0]])
+        into = OUR_PLACE
+        put_fixed(pane, 12, into, 24, "a pane")
+        struct.pack_into("<8f", pane, 44, *place[:3], 0.0, 0.0, place[3], place[4], place[4])
+        at = menu.pane(OUR_TILE_BUTTON)[1]
+        menu.secs[at:at] = [pane, bytearray(b"pas1" + struct.pack("<I", 8)), bytearray(b"pae1" + struct.pack("<I", 8))]
+        # (the tile's button fades as its level opens, as Games & More's does: no animation of the game's does it to this one, so
+        # it is in no group for them)
+        moved[THEIR_BUTTON] = OUR_TILE_BUTTON
+        menu.group_with(THEIR_BUTTON, OUR_TILE_BUTTON)
+        tell(f"it opens with a zoom to its own button's place ({where.real:.0f}, {where.imag:.0f})")
+    except Error as e:
+        zoom = None
+        tell(f"it opens with no zoom ({e})")
     for (old, name), before, after in zip(ours.items(), (ROW, HEADER, PREVIEW), (OUR_ROW, OUR_HEADER, OUR_PREVIEW)):
-        menu.copy_part(old, name, before, after)
+        menu.copy_part(old, name, before, after, into if before != PREVIEW else None)
     f.put(f"blyt/{MENU}.bflyt", menu.write())
-    for old, name in (("appear_other_top", "appear_osmash"), ("disappear_other_top", "disappear_osmash")):
-        f.put(f"anim/{MENU}_{name}.bflan", anim_named(f.anim(MENU, old), old, name, ours))
+    for old, name in (OPEN, CLOSE):
+        f.put(f"anim/{MENU}_{name}.bflan", anim_moved(anim_named(f.anim(MENU, old), old, name, moved), zoom))
         f.list_anim(old, name)
     if pictures:
         f.put(mb.TEXTURES, mb.add_pictures(textures, new))
     return sarc_write(f.files)
 
 
+SHADOW_ON = 1                                   # (a text pane's flags at 0x5E, this one: public layout editors' documentation)
+
+
 def give_words(b, words):
-    """The button layout `b` with the text pane of `words` in the place of its logo, beside its icon."""
+    """The button layout `b` with the text pane of `words` in the place of its logo, beside its icon: two of it, txt_other as
+    it is while the button is picked and txt_off as it is while it is not, without the shadow, which is the black outline.
+    In the button this comes from the animation fades the shadow's colour out. Here that did not happen in the real game,
+    though the letters' colour did change by the same animation (why is not known: the text, its material and what is done to
+    them are the same bytes), so the two looks do not hang on it. False: the text has no shadow to take off."""
     a, end = words.pane("txt_other")
     more = [bytearray(s) for s in words.secs[a:end]]
     material, font = struct.unpack_from("<HH", more[0], 0x58)
@@ -915,11 +1084,19 @@ def give_words(b, words):
         b.set_names(b"fnl1", fonts)
     struct.pack_into("<HH", more[0], 0x58, len(bodies), fonts.index(name))
     struct.pack_into("<2f", more[0], 44, 58.0, 6.0)   # (between the icon and the button's right end)
-    b.set_materials(bodies + [body])
+    off, off_body = [bytearray(s) for s in more], bytearray(body)
+    put_fixed(off[0], 12, "txt_off", 24, "a pane")
+    put_fixed(off_body, 0, "txt_off", 28, "a material")   # (a material of its own: an animation finds it by its name)
+    struct.pack_into("<H", off[0], 0x58, len(bodies) + 1)
+    shadow = off[0][0x5E] & SHADOW_ON
+    off[0][0x5E] &= ~SHADOW_ON
+    more[0][10] = 0                             # (not picked until the menu says so)
+    b.set_materials(bodies + [body, off_body])
     b.hide("nul_logo")
     at = b.pane("nul_logo")[1]
-    b.secs[at:at] = more
-    b.regroup(lambda names: names + ["txt_other"] if "icon_on" in names else names)
+    b.secs[at:at] = more + off
+    b.regroup(lambda names: names + ["txt_other", "txt_off"] if "icon_on" in names else names)
+    return bool(shadow)
 
 
 def main(argv=None):

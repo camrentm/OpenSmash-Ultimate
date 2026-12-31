@@ -9,7 +9,8 @@ Usage:
 
 The game has no shop to open here, so its button for one did nothing. With SSBU_SHOP_MENU=1 the runtime opens
 OpenSmash's own menu when the game asks for the shop (runtime/hle_applet.c), and this makes the button say so:
-  - its name (the text mnu_top_tip_eshop) and its help line (mnu_top_help_eshop), as a text patch;
+  - its name (the text mnu_top_tip_eshop) and its help line (mnu_top_help_eshop), as a text patch: one for each region the
+    game has texts for, in that region's language where we have the words (say());
   - its picture: the main menu's layout holds two for it, icon_main_menu_eshop_normal (the picture) and
     icon_main_menu_eshop_glow (a glow around it), each one channel of 4x4 blocks (BC4) in the console's block-linear
     order. Both are drawn here (OpenSmash's mark, the one the launcher's own pages show: OUTLINE) at the size the
@@ -25,10 +26,12 @@ OpenSmash's own menu when the game asks for the shop (runtime/hle_applet.c), and
 Nothing of the game is in this file: the layout is made from the player's own copy of it, and the picture is drawn
 by the code below."""
 import argparse
+import json
 import math
 import os
 import struct
 import sys
+from xml.sax.saxutils import escape
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from css_layout import Error, sarc_read, sarc_write  # noqa: E402
@@ -43,7 +46,7 @@ NAME, HELP = "OpenSmash", "Replays, mods, controls and more"
 BC4_UNORM = 0x1D01
 BC5_UNORM, BC7_SRGB = 0x1E01, 0x2006
 GLOW = 155                                      # the shadow's strongest value (the game's own reaches it)
-VERSION = 4                                     # (tools/mods.py makes the files again when this changes)
+VERSION = 5                                     # (tools/mods.py makes the files again when this changes)
 
 
 # ---- the picture -----------------------------------------------------------------------------------
@@ -754,19 +757,74 @@ def make_layout(arc, signs=False):
     return sarc_write(files)
 
 
-def text_patch(more=()):
+# ---- the texts, in the game's language ------------------------------------------------------------------------------------
+# The game keeps a text file for each region (tools/mods.py REGIONS) and reads the one of its language. A patch named
+# <name>+<region>.xmsbt is that file's alone, with ARCropolis and without, so each region is given its own words and nothing
+# here has to know the language: it may even be changed in the game's own options. A region that is not named gets English.
+LANGUAGE_OF = {"jp_ja": "ja", "us_fr": "fr", "eu_fr": "fr", "us_es": "es", "eu_es": "es", "eu_de": "de", "kr_ko": "ko", "zh_cn": "zh-CN"}
+LOCALES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "locales")
+# The launcher's own translations (locales/*.json) come first in every other text. Here is what they do not have, and the few
+# names that would not fit their button as they are there: "\n" where a name goes on two lines, a shorter word for News.
+WORDS = {
+    HELP: {
+        "de": "Replays, Mods, Steuerung und mehr", "es": "Repeticiones, mods, controles y más", "fr": "Replays, mods, commandes et plus",
+        "ja": "リプレイ、MOD、操作など", "ko": "리플레이, 모드, 조작 등", "zh-CN": "回放、模组、操作等"},
+    "Turn mods on and off, and find new ones.": {
+        "de": "Mods ein- und ausschalten und neue finden.", "es": "Activa o desactiva mods y busca otros nuevos.",
+        "fr": "Activer ou désactiver des mods, en trouver d'autres.", "ja": "MODのオンとオフを切り替え、新しいMODを探します。",
+        "ko": "모드를 켜고 끄고 새 모드를 찾습니다.", "zh-CN": "开启或关闭模组，寻找新模组。"},
+    "Set up controllers and the keyboard.": {
+        "de": "Controller und Tastatur einrichten.", "es": "Configura los mandos y el teclado.", "fr": "Régler les manettes et le clavier.",
+        "ja": "コントローラーとキーボードを設定します。", "ko": "컨트롤러와 키보드를 설정합니다.", "zh-CN": "设置手柄和键盘。"},
+    "Display, sound, online and more.": {
+        "de": "Anzeige, Ton, Online und mehr.", "es": "Pantalla, sonido, en línea y más.", "fr": "Affichage, son, en ligne et plus.",
+        "ja": "画面、サウンド、オンラインなど。", "ko": "화면, 소리, 온라인 등.", "zh-CN": "显示、声音、联机等。"},
+    "Host or join a private room.": {
+        "de": "Einen privaten Raum eröffnen oder betreten.", "es": "Crea una sala privada o entra en una.",
+        "fr": "Créer ou rejoindre un salon privé.", "ja": "プライベートルームを作るか、参加します。",
+        "ko": "비공개 방을 만들거나 참가합니다.", "zh-CN": "创建或加入私人房间。"},
+    "Way to\nplay": {"es": "Forma\nde jugar", "fr": "Façon\nde jouer", "ko": "플레이\n방식"},
+    "News": {"de": "News"},
+}
+
+
+def catalog(language):
+    """The launcher's translations into `language`, {} without them (a copy of the tools alone)."""
+    try:
+        with open(os.path.join(LOCALES, language + ".json"), encoding="utf-8") as f:
+            return json.load(f)["messages"]
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+def say(text, language, words):
+    """`text` in `language` (None: English); words: its catalog. As it is where nobody has translated it."""
+    return WORDS.get(text, {}).get(language) or words.get(text.replace("\n", " ")) or text
+
+
+def text_patch(more=(), region=None):
     """The two texts, and `more` (label, text) of the row (tools/menu_level.py), as a patch of msg_menu.msbt (.xmsbt:
-    tools/msbt.py, ARCropolis)."""
-    entries = "".join(f'\t<entry label="{label}">\n\t\t<text>{text}</text>\n\t</entry>\n'
+    tools/msbt.py, ARCropolis) in `region`'s language."""
+    language = LANGUAGE_OF.get(region)
+    words = catalog(language) if language else {}
+    entries = "".join(f'\t<entry label="{label}">\n\t\t<text>{escape(say(text, language, words))}</text>\n\t</entry>\n'
                       for label, text in ((NAME_LABEL, NAME), (HELP_LABEL, HELP), *more))
     return ('<?xml version="1.0" encoding="utf-16"?>\n<xmsbt>\n' + entries + "</xmsbt>\n").encode("utf-16")
 
 
-def write_mod(folder, layout, level=False, scripts=(), row=None, texts=()):
+def text_files(more=(), regions=()):
+    """[(data.arc path, text_patch)]: one for each of `regions`, none beside them for all (ARCropolis has no order between a
+    region's patch and a general one); without regions the one for a game with a single text."""
+    stem, ext = os.path.splitext(TEXT)
+    return [(f"{stem}+{r}{ext}", text_patch(more, r)) for r in regions] or [(TEXT, text_patch(more))]
+
+
+def write_mod(folder, layout, level=False, scripts=(), row=None, texts=(), regions=()):
     """The button's files into `folder`. level: with the signs of the Games & More level's pictures; scripts: (path, bytes)
-    of the menu's joined scripts, row: what adds OpenSmash's own row to the layout, texts: its texts (tools/menu_level.py)."""
+    of the menu's joined scripts, row: what adds OpenSmash's own row to the layout, texts: its texts (tools/menu_level.py);
+    regions: the regions the game has texts for."""
     made_layout = make_layout(layout, level)
-    made = [(LAYOUT, row(made_layout) if row else made_layout), (TEXT, text_patch(texts)), *scripts]
+    made = [(LAYOUT, row(made_layout) if row else made_layout), *text_files(texts, regions), *scripts]
     for path, data in made:
         out = os.path.join(folder, *path.split("/"))
         os.makedirs(os.path.dirname(out), exist_ok=True)

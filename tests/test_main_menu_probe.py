@@ -222,6 +222,8 @@ class Tool(unittest.TestCase):
             fixed = bytearray(0x58)   # (what a text pane has after the common part, 0x54 bytes: up to its strings)
             struct.pack_into('<I', fixed, 0x10, 0x54 + len(fixed) + len(label) + 1)
             struct.pack_into('<I', fixed, 0x2C, 0x54 + len(fixed))
+            fixed[0x5E - 0x54] = 0x11
+            struct.pack_into('<2f8x8B', fixed, 0x84 - 0x54, 3.0, -4.0, 0, 0, 0, 255, 1, 2, 3, 4)
             raw = bytes(fixed) + label.encode() + b'\0' + words.encode('utf-16-le') + b'\0\0'
             return pane(b'txt1', name, raw + bytes(-len(raw) % 4))
 
@@ -232,12 +234,15 @@ class Tool(unittest.TestCase):
         part = pane(b'prt1', 'set_parts_btn_01', head + b'menu_btn'.ljust(12, b'\0') + inner)
         data = section(b'usd1', struct.pack('<HHIIHBB', 1, 0, 12, 20, 9, 0, 0) + b'msg_key\0' + b'mnu_value\0\0\0')
         group = section(b'grp1', b'G_other'.ljust(34, b'\0') + struct.pack('<H', 1) + b'txt_top'.ljust(24, b'\0'))
-        secs = [pane(b'pan1', 'selector_00'), text('txt_top', 'mnu_label', 'secret words'), data, part, group]
+        turned = bytearray(pane(b'pan1', 'a_turned_pane'))
+        struct.pack_into('<4f', turned, 52, 5.0, 0, 0, -30.0)
+        secs = [pane(b'pan1', 'selector_00'), turned, text('txt_top', 'mnu_label', 'secret words'), data, part, group]
         body = b''.join(bytes(s) for s in secs)
         lyt = b'FLYT' + struct.pack('<HHIIHH', 0xFEFF, 0x14, 0x09000000, 0x14 + len(body), len(secs), 0) + body
         path = self.file('layout.arc', archive([('blyt/other.bflyt', lyt, 16)]))
         full = run(path, '--full')[1]
-        for line in ('txt_top text mnu_label', 'txt_top data msg_key=mnu_value', 'set_parts_btn_01 sets txt_on: text mnu_label_in',
+        for line in ('txt_top drawn: flags 0x11, shadow (3, -4) 000000ff 01020304, material ?', 'a_turned_pane turned (0, 0, -30), depth 5',
+                     'txt_top text mnu_label', 'txt_top data msg_key=mnu_value', 'set_parts_btn_01 sets txt_on: text mnu_label_in',
                      'set_parts_btn_01 sets null_nul: place', 'group G_other: txt_top'):
             self.assertIn('    . ' + line + '\n', full)
         self.assertNotIn('words', full)
@@ -257,11 +262,13 @@ class Tool(unittest.TestCase):
         step = struct.pack('<BBBBHHI', 0, 0, 1, 0, 1, 0, 12) + struct.pack('<fHH', 0.0, 1, 0)
         shows = anim(content('preview', [tag(b'FLTP', [step])]), ['one^u', 'two^u'])
         moves = anim(content('menu_anim', [tag(b'FLPA', [target(1, 2, 5.0)])]), group='G_other')
-        path = self.file('layout.arc', archive([('anim/menu_top_select_two.bflan', shows, 16),
+        look = anim(content('txt_on', [tag(b'FLFS', [target(6, 2, 0.0)])]), group='a_name_of_a_group_all_28_wide')
+        path = self.file('layout.arc', archive([('anim/menu_top_select_two.bflan', shows, 16), ('anim/menu_top_BlinkOff.bflan', look, 16),
                                                 ('anim/menu_top_appear_other_top.bflan', moves, 16)]))
         full = run(path, '--full')[1]
         self.assertIn('    . preview shows two^u\n', full)
         self.assertIn('    . groups: G_other\n    . menu_anim PA1 0:5\n', full)
+        self.assertIn('    . groups: a_name_of_a_group_all_28_wid\n    . txt_on FS6 0:0\n', full)   # (as far as its place goes)
         self.assertNotIn('icon PA0', full)   # (only the two animations asked about have their keys told)
 
     def test_full_script(self):
