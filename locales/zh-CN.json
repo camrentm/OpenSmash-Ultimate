@@ -2840,6 +2840,7 @@
     "It is running behind the game. Close the game, then open OpenSmash again.": "它正在游戏后面运行。请关闭游戏，然后重新打开 OpenSmash。",
     "Menu Rumble": "菜单振动",
     "The same switch as in the game's own controls.": "与游戏自带操作设置中的开关相同。",
-    "Changes apply when you leave this page.": "离开此页面后更改生效。"
+    "Changes apply when you leave this page.": "离开此页面后更改生效。",
+    "The same level as on the game's own Brightness screen.": "与游戏自带亮度设置中的数值相同。"
   }
 }

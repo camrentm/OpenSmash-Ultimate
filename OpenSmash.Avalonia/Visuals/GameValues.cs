@@ -1,15 +1,16 @@
 // Rows of ours for values that are the game's own: the levels of its music, effects and voices, on Options > Display under the volume of
-// everything, and its menus' rumble on Options > Controls (OptionsPages.cs). They are in no file here. The game says what they are and takes
+// everything, its brightness there in the place of the row that opens the game's own Brightness screen, and its menus' rumble on Options >
+// Controls (OptionsPages.cs). They are in no file here. The game says what they are and takes
 // a change at once, as from its own Options > Sound and Options > Controls (GamePages.cs GameValue, runtime/hle_game_values.c), so a level is
 // heard while it is still held, and put back when it is not kept.
-// Where the game doesn't say that one can be set there is no row for it.
+// Where the game doesn't say that one can be set there is no row for it, and for the brightness the row that opens the game's screen stays.
 using OpenSmash.Launcher;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
-    static readonly (string Key, string Label)[] GameLevels = [("game_music", "Music"), ("game_effects", "Effects"), ("game_voices", "Voices"), (GameRumble, "Menu Rumble")];   // (in the game's order: gpu_pages.h PAGES_VALUE_MUSIC)
-    const string GameRumble = "game_rumble";   // (0 or 1, the others 0 to 100)
-    static string GameLevelHelp(string key) => key == GameRumble ? "The same switch as in the game's own controls." : "The same level as in Options > Sound.";
+    static readonly (string Key, string Label)[] GameLevels = [("game_music", "Music"), ("game_effects", "Effects"), ("game_voices", "Voices"), (GameRumble, "Menu Rumble"), (GameBrightness, "Brightness")];   // (in the game's order: gpu_pages.h PAGES_VALUE_MUSIC)
+    const string GameRumble = "game_rumble", GameBrightness = "game_brightness";   // (the rumble is 0 or 1, the others 0 to 100)
+    static string GameLevelHelp(string key) => key switch { GameRumble => "The same switch as in the game's own controls.", GameBrightness => "The same level as on the game's own Brightness screen.", _ => "The same level as in Options > Sound." };
     static Setting GameLevelRow((string Key, string Label) of) => of.Key == GameRumble ? new Setting { Key = of.Key, Label = of.Label, Values = ["1", "0"], Labels = ["On", "Off"] } : new Setting { Key = of.Key, Label = of.Label, Slider = true };
     static int GameLevelOf(string? key) => Array.FindIndex(GameLevels, l => l.Key == key);
 

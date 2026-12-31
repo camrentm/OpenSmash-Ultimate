@@ -2175,6 +2175,7 @@
     "It is running behind the game. Close the game, then open OpenSmash again.": "ゲームの後ろで動いています。ゲームを閉じてから、もう一度 OpenSmash を開いてください。",
     "Menu Rumble": "メニューの振動",
     "The same switch as in the game's own controls.": "ゲーム本体の操作設定と同じ設定です。",
-    "Changes apply when you leave this page.": "このページを閉じると変更が反映されます。"
+    "Changes apply when you leave this page.": "このページを閉じると変更が反映されます。",
+    "The same level as on the game's own Brightness screen.": "ゲーム本体の明るさ設定と同じ値です。"
   }
 }

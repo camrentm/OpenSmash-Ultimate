@@ -495,6 +495,29 @@ static class InGameChecks
             typeof(MainWindow).GetMethod("GameAction", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(p.Window, ["game:value:2:35"]); Check(memory.ReadInt32(12) == before + 1 && (memory.ReadInt32(to), memory.ReadInt32(to + 4), memory.ReadInt32(to + 8)) == (5, 2, 35), "order 5 carries which one and its level"); typeof(MainWindow).GetField("_pages", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(p.Window, null);
             p.S.ActionRequested -= Obeys; memory.Write(GamePages.ValuesAt, 0);
         }
+        // the game's brightness: a level of ours in the place of the row that opens its screen, while the game can set it
+        {
+            const string level = "game_brightness", screen = "screen:brightness"; int at = GamePages.ValuesAt + 4 + 4 * 8; void Is(int now, int can) { memory.Write(at, now); memory.Write(at + 4, can); }
+            void Obeys(string a) { if (a.Split(':') is ["game", "value", "4", var to]) Is(int.Parse(to), 1); } p.S.ActionRequested += Obeys; string[] with = [.. plain.Select(k => k == screen ? level : k)];
+            for (int i = 0; i < 4; i++) memory.Write(GamePages.ValuesAt + 8 + i * 8, 0);   // (the levels are not what this is about)
+            memory.Write(GamePages.ValuesAt, 4); Is(50, 1); Open(8); Check(Rows().SequenceEqual(plain), "a game older than it keeps the row that opens its Brightness screen", string.Join(",", Rows())); p.S.CloseInGame();
+            memory.Write(GamePages.ValuesAt, 5); Is(0, 0); Open(8); Check(Rows().SequenceEqual(plain), "and so does one that can't set it now", string.Join(",", Rows()));
+            To(screen); Is(50, 1); Frame(); Check(Rows().SequenceEqual(with) && Chosen() == level && p[level] == "50" && Heads()[3] == "Picture", "once it can, the level stands in that row's place, with the game's number", string.Join(",", Rows()) + Chosen() + p[level]);
+            string file = p.Text("display.ini"); Frame(); Shot(memory, "options-display-brightness", W, H); Check(Help() == "The same level as on the game's own Brightness screen.", "its line says whose it is", Help());
+            asked.Clear(); Key(Left); Check(asked.Count == 0 && p[level] == "50", "an arrow alone changes nothing"); Key(Enter); Check((string?)p.Get("_editRow") == level && asked.Count == 0, "A holds it and opens nothing", string.Join(",", asked)); Key(Right); Key(Right);
+            Check(asked.SequenceEqual(["game:value:4:55", "game:value:4:60"]), "held, each step is the game's at once", string.Join(",", asked)); asked.Clear(); Key(Esc); Check(asked.SequenceEqual(["game:value:4:50"]) && p[level] == "50" && p.S.InGame, "Esc gives the game the old one back", string.Join(",", asked) + p[level]);
+            asked.Clear(); Key(Enter); Key(Left); Key(Enter); Frame(); Check(asked.SequenceEqual(["game:value:4:45"]) && p[level] == "45" && p.Text("display.ini") == file && p.S.GameWants.Count == 0, "A keeps the new one, asked for once, in no file here", string.Join(",", asked) + p[level]);
+            {   // (a controller's: in the game its confirm is the game's A, the right button, bit 1, and back the lower one, bit 0)
+                int pad = GamePages.PadsAt; void Press(int bit) { memory.Write(pad + 164, 0u); Frame(); memory.Write(pad + 164, 1u << bit); Frame(); memory.Write(pad + 164, 0u); Frame(); }
+                memory.WriteArray(pad, "Pad"u8.ToArray(), 0, 3); memory.WriteArray(pad + 96, "xbox360"u8.ToArray(), 0, 7); memory.Write(pad + 160, 1); Frame(); asked.Clear();
+                Press(14); Check(asked.Count == 0 && p.Get("_editRow") is null, "an arrow of a controller alone changes nothing", string.Join(",", asked)); Press(1); Check((string?)p.Get("_editRow") == level, "the game's A holds it"); Press(14); Press(0);
+                Check(asked.SequenceEqual(["game:value:4:50", "game:value:4:45"]) && p.Get("_editRow") is null && p[level] == "45" && p.S.InGame, "and B gives the old one back, and stays", string.Join(",", asked) + p[level]);
+                asked.Clear(); Press(1); Press(14); Press(1); Check(asked.SequenceEqual(["game:value:4:50"]) && p[level] == "50" && p.Get("_editRow") is null, "a second A keeps the new one", string.Join(",", asked) + p[level]); memory.Write(pad + 160, 0); Frame();
+            }
+            for (int i = 0; i < 8; i++) Frame(); Is(44, 1); Frame(); Check(p[level] == "44", "what the game's own screen changes shows here", p[level]);
+            Is(44, 0); Frame(); Check(Rows().SequenceEqual(plain) && Chosen() == screen, "when the game can't any more the old row is back", string.Join(",", Rows()) + Chosen()); asked.Clear(); Key(Enter); Check(asked.SequenceEqual(["game:screen:2"]), "and opens the game's screen", string.Join(",", asked));
+            p.S.CloseInGame(); Check(!Visible().Any(r => Of<string>(r, "Key") == level), "Settings' own pages have no row for it"); p.S.ActionRequested -= Obeys; memory.Write(GamePages.ValuesAt, 0);
+        }
 
         // Controls: its rows, without a controller those for one are grey, and the keyboard's page is one step further in
         string[] controls = ["screen:controls", "page:layout", "page:sticks", "page:keys", "keyboard_player"];

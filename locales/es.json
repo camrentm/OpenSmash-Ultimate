@@ -2176,6 +2176,7 @@
     "It is running behind the game. Close the game, then open OpenSmash again.": "Se está ejecutando detrás del juego. Cierra el juego y vuelve a abrir OpenSmash.",
     "Menu Rumble": "Vibración en los menús",
     "The same switch as in the game's own controls.": "El mismo ajuste que en los controles del propio juego.",
-    "Changes apply when you leave this page.": "Los cambios se aplican al salir de esta página."
+    "Changes apply when you leave this page.": "Los cambios se aplican al salir de esta página.",
+    "The same level as on the game's own Brightness screen.": "El mismo nivel que en la pantalla de brillo del propio juego."
   }
 }

@@ -1,4 +1,4 @@
-"""The levels of the game's music, effects and voices and its menus' rumble for the launcher's pages (runtime/hle_game_values.c): run against a made-up game whose
+"""The levels of the game's music, effects and voices, its brightness and its menus' rumble for the launcher's pages (runtime/hle_game_values.c): run against a made-up game whose
 sound settings, options and functions lie where the real one has them. No game files needed: how the real one sounds is not tried here."""
 from pathlib import Path
 import os
@@ -20,40 +20,45 @@ HARNESS = r'''
 typedef uint64_t u64; typedef uint32_t u32; typedef uint8_t u8; typedef int LONG;
 #define MemoryBarrier() ((void)0)
 static LONG InterlockedCompareExchange(volatile LONG *at, LONG to, LONG from) { LONG was = *at; if (was == from) *at = to; return was; }
-enum { PAGES_VALUE_MUSIC, PAGES_VALUE_EFFECTS, PAGES_VALUE_VOICES, PAGES_VALUE_MENU_RUMBLE, PAGES_VALUES };
+enum { PAGES_VALUE_MUSIC, PAGES_VALUE_EFFECTS, PAGES_VALUE_VOICES, PAGES_VALUE_MENU_RUMBLE, PAGES_VALUE_BRIGHTNESS, PAGES_VALUES };
 typedef union { u64 d[2]; float f[4]; } V128;
 typedef struct { u64 x[31], sp; V128 v[32]; } Cpu;
 typedef void FrameHookFn(Cpu *c, const u64 args[8], void *ctx);
 enum { FRAME_HOOK_END };
 static struct { const char *build_id; } rt_module_main;
-/* the game's memory: the three places in its data, and a heap */
-static u8 sets[0x40], page[0x100], mixer[0x10], heap[0x1000];
+/* the game's memory: the three places in its data, a heap, and two pieces of the whole save round the options in it: its head and its brightness */
+static u8 sets[0x40], page[0x100], mixer[0x10], heap[0x1000], head[8], bright[8];
+static int gone;
 enum { HEAP = 0x100000 };
+#define WHOLE (HEAP + 0x700ull - 0x3c6030)
+#define BRIGHT_AT (WHOLE + 0x424092)
 static u8 *at_(u64 a) {
-    const struct { u64 base, size; u8 *mem; } R[] = {{0x71053082c0ull, sizeof sets, sets}, {0x7105314480ull, sizeof page, page}, {0x710593b430ull, sizeof mixer, mixer}, {HEAP, sizeof heap, heap}};
-    for (int i = 0; i < 4; i++) if (a >= R[i].base && a + 8 <= R[i].base + R[i].size) return R[i].mem + (a - R[i].base);
+    const struct { u64 base, size; u8 *mem; } R[] = {{0x71053082c0ull, sizeof sets, sets}, {0x7105314480ull, sizeof page, page}, {0x710593b430ull, sizeof mixer, mixer}, {HEAP, sizeof heap, heap}, {WHOLE, sizeof head, head}, {BRIGHT_AT & ~7ull, gone ? 0 : sizeof bright, bright}};
+    for (int i = 0; i < 6; i++) if (a >= R[i].base && a + 8 <= R[i].base + R[i].size) return R[i].mem + (a - R[i].base);
     return NULL;
 }
-static u8 *must(u64 a) { u8 *p = at_(a); if (!p) { printf("a wrong address %llx\n", (unsigned long long)a); fflush(stdout); exit(3); } return p; }
+static u8 *must(u64 a) { u8 *p = a >> 3 == BRIGHT_AT >> 3 && !gone ? bright + (a & 7) : at_(a); if (!p) { printf("a wrong address %llx\n", (unsigned long long)a); fflush(stdout); exit(3); } return p; }
 static u8 ld8(u64 a) { return *must(a); }
 static void st8(u64 a, u8 v) { *must(a) = v; }
 static void st64(u64 a, u64 v) { memcpy(must(a), &v, 8); }
 static void st32(u64 a, u32 v) { memcpy(must(a), &v, 4); }
 /* the save's file, only the part that matters: what hle_fs.c does with the real one is tools/dev/fstest.c's */
-enum { PART = 0x3c6097 };
-static u8 file[14];
+enum { PART = 0x3c6097, PART_BRIGHT = 0x424092 };
+static u8 file[14], file_bright[1];
 static LONG saves;
-static int file_way = 1, reads, writes;
+static int file_way = 1, reads, writes, bright_reads, bright_writes;
 static const char *file_why = "";
 LONG system_saves(void) { return saves; }
 int system_save_bytes(u64 at, const u8 *had, u8 *bytes, u32 n, const char **why) {
-    if (at != PART || n != sizeof file) { printf("a wrong place in the file\n"); return -1; }
+    const int b = at == PART_BRIGHT && n == 1;
+    u8 *of = b ? file_bright : file;
+    if (!b && (at != PART || n != sizeof file)) { printf("a wrong place in the file\n"); return -1; }
     *why = file_why;
-    if (had) writes++; else reads++;
+    ++*(b ? had ? &bright_writes : &bright_reads : had ? &writes : &reads);
     if (file_way <= 0) return file_way;
-    if (!had) memcpy(bytes, file, n);
-    else if (memcmp(file, had, n)) { *why = "something else has changed it"; return -1; }
-    else memcpy(file, bytes, n);
+    if (!had) memcpy(bytes, of, n);
+    else if (memcmp(of, had, n)) { *why = "something else has changed it"; return -1; }
+    else memcpy(of, bytes, n);
     return 1;
 }
 static void stf(u64 a, float v) { memcpy(must(a), &v, 4); }
@@ -63,7 +68,7 @@ static FrameHookFn *at_end; static int hooks;
 static int frame_hook_add(int point, int order, FrameHookFn *b, FrameHookFn *a, void *ctx) { (void)point; (void)order; (void)b; (void)ctx; at_end = a; hooks++; return 1; }
 static u64 missing;
 int rt_is_function(u64 a) { return a != missing; }
-static int now_[4], can_[4], want_[4] = {-1, -1, -1, -1};
+static int now_[5], can_[5], want_[5] = {-1, -1, -1, -1, -1};
 static void pages_value_now(int w, int now, int can) { now_[w] = now; can_[w] = can; }
 static int pages_value_asked(int w) { int v = want_[w]; want_[w] = -1; return v; }
 static void rt_call(Cpu *c, u64 fn);
@@ -100,6 +105,7 @@ int main(int argc, char **argv) {
     st8(KEPT, 1); st8(KEPT + 0x67, 1);
     rt_module_main.build_id = "@KNOWN@";
     for (int i = 0; i < 14; i++) file[i] = ld8(KEPT + 0x67 + i);
+    st8(BRIGHT_AT, 50); file_bright[0] = 50;
     int a = 0, b = 0, v = 0;
     for (char **w = argv + 1; *w; w++) {
         if (!strcmp(*w, "old")) rt_module_main.build_id = "00";
@@ -116,8 +122,15 @@ int main(int argc, char **argv) {
         else if (!strcmp(*w, "zero")) for (int s = 0; s < 3; s++) for (int k = 0; k < 3; k++) { level(s, k, 0); kept(s, k, 0); }
         else if (!strcmp(*w, "empty")) for (int s = 0; s < 3; s++) for (int k = 0; k < 3; k++) level(s, k, 0);   /* (as at each start of the real one) */
         else if (!strcmp(*w, "screen")) for (int s = 0; s < 3; s++) for (int k = 0; k < 3; k++) level(s, k, ld8(KEPT + 0x6a + 4 * s + k));   /* (its Sound screen is opened) */
+        else if (!strcmp(*w, "whole")) st64(WHOLE, 0x1b005b4af8ull);   /* (the options lie in the whole save, as in the real one) */
+        else if (!strcmp(*w, "otherhead")) st64(WHOLE, 0x1c005b4af8ull);
+        else if (!strcmp(*w, "gone")) gone = 1;
+        else if (!strcmp(*w, "loadbright")) { st8(HEAP + 0x892, file_bright[0]); game_values_save_seen(HEAP + 0x800, 0x424000, 0x100, 0); }
+        else if (sscanf(*w, "slider=%d", &v) == 1) st8(BRIGHT_AT, (u8)v);
+        else if (sscanf(*w, "filebright=%d", &v) == 1) file_bright[0] = (u8)v;
+        else if (!strcmp(*w, "bright")) printf("bright %d%s/%d file %d reads %d writes %d\n", now_[4], can_[4] ? "" : "-", bright[2], file_bright[0], bright_reads, bright_writes);
         else if (!strcmp(*w, "load")) game_values_save_seen(KEPT, 0x3c6030, 0x100, 0);
-        else if (!strcmp(*w, "saves")) { saves++; for (int i = 0; i < 14; i++) file[i] = ld8(KEPT + 0x67 + i); }
+        else if (!strcmp(*w, "saves")) { saves++; for (int i = 0; i < 14; i++) file[i] = ld8(KEPT + 0x67 + i); file_bright[0] = ld8(BRIGHT_AT); }
         else if (!strcmp(*w, "oldsave")) saves++;   /* (a save that was on its way with what was before) */
         else if (!strcmp(*w, "busy")) file_way = 0;
         else if (!strcmp(*w, "free")) file_way = 1;
@@ -262,6 +275,56 @@ class GameValues(unittest.TestCase):
                 self.assertEqual(log.count(f"[values] not written into the save's file: {why}. The game's next save has them\n"), 1, log)
         # (the language there may be another one than the game was given)
         self.assertTrue(self.go('load', 'install', 60, 'file1=5', 'ask0=45', 120, 'file')[0][0].startswith('file 1 5 0 45 '))
+
+    def test_the_brightness(self):
+        out, log = self.go('whole', 'install', 12, 'bright', 60, 'bright', 'ask4=60', 1, 'ask4=65', 1, 'bright', 120, 'bright', 'ask4=250', 1, 'bright', 'say')
+        self.assertEqual(out[:5], ['bright 0-/50 file 50 reads 0 writes 0', 'bright 50/50 file 50 reads 0 writes 0', 'bright 65/65 file 50 reads 0 writes 0',
+                                   'bright 65/65 file 65 reads 1 writes 1', 'bright 100/100 file 65 reads 1 writes 1'])
+        self.assertTrue(out[5].endswith('calls 0'))
+        self.assertEqual(log.count("[values] the game's brightness: 50\n"), 1, log)
+        self.assertEqual(log.count("[values] brightness: 65, was 50 (from the launcher's page)\n"), 1, log)
+        self.assertEqual(log.count("[values] the save's file has it: brightness 65\n"), 1, log)
+        self.assertNotIn('a second after', log)
+        self.assertEqual(self.go('silent', 'whole', 'install', 60, 'ask4=0', 1, 'bright')[0][0], 'bright 0/0 file 50 reads 0 writes 0')   # (it needs no sound)
+
+    def test_no_brightness_where_it_is_not_known(self):
+        for words in ((), ('otherhead',), ('whole', 'slider=101'), ('whole', 'gone')):
+            with self.subTest(words):
+                out, log = self.go(*words, 'install', 60, 'ask4=40', 120, 'bright', 'ask0=65', 1, 'say')
+                self.assertRegex(out[0], r'^bright 0-/(50|101) file 50 reads 0 writes 0$')
+                self.assertTrue(out[1].startswith('65/65/65 '), out)   # (the levels all the same)
+                self.assertNotIn('brightness', log)
+        out, _ = self.go('whole', 'install', 60, 'otherhead', 6, 'ask4=40', 1, 'bright', 'whole', 6, 'bright')   # (gone later, and there again)
+        self.assertEqual(out[:2], ['bright 0-/50 file 50 reads 0 writes 0', 'bright 50/50 file 50 reads 0 writes 0'])
+
+    def test_the_games_own_brightness_screen(self):
+        """Its slider shows here at once. What it has not kept yet is not written into the file, and what it keeps the game saves itself."""
+        out, log = self.go('whole', 'install', 60, 'ask4=60', 120, 'slider=44', 6, 'bright', 300, 'bright', 'slider=60', 120, 'bright', 'slider=30', 120, 'saves', 120, 'bright', 'ask4=60', 120, 'bright')
+        self.assertEqual(out[:5], ['bright 44/44 file 60 reads 1 writes 1', 'bright 44/44 file 60 reads 1 writes 1', 'bright 60/60 file 60 reads 1 writes 1',
+                                   'bright 30/30 file 30 reads 1 writes 1', 'bright 60/60 file 60 reads 2 writes 2'])
+        self.assertIn('[values] brightness: 44, was 60 (changed by the game)\n', log)
+
+    def test_whether_the_game_leaves_the_brightness(self):
+        words = ('whole', 'install', 60, 'ask4=60', 1)
+        _, log = self.go(*words, 120, SSBU_GAME_VALUES='log')
+        self.assertEqual(log.count('[values] brightness: a second after it was set to 60 it is still 60\n'), 1, log)
+        out, log = self.go(*words, 6, 'slider=50', 120, 'bright', SSBU_GAME_VALUES='log')
+        self.assertEqual(log.count('[values] brightness: a second after it was set to 60 it is 50: the game has changed it\n'), 1, log)
+        self.assertEqual(out[0], 'bright 50/50 file 50 reads 0 writes 0')
+
+    def test_the_brightness_in_the_saves_file(self):
+        out, log = self.go('loadbright', 'whole', 'install', 60, 'filebright=52', 'ask4=60', 300, 'bright', 'ask0=45', 120, 'file')   # (the file is another one)
+        self.assertEqual(out[0], 'bright 60/60 file 52 reads 1 writes 0')
+        self.assertEqual(log.count("[values] brightness: not written into the save's file: it has another one than the game loaded. The game's next save has it\n"), 1, log)
+        self.assertTrue(out[1].endswith('reads 1 writes 1'), out)   # (the levels' part goes on)
+        self.assertEqual(self.go('loadbright', 'whole', 'install', 60, 'busy', 'ask4=60', 300, 'bright', 'free', 120, 'bright')[0][:2],
+                         ['bright 60/60 file 50 reads 4 writes 0', 'bright 60/60 file 60 reads 5 writes 1'])
+        _, log = self.go('whole', 'install', 60, 'busy', 'ask4=60', 6000)
+        self.assertEqual(log.count("the save's file does not have the brightness yet"), 1, log)
+        out, log = self.go('whole', 'install', 60, 'ask4=60', 6, 'saves', 120, 'bright', 'filebright=50', 'oldsave', 120, 'bright')   # (the game's save was first; then one that had not got it)
+        self.assertEqual(out[:2], ['bright 60/60 file 60 reads 1 writes 0', 'bright 60/60 file 60 reads 2 writes 1'])
+        self.assertIn("the save's file has it: brightness 60 (by the game's own save)\n", log)
+        self.assertEqual(self.go('whole', 'install', 60, 'ask4=60', 12, 'ask4=50', 300, 'bright')[0][0], 'bright 50/50 file 50 reads 0 writes 0')   # (put back in time)
 
     def test_looking_for_the_brightness(self):
         words = ('read_to', 'elsewhere', 'byte892=50', 'install', 60, 300, 'byte892=55', 60, 'written_from', 'written_from', 'byte902=60', 60)

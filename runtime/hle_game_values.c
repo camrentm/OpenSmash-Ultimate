@@ -1,5 +1,5 @@
-/* The game's own option values, read and set while it runs: the levels of its music, effects and voices, for the launcher's
- * page Options > Display, and its menus' rumble, for Options > Controls (gpu_pages.h, PAGES_ORDER_GAME_VALUE).
+/* The game's own option values, read and set while it runs: the levels of its music, effects and voices and its brightness, for the
+ * launcher's page Options > Display, and its menus' rumble, for Options > Controls (gpu_pages.h, PAGES_ORDER_GAME_VALUE).
  *
  * The levels are set as the sliders in the game's Options > Sound set them: by the game's own functions, on the thread of its main loop
  * (frame_hooks.h FRAME_HOOK_END). 13.0.5; seen in the binary unless it says otherwise:
@@ -20,6 +20,14 @@
  *                   rumble's byte and writes it, and nothing else with it, so the byte is taken for the place the rumble is read from:
  *                   inferred, its reader was not seen.
  *
+ * The brightness is a byte of the same save, 0 to 100, at SAVE_BRIGHTNESS of system_data.bin. The options lie inside the whole save in
+ * memory (told by its first 8 bytes, the file's size and format), and the byte there follows the slider of the game's own Brightness
+ * screen as it moves (measured), while the file has it after OK. So that byte is what is read and set here. That setting it is enough is
+ * a GUESS: no code that takes the picture's brightness from there was seen. If the game reads the byte only while its Brightness screen
+ * is open, a level set here changes the number and the file, but not the picture until that screen is opened or the game starts again.
+ * =log says a second after a level was set whether the game has left it there (brightness_after). This is the television's; where the
+ * handheld's lies is not known, and it is left alone.
+ *
  * So the levels are known from the moment the save is read: from its bytes while the sets are empty, after that only while both
  * places say the same.
  *
@@ -30,7 +38,7 @@
  *
  * SSBU_GAME_VALUES=0 leaves this out; =log also tells every change of the bytes around, and where the save's brightness lies in
  * memory (brightness_told), for finding where the game takes that from. Tried in the real game: setting the levels. Not yet: the levels
- * from the start, the rumble, the file. */
+ * from the start, the rumble, setting the brightness, the file. */
 #ifdef _WIN32
 #define _CRT_SECURE_NO_WARNINGS
 #endif
@@ -50,18 +58,20 @@ LONG system_saves(void);
 #define LEVELS_MADE 0x71053144d8ull
 #define MIXER 0x710593b438ull
 #define OPTIONS_KEPT 0x7105314510ull
-enum { SETS = 3, KINDS = 3, VALUES = PAGES_VALUES, RUMBLE = PAGES_VALUE_MENU_RUMBLE, KEPT_RUMBLE = 0x67, KEPT_LEVELS = 0x6a, LOOK_EVERY = 6, SURE = 5, LATE = 60 * 30 / LOOK_EVERY, SETTLED = 60 / LOOK_EVERY };
+enum { SETS = 3, KINDS = 3, VALUES = PAGES_VALUES, RUMBLE = PAGES_VALUE_MENU_RUMBLE, BRIGHTNESS = PAGES_VALUE_BRIGHTNESS, KEPT_RUMBLE = 0x67, KEPT_LEVELS = 0x6a, LOOK_EVERY = 6, SURE = 5, LATE = 60 * 30 / LOOK_EVERY, SETTLED = 60 / LOOK_EVERY };
 static const u64 SETTER[KINDS] = {   /* (in the order of gpu_pages.h PAGES_VALUE_MUSIC) */
     0x7101d53de0ull, 0x7101d53f10ull, 0x7101d54020ull};
 
 typedef struct Sets { u32 mode[SETS]; float level[SETS][KINDS]; } Sets;
 
-static const char *const NAME[VALUES] = {"music", "effects", "voices", "menu rumble"};
+static const char *const NAME[VALUES] = {"music", "effects", "voices", "menu rumble", "brightness"};
 
 /* The save's bytes for them: from the rumble's to the last level of the last set. */
+#define SAVE_HEAD (0x1bull << 32 | 0x5b4af8)   /* (how the whole save begins: its size, its format) */
 enum { SAVE_OPTIONS = 0x3c6030, SAVE_BRIGHTNESS = 0x424092, FILED = KEPT_LEVELS + 4 * SETS - 1 - KEPT_RUMBLE, FILE_TRIES = 60 };
 
 static int logs, sure, looks, late_told, given_up_;   /* (the game's thread) */
+static int bright_known, bright_age = -1;             /* (the looks since the brightness was set here, -1: told, or never set) */
 static int ours[VALUES];                              /* what was set here last, -1 nothing */
 static int told[VALUES], last[VALUES], steady[VALUES];
 
@@ -95,7 +105,15 @@ static u64 options_kept(void) {
     return at && kernel_read64(at, &rest) && kernel_read64(at + 0x68, &rest) && kernel_read64(at + 0x70, &rest) ? at : 0;
 }
 static u64 kept_level(u64 kept, int set, int kind) { return kept + KEPT_LEVELS + 4ull * set + kind; }
-static u64 kept_value(u64 kept, int k) { return k == RUMBLE ? kept + KEPT_RUMBLE : kept_level(kept, 0, k); }
+static u32 file_place(int k) { return k == BRIGHTNESS ? SAVE_BRIGHTNESS : SAVE_OPTIONS + (k == RUMBLE ? KEPT_RUMBLE : KEPT_LEVELS + k); }
+static u64 kept_value(u64 kept, int k) { return kept - SAVE_OPTIONS + file_place(k); }   /* (the brightness: only where bright_there) */
+
+/* The options lie inside the whole save, and its brightness is one. */
+static int bright_there(u64 kept) {
+    u64 head, around;
+    return kept && kernel_read64(kept - SAVE_OPTIONS, &head) && head == SAVE_HEAD && kernel_read64(kept_value(kept, BRIGHTNESS) & ~7ull, &around) &&
+           ld8(kept_value(kept, BRIGHTNESS)) <= 100;
+}
 
 static int mixer_there(void) {
     u64 at, state;
@@ -188,11 +206,29 @@ static void set_rumble(u64 kept, int to) {
     ours[RUMBLE] = to;
 }
 
-static int value_now(const Sets *s, u64 kept, int k) { return k == RUMBLE ? ld8(kept + KEPT_RUMBLE) : (int)s->level[0][k]; }
+static void set_brightness(u64 kept, int to) {
+    const u64 at = kept_value(kept, BRIGHTNESS);
+    if (ld8(at) == to) return;
+    st8(at, (u8)to);
+    ours[BRIGHTNESS] = to;
+    bright_age = 0;
+}
+/* For =log: whether the game has left it as it was set, a second later. */
+static void brightness_after(u64 kept) {
+    if (bright_age < 0 || ++bright_age <= SETTLED) return;
+    const int now = ld8(kept_value(kept, BRIGHTNESS));
+    bright_age = -1;
+    if (!logs) return;
+    if (now == ours[BRIGHTNESS]) fprintf(stderr, "[values] brightness: a second after it was set to %d it is still %d\n", ours[BRIGHTNESS], now);
+    else fprintf(stderr, "[values] brightness: a second after it was set to %d it is %d: the game has changed it\n", ours[BRIGHTNESS], now);
+}
+
+static int value_now(const Sets *s, u64 kept, int k) { return k < KINDS ? (int)s->level[0][k] : ld8(kept_value(kept, k)); }
 
 /* Told once a value stays where it is, not for each step of a slider. */
 static void values_told(const Sets *s, u64 kept) {
     for (int k = 0; k < VALUES; k++) {
+        if (k == BRIGHTNESS && !bright_there(kept)) continue;
         const int now = value_now(s, kept, k);
         steady[k] = now == last[k] ? steady[k] + 1 : 0;
         last[k] = now;
@@ -203,52 +239,66 @@ static void values_told(const Sets *s, u64 kept) {
 }
 
 /* What was set here, into the save's file: once it stays for a second, and again after a save of the game's that did not have it
- * yet. Only those bytes, and only where the file has the ones the game loaded, or a save of its own since. */
-static u8 filed[FILED];       /* what the file has, as far as is known */
-static LONG filed_saves;      /* the game's saves until then */
-static u8 loaded[FILED];      /* as the game read them from it (game_values_save_seen) */
-static LONG loaded_saves;
-static volatile LONG loaded_known;
-static int filing = 1, file_rest, file_tries;
-static void file_known(u64 kept) {
-    if (loaded_known) { memcpy(filed, loaded, FILED); filed_saves = loaded_saves; return; }
-    for (u32 i = 0; i < FILED; i++) filed[i] = ld8(kept + KEPT_RUMBLE + i);
-    filed_saves = system_saves();
+ * yet. Only those bytes, and only where the file has the ones the game loaded, or a save of its own since. The options and the
+ * brightness lie far apart in it, so each is a part with a state of its own. */
+enum { OPTIONS, BRIGHT, PARTS };
+static struct Part {
+    u32 at, n;
+    u8 filed[FILED];       /* what the file has, as far as is known */
+    LONG filed_saves;      /* the game's saves until then */
+    u8 loaded[FILED];      /* as the game read them from it (game_values_save_seen) */
+    LONG loaded_saves;
+    volatile LONG loaded_known;
+    int off, rest, tries;
+} part[PARTS] = {{.at = SAVE_OPTIONS + KEPT_RUMBLE, .n = FILED}, {.at = SAVE_BRIGHTNESS, .n = 1}};
+static void file_known(struct Part *p, u64 kept) {
+    if (p->loaded_known) { memcpy(p->filed, p->loaded, p->n); p->filed_saves = p->loaded_saves; return; }
+    for (u32 i = 0; i < p->n; i++) p->filed[i] = ld8(kept - SAVE_OPTIONS + p->at + i);
+    p->filed_saves = system_saves();
 }
-static int file_same(const u8 *is) {   /* (without the language, which is read as another one than the file has: hle_fs.c. And without the modes: not measured there) */
-    if (is[0] != filed[0]) return 0;
-    for (int i = 0; i < SETS; i++)
-        if (memcmp(is + KEPT_LEVELS - KEPT_RUMBLE + 4 * i, filed + KEPT_LEVELS - KEPT_RUMBLE + 4 * i, KINDS)) return 0;
+static int file_same(const struct Part *p, const u8 *is) {   /* (without the language, which is read as another one than the file has: hle_fs.c. And without the modes: not measured there) */
+    if (is[0] != p->filed[0]) return 0;
+    for (int i = 0; p == &part[OPTIONS] && i < SETS; i++)
+        if (memcmp(is + KEPT_LEVELS - KEPT_RUMBLE + 4 * i, p->filed + KEPT_LEVELS - KEPT_RUMBLE + 4 * i, KINDS)) return 0;
     return 1;
 }
-static void file_keep(u64 kept) {
+/* The number of `k` is one for this part of the file. The brightness only while it is the one set here: the game's own slider moves
+ * the byte before the player has kept it, and what is kept there the game saves itself. */
+static int file_takes(const struct Part *p, u64 kept, int k) {
+    if (ours[k] < 0 || (p == &part[BRIGHT]) != (k == BRIGHTNESS)) return 0;
+    return k != BRIGHTNESS || (bright_there(kept) && ld8(kept_value(kept, k)) == ours[k]);
+}
+static void file_keep(struct Part *p, u64 kept) {
+    const int bright = p == &part[BRIGHT];
     u8 is[FILED], want[FILED];
     const char *why;
     const LONG saves = system_saves();
     int set = 0, differs = 0;
     for (int k = 0; k < VALUES; k++)
-        if (ours[k] >= 0) { set = 1; differs |= ld8(kept_value(kept, k)) != filed[kept_value(kept, k) - kept - KEPT_RUMBLE]; }
-    if (!filing || !set || (!differs && saves == filed_saves)) return;
-    if (file_rest) { file_rest--; return; }
-    int r = system_save_bytes(SAVE_OPTIONS + KEPT_RUMBLE, NULL, is, FILED, &why);
-    if (r > 0 && saves == filed_saves && !file_same(is)) { r = -1; why = "it has other options than the game loaded"; }
+        if (file_takes(p, kept, k)) { set = 1; differs |= ld8(kept_value(kept, k)) != p->filed[file_place(k) - p->at]; }
+    if (p->off || !set || (!differs && saves == p->filed_saves)) return;
+    if (p->rest) { p->rest--; return; }
+    int r = system_save_bytes(p->at, NULL, is, p->n, &why);
+    if (r > 0 && saves == p->filed_saves && !file_same(p, is)) { r = -1; why = bright ? "it has another one than the game loaded" : "it has other options than the game loaded"; }
     if (r > 0) {
-        memcpy(want, is, FILED);
+        memcpy(want, is, p->n);
         for (int k = 0; k < VALUES; k++)
-            if (ours[k] >= 0) want[kept_value(kept, k) - kept - KEPT_RUMBLE] = ld8(kept_value(kept, k));
-        if (memcmp(want, is, FILED)) r = system_save_bytes(SAVE_OPTIONS + KEPT_RUMBLE, is, want, FILED, &why);
+            if (file_takes(p, kept, k)) want[file_place(k) - p->at] = ld8(kept_value(kept, k));
+        if (memcmp(want, is, p->n)) r = system_save_bytes(p->at, is, want, p->n, &why);
     }
     if (r > 0) {
-        memcpy(filed, want, FILED);
-        filed_saves = saves;
-        file_tries = 0;
-        if (differs) fprintf(stderr, "[values] the save's file has them: music %d, effects %d, voices %d, menu rumble %d%s\n", want[3], want[4], want[5], want[0], memcmp(want, is, FILED) ? "" : " (by the game's own save)");
+        const char *by = memcmp(want, is, p->n) ? "" : " (by the game's own save)";
+        memcpy(p->filed, want, p->n);
+        p->filed_saves = saves;
+        p->tries = 0;
+        if (differs && bright) fprintf(stderr, "[values] the save's file has it: brightness %d%s\n", want[0], by);
+        else if (differs) fprintf(stderr, "[values] the save's file has them: music %d, effects %d, voices %d, menu rumble %d%s\n", want[3], want[4], want[5], want[0], by);
     } else if (!r) {
-        file_rest = SETTLED;
-        if (++file_tries == FILE_TRIES) fprintf(stderr, "[values] the save's file does not have them yet: there is none, or the game is not done with a save\n");
+        p->rest = SETTLED;
+        if (++p->tries == FILE_TRIES) fprintf(stderr, "[values] the save's file does not have %s yet: there is none, or the game is not done with a save\n", bright ? "the brightness" : "them");
     } else {
-        filing = 0;
-        fprintf(stderr, "[values] not written into the save's file: %s. The game's next save has them\n", why);
+        p->off = 1;
+        fprintf(stderr, "[values] %snot written into the save's file: %s. The game's next save has %s\n", bright ? "brightness: " : "", why, bright ? "it" : "them");
     }
 }
 
@@ -258,12 +308,12 @@ static void file_keep(u64 kept) {
 enum { PLACES = 6 };
 static struct { volatile LONG taken; volatile LONG written; volatile u64 at; } place[PLACES];
 void game_values_save_seen(u64 memory, u64 offset, u64 size, int written) {   /* (hle_fs.c, on any thread) */
-    const u64 options = SAVE_OPTIONS + KEPT_RUMBLE;
-    if (!written && !sure && offset <= options && options + FILED <= offset + size) {
-        for (u32 i = 0; i < FILED; i++) loaded[i] = ld8(memory + (options - offset) + i);
-        loaded_saves = system_saves();
+    for (struct Part *p = part; p < part + PARTS && !written && !sure; p++) {
+        if (offset > p->at || p->at + p->n > offset + size) continue;
+        for (u32 i = 0; i < p->n; i++) p->loaded[i] = ld8(memory + (p->at - offset) + i);
+        p->loaded_saves = system_saves();
         MemoryBarrier();
-        loaded_known = 1;
+        p->loaded_known = 1;
     }
     if (offset > SAVE_BRIGHTNESS || SAVE_BRIGHTNESS - offset >= size) return;
     const u64 at = memory + (SAVE_BRIGHTNESS - offset);
@@ -289,7 +339,7 @@ static void brightness_told(u64 kept) {
         if (place[i].at) n += brightness_at(now + n, sizeof now - n, place[i].written ? "written from" : "read to", place[i].at);
     if (kept) {
         const u64 whole = kept - SAVE_OPTIONS;
-        if (kernel_read64(whole, &head) && head == (0x1bull << 32 | 0x5b4af8)) brightness_at(now + n, sizeof now - n, "beside the options", whole + SAVE_BRIGHTNESS);
+        if (kernel_read64(whole, &head) && head == SAVE_HEAD) brightness_at(now + n, sizeof now - n, "beside the options", whole + SAVE_BRIGHTNESS);
         else snprintf(now + n, sizeof now - n, "no whole save round the options");
     }
     if (!strcmp(now, was)) return;
@@ -315,8 +365,8 @@ static void frame_end(Cpu *c, const u64 args[8], void *ctx) {
     if (sure < SURE) {
         sure = there && kept && kept_fine(kept) && agree(&s, kept) ? sure + 1 : 0;
         if (sure == SURE) {
-            for (int k = 0; k < VALUES; k++) { told[k] = last[k] = value_now(&s, kept, k); ours[k] = -1; }
-            file_known(kept);
+            for (int k = 0; k < VALUES; k++) { ours[k] = -1; if (k != BRIGHTNESS) told[k] = last[k] = value_now(&s, kept, k); }
+            file_known(&part[OPTIONS], kept);
             fprintf(stderr, "[values] the game's levels: music %d, effects %d, voices %d%s\n", told[0], told[1], told[2], empty ? " (the save's: the game has not filled its own yet)" : "");
         } else if (++looks >= LATE && !late_told) {
             late_told = 1;
@@ -325,17 +375,30 @@ static void frame_end(Cpu *c, const u64 args[8], void *ctx) {
         if (sure < SURE) return;
     }
     const int can = there && kept && mixer_there(), can_rumble = kept && ld8(kept + KEPT_RUMBLE) <= 1;
+    const int can_bright = bright_there(kept);
+    if (can_bright && !bright_known) {
+        bright_known = 1;
+        told[BRIGHTNESS] = last[BRIGHTNESS] = value_now(&s, kept, BRIGHTNESS);
+        file_known(&part[BRIGHT], kept);
+        fprintf(stderr, "[values] the game's brightness: %d\n", told[BRIGHTNESS]);
+    }
     if (can_rumble && asked[RUMBLE] >= 0) set_rumble(kept, asked[RUMBLE] != 0);
+    if (can_bright && asked[BRIGHTNESS] >= 0) set_brightness(kept, asked[BRIGHTNESS] > 100 ? 100 : asked[BRIGHTNESS]);
     if (can && (asked[0] >= 0 || asked[1] >= 0 || asked[2] >= 0)) {
         if (empty) sets_fill(&s);
         for (int k = 0; k < KINDS && !given_up_; k++)
             if (asked[k] >= 0) set_level(c, &s, kept, k, asked[k] > 100 ? 100 : asked[k]);
         if (given_up_ || !sets_read(&s)) return;
     }
-    if (any) file_rest = SETTLED;
-    else if (there && kept) { values_told(&s, kept); file_keep(kept); }
+    if (any) for (int i = 0; i < PARTS; i++) part[i].rest = SETTLED;
+    else if (there && kept) {
+        values_told(&s, kept);
+        if (can_bright) brightness_after(kept);
+        for (int i = 0; i < PARTS; i++) file_keep(&part[i], kept);
+    }
     for (int k = 0; k < KINDS; k++) pages_value_now(k, there ? (int)s.level[0][k] : 0, can);
     pages_value_now(RUMBLE, can_rumble && ld8(kept + KEPT_RUMBLE), can_rumble);
+    pages_value_now(BRIGHTNESS, can_bright ? ld8(kept_value(kept, BRIGHTNESS)) : 0, can_bright);
 }
 
 /* (hle_fs.c, when the game mounts its data) */

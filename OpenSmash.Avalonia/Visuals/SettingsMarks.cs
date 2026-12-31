@@ -21,7 +21,7 @@ public sealed partial class ClassicSurface
         "name" or "room_nickname" => "person", "net_ping" => "opt:bars", "online_delay" => "opt:watch", "room_format" => "opt:cube", AdvancedSwitch => "opt:more",
         "reports" => "opt:warn", "setup_reports" => "opt:wrench", "telemetry" => "board",
         "keyboard_player" => "opt:keys", "menu_sounds" => "opt:note", "in_game" => "opt:window", "remap" => "pad", "pads" => "opt:page", "save_disk" => "opt:drive", "complete_save" => "check", "unlock_fighters" => "person",
-        "page:layout" or "screen:controls" => "pad", "page:sticks" => "opt:stick", "page:keys" => "opt:keys", "screen:brightness" => "opt:sun", "screen:online" => "person",   // (OptionsPages.cs)
+        "page:layout" or "screen:controls" => "pad", "page:sticks" => "opt:stick", "page:keys" => "opt:keys", "screen:brightness" or GameBrightness => "opt:sun", "screen:online" => "person",   // (OptionsPages.cs)
         "arena_about" => "arena", "arena_progress" or "arena_update" => "get", "arena_remove" => "bin", "arena_cancel" => "cancel",
         "arena:record_ranked" => "arena", "arena:record_rooms" => "opt:online", "arena:record_local" => "opt:drive", "arena:stage_bg" => "opt:display", "arena:shader_load" or "arena:shader_wait" => "opt:spark",
         "arena:complete_save" => "opt:key", "arena:trigger_threshold" => "opt:meter", "arena:rumble" => "opt:sound", GameRumble => "opt:rumble",

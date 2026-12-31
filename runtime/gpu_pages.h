@@ -79,6 +79,7 @@ enum { PAGES_ORDER_CLOSE = 1,
        PAGES_ORDER_GAME_VALUE };   /* a: PAGES_VALUE_*, b: what the game has to set it to. Done at its next frame, pages open or not; `value` says what came of it */
 enum { PAGES_VALUE_MUSIC, PAGES_VALUE_EFFECTS, PAGES_VALUE_VOICES,   /* (0 to 100: hle_game_values.c) */
        PAGES_VALUE_MENU_RUMBLE,   /* (0 or 1) */
+       PAGES_VALUE_BRIGHTNESS,    /* (0 to 100, the television's) */
        PAGES_VALUES };
 enum { PAGES_SCREEN_CONTROLS = 1, PAGES_SCREEN_BRIGHTNESS, PAGES_SCREEN_ONLINE };
 

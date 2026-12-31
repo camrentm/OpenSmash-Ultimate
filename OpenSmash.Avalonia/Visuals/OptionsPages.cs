@@ -27,7 +27,7 @@ public sealed partial class ClassicSurface
         ["Controls"] = [("Buttons", ["screen:controls", "page:layout"]), ("Controller", ["page:sticks", GameRumble]), ("Keyboard", ["page:keys", "keyboard_player"])],
         ["Display"] =
         [
-            ("Window", ["window", "window_size", "aspect"]), ("Picture", ["screen:brightness", "render_scale", "pacing"]), ("Interface", ["overlay", "hide_cursor", "volume", "game_music", "game_effects", "game_voices"]),
+            ("Window", ["window", "window_size", "aspect"]), ("Picture", ["screen:brightness", GameBrightness, "render_scale", "pacing"]), ("Interface", ["overlay", "hide_cursor", "volume", "game_music", "game_effects", "game_voices"]),
             ("Advanced", ["renderer", "gpu", AdvancedSwitch]),   // (the switch last: always in its place, whatever it shows)
         ],
         ["Online"] =
@@ -122,7 +122,7 @@ public sealed partial class ClassicSurface
     }
 
     bool AdvancedShown => _iniValues.GetValueOrDefault(AdvancedSwitch, "0") == "1";
-    bool OptionsHides(string key) => GameLevelOf(key) is >= 0 and var level && !_gameCan[level] || !GameScreens && key.StartsWith("screen:") || _options == "Display" && key is "renderer" or "gpu" && !AdvancedShown;
+    bool OptionsHides(string key) => GameLevelOf(key) is >= 0 and var level && !_gameCan[level] || key == "screen:brightness" && _gameCan[GameLevelOf(GameBrightness)] || !GameScreens && key.StartsWith("screen:") || _options == "Display" && key is "renderer" or "gpu" && !AdvancedShown;
     // The rows it shows come over the switch, which stays the chosen one.
     void AdvancedTurned()
     {
