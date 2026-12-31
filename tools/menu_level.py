@@ -14,6 +14,9 @@ Usage:
   menu_level.py join <option_melee_top.lc> <out.lc> [--start 0|1|2]
   menu_level.py fps <the Options > Smash screen's layout.arc> <out.arc>
   menu_level.py join <main_menu_information.lc> <out.lc> [--line <text>]...
+  menu_level.py join <option_sound_top.lc | option_language.lc> <out.lc> [--missing 0,8,9,10]
+  menu_level.py sound <the Options > Sound screen's layout.arc> <out.arc>
+  menu_level.py language <the Options > Language screen's layout.arc> <out.arc> [--missing 0,8,9,10]
 
 An experiment, only with SSBU_SHOP_MENU=1. SSBU_MENU_LEVEL is
   control   the menu's top script joined to ours, which changes nothing: whether the game takes a joined script at all;
@@ -147,6 +150,23 @@ What does nothing here is left out of two places of the menu (less_online, less_
 Tourney in Online, VR in Games & More. A button's pane is hidden in the player's own layout, where no animation touches it, and after the
 level's own setup_selector it can be neither picked nor taken (join_less), by the calls the game has for its challenger's button. It stays
 in the script's tables. The script goes round what is joined already, so neither needs the row. The replay window keeps all it has.
+
+Two screens of Options lose something under the same switch, each by itself, its layout and its script both or neither.
+Sound (less_sound, join_sound) has three tabs, for the television, the handheld and headphones. The console is always docked here, so the
+handheld's is grey, and the screen opens on the television's. The three and the signs L and R beside them are hidden in the layout. The script
+changes the tab in one place, where it asks its keys for L and R by is_pressed, which it uses for nothing else. It gets its keys from the global
+LayoutRootList, a name that is changed for one of ours as long. Ours gives it the game's own keys with one answer changed: is_pressed is
+always no. So the script goes the way it goes in each frame without a key, and its own part for the tabs stays as it is.
+Language (less_language, join_language) has eleven buttons in the order of the save's numbers (runtime/language.h). Japanese, the two Chinese and
+Korean have no letters in the open fonts that stand in for the console's (third_party/fonts_open), so without a firmware's fonts
+their texts can't be read. In a picture of the screen these four are blank (that the fonts are why is a guess: a letter that is missing
+should be drawn as a stand-in, and none is seen). Those whose font is not there (tools/mods.py unreadable_languages) are left out, and the others close up. The
+script shows each button itself, so hiding them in the layout alone would not last. Ours stands in the place of its selector, as in Options >
+Smash, and once all buttons are set up, before the first is picked:
+
+    clear_selection         none of ours to leave out is current_language, or all stays as it is;
+                            real:get_button(id):set_selectable(false), :set_decidable(false), view:get_parts(pane):set_visible(false);
+                            view:play_animation("os", 1.0)               -- (where the others lie)
 
 Options (option_top) keeps the game's six tiles where they are, with the game's names and icons. Three of them open a page of ours
 (add_option_tiles): Controls, Online, and Brightness, which is named Display. Each uses a copy of the button's layout under a name of ours, with one
@@ -335,6 +355,23 @@ FPS_CALLS = ("setup", "setup_button", "get_button", "set_decidable", "select_but
              "is_cancelled", "check", "set_text_message", "get_pane", "stop_animation_at_end", "is_repeated", "terminate_repeat", "play_se_label")
 FPS_NAMES = FPS_IDS + FPS_CALLS + (SELECTOR_CLASS, FOOTER_CLASS, "set_footer_message", "main", "layout_root", "get_root_view", "get_parts", "play_animation", "new",
                                    "virtual_input", "BUTTON_EX_LEFT", "BUTTON_EX_RIGHT", "UiSoundManager", "se_system_cursor", "view_01", FPS_FOOT)
+
+# Options > Sound without its tabs, and Options > Language without the languages that have no letters here. The buttons of Language by the number
+# the save has for each (runtime/language.h), which is also the number in the pane's name: seen in a picture of the screen, 1 to 7 by their names.
+SOUND_LAYOUT = "ui/layout/menu/option_sound_top/option_sound_top/layout.arc"
+SOUND_SCRIPT = "ui/script/menu/option/option_sound_top.lc"
+SOUND_ROOT = "option_sound_top"                 # (the screen's name in the script's list of them)
+ROOTS, SOUND_ROOTS = "LayoutRootList", "OpenSmashSound"   # (a name of the script's changed for ours, as long)
+SOUND_TAB_CODE = ("is_selectable", "MODE_NUM", "last_selected_mode_")   # (what the function that changes the tab names)
+SOUND_NAMES = (ROOTS, SOUND_ROOT, "get_root_view", "get_virtual_input", "is_pressed", *SOUND_TAB_CODE)
+LANGUAGE_LAYOUT = "ui/layout/menu/option_language/option_language/layout.arc"
+LANGUAGE_SCRIPT = "ui/script/menu/option/option_language.lc"
+LANGUAGE_SELECTOR, LANGUAGE_LAY = "OpenSmashLanguageSet", "os"   # (the first as long as SELECTOR_CLASS, the second no longer than "in")
+LANGUAGE_CLASS_CALLS = ("setup", "setup_button", "get_button", "clear_selection", "select_button")
+LANGUAGE_NAMES = (SELECTOR_CLASS, "new", "current_language", "LANGUAGE_NUM", "get_parts", "set_visible", "play_animation", *LANGUAGE_CLASS_CALLS)
+LANGUAGE_PANES = tuple(f"set_btn_{k:02d}" for k in range(11))
+LANGUAGE_FONTS = {0: ("Japanese", "nintendo_udsg-r_std_003"), 8: ("Simplified Chinese", "nintendo_udsg-r_org_zh-cn_003"),
+                  9: ("Traditional Chinese", "nintendo_udjxh-db_zh-tw_003"), 10: ("Korean", "nintendo_udsg-r_ko_003")}   # (the console's font: runtime/hle_pl.c)
 
 # Where Options' tiles can't be ours, our shortcut there: the runtime takes X while its sign is drawn. The label's name goes into the place of
 # mnu_top_howto_play, no longer.
@@ -1367,6 +1404,178 @@ def join_fps_row(data, start=1):
     w(RETURN, 0, 1)
     functions = [bytes(theirs), fps_main(1, sizes), fps_selector(start, calls, sizes), fps_footer(sizes)]
     return header + b"\x01" + write_function(w.code, w.constants, [(1, 0)], functions, 0, 4, sizes, data[main.at:main.source_end])
+
+
+# ---- Options > Sound and Options > Language, less ----------------------------------------------------------------------------
+def renamed(data, main, theirs, old, new, beside):
+    """In `theirs` (taken_in) the global `old` is changed for `new`, a name as long, in the one function that uses it, which names `beside` too."""
+    users = [f for f in functions_of(main) if old in f.constants]
+    place = bytes((len(old) + 1,)) + old.encode()
+    if len(old) != len(new) or len(users) != 1 or users[0].functions or not set(beside) <= {c for c in users[0].constants if isinstance(c, Str)} \
+            or data.count(place, users[0].at, users[0].end) != 1:
+        raise Error(f"its {old} is not used as this knows it")
+    at = data.index(place, users[0].at) + 1 - main.at
+    theirs[at:at + len(old)] = new.encode()
+
+
+def asked_for(main):
+    """The names of all functions the script calls as of:name(...)."""
+    asks = [(f, i >> 14 & 0x1FF) for f in functions_of(main) for i in f.code if i & 63 == SELF]
+    if any(not c & K for _f, c in asks):
+        raise Error("a call in it is not as this knows it")
+    return sorted({str(f.constants[c & 0xFF]) for f, c in asks})
+
+
+def hand_on(w, name):
+    """The end of a function that stands in the place of `name`: the same of the game's own (osmash_real), with all that was given."""
+    w(GETTABLE, 1, 0, w.k("osmash_real"))
+    w(SELF, 1, 1, w.k(name))
+    w(VARARG, 3, MULTI)
+    w(CALL, 1, MULTI, MULTI)
+    w(RETURN, 1, MULTI)
+
+
+def stand_in(w, calls):
+    """Register 1, an object of the game's, given back as a table in its place whose functions are the `calls` (our functions, in their order)."""
+    w(NEWTABLE, 2)
+    w(SETTABLE, 2, w.k("osmash_real"), 1)
+    for i, name in enumerate(calls):
+        w.code.append(wide(CLOSURE, 3, i))
+        w(SETTABLE, 2, w.k(name), 3)
+    w(RETURN, 2, 2)
+
+
+def with_global(name, make, header, main, theirs, sizes, functions, source):
+    """The script whole: a global `name` of ours made by `make` (a writer, into register 0) from our `functions`, then the player's script."""
+    w = Writer()
+    make(w)
+    w(SETTABUP, 0, w.k(name), 0)
+    w.code.append(wide(CLOSURE, 0, len(functions)))
+    w(VARARG, 1, MULTI)
+    w(CALL, 0, MULTI, MULTI)
+    w(RETURN, 0, MULTI)
+    return header + b"\x01" + write_function(w.code, w.constants, [(1, 0)], [*functions, bytes(theirs)], 0, 4, sizes, source)
+
+
+def sound_key(name, sizes):
+    """A function of the keys the Sound screen's script is given: the game's, but is_pressed, asked for L and R alone, says no."""
+    w = Writer()
+    if name == "is_pressed":
+        w(LOADBOOL, 1, 0, 0)
+        w(RETURN, 1, 2)
+    else:
+        hand_on(w, name)
+    return w.dump(1, 4, sizes, [(0, 0)])
+
+
+def sound_root(name, calls, sizes):
+    """SOUND_ROOTS.option_sound_top's get_root_view, which is the game's, and get_virtual_input, the game's keys with ours in their place."""
+    w = Writer()
+    w(GETTABUP, 1, 0, w.k(ROOTS))
+    w(GETTABLE, 1, 1, w.k(SOUND_ROOT))
+    w(SELF, 1, 1, w.k(name))
+    w(VARARG, 3, MULTI)
+    keys = name == "get_virtual_input"
+    w(CALL, 1, MULTI, 2 if keys else MULTI)
+    if keys:
+        stand_in(w, calls)
+    else:
+        w(RETURN, 1, MULTI)
+    return w.dump(1, 4, sizes, [(0, 0)], [sound_key(n, sizes) for n in calls] if keys else [])
+
+
+def join_sound(data):
+    """The Options > Sound screen's script, in which nothing changes the tab any more. It goes with less_sound's layout."""
+    header, main, theirs, sizes = taken_in(data, SOUND_NAMES)
+    asks = [f for f in functions_of(main) if "is_pressed" in f.constants]
+    if len(asks) != 1 or not set(SOUND_TAB_CODE) <= {c for c in asks[0].constants if isinstance(c, Str)}:
+        raise Error("its tabs are not changed as this knows it")
+    roots = ("get_root_view", "get_virtual_input")
+    renamed(data, main, theirs, ROOTS, SOUND_ROOTS, (SOUND_ROOT, *roots))
+    calls = asked_for(main)
+
+    def make(w):
+        w(NEWTABLE, 0)
+        w(NEWTABLE, 1)
+        for i, name in enumerate(roots):
+            w.code.append(wide(CLOSURE, 2, i))
+            w(SETTABLE, 1, w.k(name), 2)
+        w(SETTABLE, 0, w.k(SOUND_ROOT), 1)
+    return with_global(SOUND_ROOTS, make, header, main, theirs, sizes, [sound_root(n, calls, sizes) for n in roots], data[main.at:main.source_end])
+
+
+def language_leave_out(panes, sizes):
+    """function(ours): the buttons `panes` can be neither picked nor taken and are not seen, and the others close up. Nothing of it when the game's
+    language is one of them: the screen opens on that one."""
+    w = Writer()
+    w(GETTABUP, 1, 0, w.k("current_language"))
+    out = []
+    for pane in panes:
+        w(GETTABLE, 2, 0, w.k(pane))            # (its number, kept by setup_button)
+        out.append(leap(w, EQ, 1, 1, 2))
+    w(GETTABLE, 3, 0, w.k("osmash_real"))
+    for pane in panes:
+        w(GETTABLE, 2, 0, w.k(pane))
+        none = leap(w, TEST, 2, 0, 0)           # (the game has fewer languages: the script hides that one itself)
+        for call in ("set_selectable", "set_decidable"):
+            ask(w, 4, 3, "get_button", [2])
+            ask(w, 4, 4, call, False, gives=0)
+        land(w, none)
+    w(GETTABLE, 3, 0, w.k("osmash_view"))
+    for pane in panes:
+        ask(w, 4, 3, "get_parts", pane)
+        ask(w, 4, 4, "set_visible", False, gives=0)
+    ask(w, 4, 3, "play_animation", LANGUAGE_LAY, 1.0, gives=0)
+    land(w, *out)
+    w(RETURN, 0, 1)
+    return w.dump(1, 8, sizes, [(0, 0)])
+
+
+def language_call(name, panes, sizes):
+    """A function of the selector the Language screen's script is given: the game's, and first
+      setup            the screen kept;
+      setup_button     the button's number kept by its pane's name;
+      clear_selection  language_leave_out: the script calls it once, after it has set up and shown all its buttons."""
+    w, functions = Writer(), []
+    if name == "setup":
+        w(VARARG, 1, 2)
+        w(SETTABLE, 0, w.k("osmash_view"), 1)
+    elif name == "setup_button":
+        w(VARARG, 1, 3)
+        w(SETTABLE, 0, 2, 1)
+    elif name == "clear_selection":
+        call_safely(w, 1, 0, 0)
+        functions.append(language_leave_out(panes, sizes))
+    hand_on(w, name)
+    return w.dump(1, 5, sizes, [(0, 0)], functions)
+
+
+def language_panes(missing):
+    if not missing or not set(missing) <= set(LANGUAGE_FONTS):
+        raise Error(f"no such languages to leave out: {missing}")
+    return [LANGUAGE_PANES[k] for k in sorted(missing)]
+
+
+def join_language(data, missing):
+    """The Options > Language screen's script without the languages `missing` (numbers of LANGUAGE_FONTS). It goes with less_language's layout."""
+    header, main, theirs, sizes = taken_in(data, LANGUAGE_NAMES)
+    panes, calls = language_panes(missing), asked_for(main)
+    renamed(data, main, theirs, SELECTOR_CLASS, LANGUAGE_SELECTOR, ("new", "LANGUAGE_NUM", "setup", "setup_button", "clear_selection", "set_visible"))
+    if not set(LANGUAGE_CLASS_CALLS) <= set(calls) or sum("clear_selection" in f.constants for f in functions_of(main)) != 1:
+        raise Error("its selector is not used as this knows it")
+    new = Writer()
+    new(GETTABUP, 1, 0, new.k(SELECTOR_CLASS))
+    new(SELF, 1, 1, new.k("new"))
+    new(VARARG, 3, MULTI)
+    new(CALL, 1, MULTI, 2)
+    stand_in(new, calls)
+
+    def make(w):
+        w(NEWTABLE, 0)
+        w.code.append(wide(CLOSURE, 1, 0))
+        w(SETTABLE, 0, w.k("new"), 1)
+    ours = new.dump(1, 4, sizes, [(0, 0)], [language_call(n, panes, sizes) for n in calls])
+    return with_global(LANGUAGE_SELECTOR, make, header, main, theirs, sizes, [ours], data[main.at:main.source_end])
 
 
 # ---- the row in the layout ----------------------------------------------------------------------------------------------
@@ -2698,6 +2907,66 @@ def less_online(arc, tell=lambda text: None):
     return sarc_write(f.files)
 
 
+# Options > Sound: its three tabs with the layout they use, and what the signs L and R beside them lie in, alone.
+SOUND_SCREEN, SOUND_TAB = "option_sound_top", "option_com_btn_tab_00"
+SOUND_TABS, SOUND_KEYS = tuple(f"set_parts_btn_tab_0_0{k}" for k in range(3)), ("l_r_btn", ("sound_top_l_btn", "sound_top_r_btn"))
+LANGUAGE_SCREEN, LANGUAGE_BUTTON, LANGUAGE_GROUP = "option_language", "option_language_btn0_00", "osmash_languages"
+
+
+def less_sound(arc):
+    """The Options > Sound screen's layout archive without its tabs and the signs of their keys. All else lies where it did."""
+    f = Files(arc)
+    screen = f.layout(SOUND_SCREEN)
+    around, signs = SOUND_KEYS
+    for name in SOUND_TABS:
+        sec = screen.secs[screen.pane(name)[0]]
+        if sec[:4] != b"prt1" or part_uses(sec) != SOUND_TAB:
+            raise Error(f"the pane {name} is not a tab")
+    begins, ends = screen.pane(around)
+    if [n for n in map(pane_name, screen.secs[begins + 1:ends]) if n] != list(signs):
+        raise Error(f"in {around} are not the signs of two keys alone")
+    still_panes(f, SOUND_SCREEN, (*SOUND_TABS, around, *signs))
+    for name in (*SOUND_TABS, around):
+        screen.hide(name)
+    f.put(f"blyt/{SOUND_SCREEN}.bflyt", screen.write())
+    return sarc_write(f.files)
+
+
+def less_language(arc, missing):
+    """The Options > Language screen's layout archive with an arrangement more (LANGUAGE_LAY), which join_language's script plays: the buttons that
+    stay take the upper places of their column. In the game's own arrangement nothing is changed."""
+    f, gone = Files(arc), language_panes(missing)
+    screen, columns = f.layout(LANGUAGE_SCREEN), {}
+    for name in LANGUAGE_PANES:
+        sec = screen.secs[screen.pane(name)[0]]
+        if sec[:4] != b"prt1" or part_uses(sec) != LANGUAGE_BUTTON:
+            raise Error(f"the pane {name} is not a language's button")
+        x, y = struct.unpack_from("<2f", sec, 44)
+        if struct.unpack_from("<2f", sec, 68) != (1.0, 1.0):
+            raise Error(f"the button {name} is not as large as this knows it")
+        columns.setdefault(x, []).append((name, y))
+    if [len(c) for c in columns.values()] != [6, 5] or any(a[1] <= b[1] for c in columns.values() for a, b in zip(c, c[1:])):
+        raise Error("its buttons do not lie in two columns as this knows them")
+    still_panes(f, LANGUAGE_SCREEN, LANGUAGE_PANES)
+    moves = [placed(name, x, y, 1.0) for x, c in columns.items() for name, (_n, y) in zip([n for n, _y in c if n not in gone], c)]
+    beside = next((i for i, s in enumerate(screen.secs) if s[:4] == b"grp1" and LANGUAGE_PANES[0] in screen.group(s)[2]), None)
+    if beside is None:
+        raise Error("its buttons are in no group")
+    ours = [n for n in LANGUAGE_PANES if n not in gone]
+    count_at, first, _names = screen.group(screen.secs[beside])
+    grp = bytearray(screen.secs[beside][:first] + bytes(24 * len(ours)))
+    put_fixed(grp, 8, LANGUAGE_GROUP, count_at - 8, "a group")
+    struct.pack_into("<H", grp, count_at, len(ours))
+    for k, name in enumerate(ours):
+        put_fixed(grp, first + 24 * k, name, 24, "a group")
+    screen.secs[beside:beside] = [sized(grp)]
+    f.put(f"blyt/{LANGUAGE_SCREEN}.bflyt", screen.write())
+    coming = f.anim(LANGUAGE_SCREEN, "in")
+    f.list_new_anim(LANGUAGE_SCREEN, LANGUAGE_LAY)
+    f.put(f"anim/{LANGUAGE_SCREEN}_{LANGUAGE_LAY}.bflan", anim_of(anim_for(coming, "in", LANGUAGE_LAY, LANGUAGE_GROUP), moves))
+    return sarc_write(f.files)
+
+
 # ---- Options ---------------------------------------------------------------------------------------------------------
 OPTIONS_SCREEN, OPTIONS_BUTTON, OPTIONS_SELECTOR = "option_top", "option_top_btn0_00", "selector"
 OPTIONS_HELP, OPTIONS_PLATE, OPTIONS_PANE = "com_btn_keyhelp_04", "osmash_btn_options", "set_key_osmash"
@@ -3177,6 +3446,14 @@ def main(argv=None):
     s = sub.add_parser("bar", help="our News and Rooms in the side bar")
     s.add_argument("script", metavar="layout")
     s.add_argument("out")
+    u = sub.add_parser("sound", help="Options > Sound without its tabs")
+    u.add_argument("script", metavar="layout")
+    u.add_argument("out")
+    g = sub.add_parser("language", help="Options > Language without the languages that have no letters here")
+    g.add_argument("script", metavar="layout")
+    g.add_argument("out")
+    for one in (j, g):
+        one.add_argument("--missing", type=lambda t: tuple(map(int, t.split(","))), default=tuple(LANGUAGE_FONTS), help="Options > Language: the save's numbers of what is left out")
     args = ap.parse_args(argv)
     with open(args.script, "rb") as f:
         data = f.read()
@@ -3192,6 +3469,14 @@ def main(argv=None):
         made = add_bar(add_rooms(data))
     elif args.cmd == "fps":
         made = add_fps_row(data)
+    elif args.cmd == "sound":
+        made = less_sound(data)
+    elif args.cmd == "language":
+        made = less_language(data, args.missing)
+    elif os.path.basename(args.script) == os.path.basename(SOUND_SCRIPT):
+        made = join_sound(data)
+    elif os.path.basename(args.script) == os.path.basename(LANGUAGE_SCRIPT):
+        made = join_language(data, args.missing)
     elif os.path.basename(args.script) == os.path.basename(LINE_SCRIPT):
         made = join_line(data, line_texts(args.line))
     elif os.path.basename(args.script) == os.path.basename(FPS_SCRIPT):

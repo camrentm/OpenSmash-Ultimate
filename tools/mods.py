@@ -2736,6 +2736,23 @@ def menu_less_wanted(env=None):
     return menu_level_wanted(env) in ("1", "plate") and env.get("SSBU_MENU_KEEP", "")[:1] != "1"
 
 
+def unreadable_languages(tree):
+    """The numbers (tools/menu_level.py LANGUAGE_FONTS) of the game's languages whose letters it can't draw here: Japanese, the two Chinese and Korean
+    are only in the console's own fonts (dump/fonts). Where one is not there, or is no font once decoded, the runtime takes an open font, which has
+    none of these letters (runtime/hle_pl.c)."""
+    import menu_level as ml
+    out = []
+    for number, (_name, font) in ml.LANGUAGE_FONTS.items():
+        try:
+            with open(os.path.join(os.path.dirname(tree.modules), "fonts", font + ".bfttf"), "rb") as f:
+                magic, _size, first = struct.unpack(">3I", f.read(12))
+        except (OSError, struct.error):
+            first = magic = 0
+        if first ^ magic ^ 0x7F9A0218 not in (0x00010000, 0x74727565):   # (hle_pl.c firmware_font: the key is in the first word)
+            out.append(number)
+    return tuple(out)
+
+
 def menu_rows_wanted(env=None):
     """SSBU_MENU_ROWS=1, a trial beside the places of SSBU_MENU_LEVEL=1 (or plate): a setting of ours as a row of the game's own
     Options > Smash (tools/menu_level.py add_fps_row). The runtime reads it too (runtime/hle_door.h door_row)."""
@@ -2853,7 +2870,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
     in Vault > Replays, our signs on three tiles of Options, our News and Rooms in the side bar, our News in the running text (tools/menu_level.py), the last ones in layouts and
     a script of their own; each of these places is made by itself, and one that can't be is left out, said why; Options then has a
     shortcut instead, never both. SSBU_MENU_ROWS=1 adds Show FPS as a row of Options > Smash, made by itself too. Without the row the button opens the pages, and without the button there are still the other files' places. Online and Games & More
-    lose what does nothing here (menu_less_wanted), each by itself too. [(data.arc path, file)] of the files made."""
+    lose what does nothing here (menu_less_wanted), each by itself too, and so do Options > Sound and Options > Language. [(data.arc path, file)] of the files made."""
     import menu_button as mb
     if not (menu_button_wanted() if wanted is None else wanted):
         shutil.rmtree(folder, ignore_errors=True)
@@ -2921,6 +2938,20 @@ def menu_button(tree, on, table, folder, log, wanted=None):
             bare[spot] = menu_script(tree, on, table, path)
         except errors as e:
             stays[spot] = str(e) or type(e).__name__
+    missing = unreadable_languages(tree) if less_on else ()
+    screens = {}                                # (Options > Sound and > Language: the layout, the joined script, what makes that layout less)
+    for spot, path, script, join, less_of in (("sound", ml.SOUND_LAYOUT, ml.SOUND_SCRIPT, ml.join_sound, ml.less_sound),
+                                              ("language", ml.LANGUAGE_LAYOUT, ml.LANGUAGE_SCRIPT, lambda data: ml.join_language(data, missing),
+                                               lambda arc: ml.less_language(arc, missing))) if less_on else ():
+        if spot == "language" and not missing:  # (every name can be read: nothing to leave out)
+            continue
+        try:
+            of_screen, _own = menu_layout(tree, on, table, path)
+            if of_screen is None:
+                raise ml.Error("the game has no such screen here")
+            screens[spot] = (path, of_screen, script, join(menu_script(tree, on, table, script)), less_of)
+        except errors as e:
+            stays[spot] = str(e) or type(e).__name__
     never, moved = dict(stays), {}
     texts = tuple(dict((ml.TEXTS if own_row else ()) + (ml.ONLINE_TEXTS if online else ()) + (ml.VAULT_TEXTS if vault else ())
                        + (ml.OPTIONS_TEXTS + ml.OPTION_TEXTS if options else ()) + (ml.BAR_TEXTS + ml.ROOMS_TEXTS if bar else ()) + (news if line else ())
@@ -2948,6 +2979,8 @@ def menu_button(tree, on, table, folder, log, wanted=None):
         key.update(f" fps {ml.VERSION}".encode() + melee + menu_script(tree, on, table, ml.FPS_SCRIPT))
     if less_on:
         key.update(f" less {ml.VERSION} ".encode() + b"".join(f"{spot} ".encode() + data for spot, data in sorted(bare.items())))
+    for spot, (_path, of_screen, _script, joined, _less) in screens.items():   # (which languages are missing is in the script)
+        key.update(f" {spot} {ml.VERSION} ".encode() + of_screen + joined)
     key = key.hexdigest()
     in_events = "it lies in the place of the game's event button, and Background Matchmaking stays ("
     # (made.txt: the key, a line for each file made, "# why" when the row was not, "#@ why" when Online's button was not, "#% why" when
@@ -3072,6 +3105,11 @@ def menu_button(tree, on, table, folder, log, wanted=None):
                     unmade_fps = str(e) or type(e).__name__
             if less_on and arc is not None:
                 arc = leave_out(arc, files)
+            for spot, (path, of_screen, script, joined, less_of) in screens.items():
+                try:
+                    files += [(path, less_of(of_screen)), (script, joined)]
+                except errors as e:
+                    stays[spot] = str(e) or type(e).__name__
             return arc, tuple(labels.items()), files
         shutil.rmtree(folder, ignore_errors=True)
         try:
@@ -3085,7 +3123,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
             moved.clear()
             stays.clear()
             stays.update({"online": no_button, "other": no_button} | never)
-            if vault or options or bar or line or fps_script:
+            if vault or options or bar or line or fps_script or screens:
                 try:
                     made = mb.write_mod(folder, None, bool(level), more, regions)
                 except errors as again:
@@ -3152,8 +3190,15 @@ def menu_button(tree, on, table, folder, log, wanted=None):
     for spot, name, gone in (("online", "Online", "Spectate, Shared Content and Tourney"), ("other", "Games & More", "VR")) if less_on else ():
         log(f"the main menu's {name}: as it is, with {gone} (SSBU_MENU_LEVEL: {stays[spot]})" if spot in stays else
             f"the main menu's {name}: left out, as nothing answers it here: {gone}{'; ' + moved[spot] if spot in moved else ''} (SSBU_MENU_KEEP=1 keeps the game's items)")
+    if less_on:
+        log(f"the game's Options > Sound: as it is, with its three tabs (SSBU_MENU_LEVEL: {stays['sound']})" if "sound" in stays else
+            "the game's Options > Sound: without its tabs, the rows are those of the television's (SSBU_MENU_KEEP=1 keeps the game's items)")
+        names = ", ".join(ml.LANGUAGE_FONTS[k][0] for k in missing)
+        log("the game's Options > Language: as it is, the console's fonts are here for every language" if not missing else
+            f"the game's Options > Language: as it is, with {names} (SSBU_MENU_LEVEL: {stays['language']})" if "language" in stays else
+            f"the game's Options > Language: left out, as the fonts here have no letters for them: {names} (SSBU_MENU_KEEP=1 keeps the game's items)")
     if everywhere and not less_on:
-        log("the game's Online and Games & More: every item of the game's is kept (SSBU_MENU_KEEP=1)")
+        log("the game's Online, Games & More, Options > Sound and Options > Language: every item of the game's is kept (SSBU_MENU_KEEP=1)")
     log(f"the OpenSmash button: left as the shop button ({no_button})" if no_button else
         "the main menu's shop button: OpenSmash's name and picture (SSBU_SHOP_MENU=1)" + (f" (on {os.path.relpath(base, tree.mods)})" if base else ""))
     return [(p, os.path.join(folder, *p.split("/"))) for p in made]
