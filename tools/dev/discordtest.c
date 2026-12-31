@@ -22,6 +22,7 @@ const char *net_official_lobby(void) { return "eu.lobby.opensmashultimate.com:39
 int net_means_official_lobby(const char *host) { return host && !strcmp(host, net_official_lobby()); }   /* (v0.5.0: /gsp/me by the ticket) */
 void net_rooms_pick(unsigned host) { (void)host; }
 void menu_toast(const char *text) { (void)text; }
+void menu_toast_rooms(const char *text) { (void)text; }
 int account_nsa_hex(char out[17]) { out[0] = 0; return 0; }
 int net_region_override(char *out, int cap) { (void)out; (void)cap; return 0; }
 

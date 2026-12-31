@@ -65,6 +65,7 @@ void menu_request_open_at(int at);
  * under it, as for the game's text box): 1, or 0 where the renderer can't show a frame again (nothing was opened). */
 int menu_run_open(void);
 void menu_toast(const char *text);
+void menu_toast_rooms(const char *text);   /* (the same, in the menu's language, with the name the game has for its rooms at {0}: rooms_name.h) */
 int menu_too_old(void);   /* the lobby or the host refuses this game for its version: said, and what to do (1); else 0 */
 int menu_lobby_refused(void);   /* that, or the lobby's words when the player has to sign in first */
 void menu_not_connected(void);   /* the game wanted a connection and has none: said in the words that fit */

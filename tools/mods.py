@@ -3000,7 +3000,8 @@ def menu_button(tree, on, table, folder, log, wanted=None):
     # (made.txt: the key, a line for each file made, "# why" when the row was not, "#@ why" when Online's button was not, "#% why" when
     # the Vault's was not, "#^ why" when Options' tiles were not, "#& why" when its shortcut was not either, "#* why" when the side bar's was not, "#$ why" when its Rooms were not, "#( why" when the title of its screens was not, "#? why" when our row in Options > Smash was not and "#! why" when the button
     # itself was not, "#: " what is told of the row, "#+ " of the Vault's, "#= " of the shortcut in Options, "#| " of that row, "#~ " what of a button of ours in the game's screens is less than it should be,
-    # "#- " and "#> " a place of the menu and why nothing is left out there, or how what is left lies)
+    # "#- " and "#> " a place of the menu and why nothing is left out there, or how what is left lies. The runtime reads the side bar's
+    # line and "#$ " for the name its messages give the rooms (runtime/rooms_name.h))
     stamp = os.path.join(folder, "made.txt")
     try:
         with open(stamp, encoding="utf-8") as f:

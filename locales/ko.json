@@ -1386,7 +1386,7 @@
     "16:9 (original) is the game as it was made. A wider aspect ratio shows more of the stage at the sides without stretching anything, and fights play exactly as they do at 16:9. The damage meters stay in the middle; menus and panels move to the sides. 21:9 and 32:9 match your monitor when it is close to that shape, and Auto always matches your monitor. Online matches are played at 16:9. Not on macOS yet.": "16:9(원본)는 원래 만들어진 그대로의 게임입니다. 더 넓은 비율은 아무것도 늘이지 않고 스테이지 양옆을 더 보여 주며, 대전은 16:9와 똑같이 진행됩니다. 대미지 표시는 가운데에 남고 메뉴와 패널은 양옆으로 이동합니다. 21:9와 32:9는 모니터가 그 모양에 가까울 때 맞고, 자동은 항상 모니터에 맞춥니다. 온라인 대전은 16:9로 진행됩니다. macOS에서는 아직 지원하지 않습니다.",
     "Auto: Vulkan on an AMD, NVIDIA or Intel card (no first-use stutter there), Direct3D 11 on any other. Direct3D 11 or Vulkan: that one on any card. If Vulkan cannot start (its shaders come from ssbu_glslang.dll beside the game, which needs the Visual C++ runtime), or stopped the game in its first seconds twice in a row, or lost the graphics device with this driver, Direct3D 11 draws and the log says why.": "자동: AMD, NVIDIA, Intel 카드에서는 Vulkan(첫 사용 끊김 없음), 그 외에는 Direct3D 11. Direct3D 11 또는 Vulkan: 어떤 카드에서든 그것을 사용합니다. Vulkan을 시작할 수 없거나(셰이더는 게임 옆의 ssbu_glslang.dll에서 오며 Visual C++ 런타임이 필요합니다), 처음 몇 초 안에 게임을 두 번 연속 멈췄거나, 이 드라이버에서 그래픽 장치를 잃으면 Direct3D 11로 그리고 로그에 이유를 남깁니다.",
     "Official servers: everyone's rooms on your region's server (EU / NA East / SA); every match is relayed, so no player's address reaches another. Private lobby: only players with the same code. Your own server: host:port. Offline: no netplay. LAN: a private room hosted on your local network, found by itself.": "공식 서버: 지역 서버(EU / NA East / SA)의 모든 사람의 방. 모든 대전이 중계되므로 어떤 플레이어의 주소도 다른 사람에게 전달되지 않습니다. 비공개 로비: 같은 코드를 쓰는 플레이어만. 내 서버: host:port. 오프라인: 네트워크 대전 없음. LAN: 로컬 네트워크의 비공개 방을 스스로 찾습니다.",
-    "Online mode > LAN: the game joins a private room hosted on your local network by itself, and keeps looking until one starts. Its players find each other's rooms under Rooms (Local Wireless) > Rooms List. The room browser and matchmaking are the online lobby's.": "온라인 모드 > LAN: 게임이 로컬 네트워크의 비공개 방에 스스로 참가하고, 방이 열릴 때까지 계속 찾습니다. 플레이어는 방 (Local Wireless) > Rooms List에서 서로의 방을 찾습니다. 방 목록과 매칭은 온라인 로비의 기능입니다.",
+    "Online mode > LAN: the game joins a private room hosted on your local network by itself, and keeps looking until one starts. Its players find each other's rooms under {0} > Rooms List. The room browser and matchmaking are the online lobby's.": "온라인 모드 > LAN: 게임이 로컬 네트워크의 비공개 방에 스스로 참가하고, 방이 열릴 때까지 계속 찾습니다. 플레이어는 {0} > Rooms List에서 서로의 방을 찾습니다. 방 목록과 매칭은 온라인 로비의 기능입니다.",
     "Private rooms and LAN only. On: players connect to each other directly (less lag), and a room on this network is announced. Off: everything goes through the host's game. The official lobbies never use direct connections.": "비공개 방과 LAN 전용. 켜기: 플레이어끼리 직접 연결되고(지연이 적음), 이 네트워크의 방이 알려집니다. 끄기: 모든 것이 호스트의 게임을 거칩니다. 공식 로비는 직접 연결을 쓰지 않습니다.",
     "Steady 60: always 60 frames a second. G-Sync / FreeSync: for those monitors, smoothest with borderless (tears on other monitors). Match monitor refresh: follow a 60/120/240 Hz monitor's own refresh.": "안정적인 60: 항상 초당 60프레임. G-Sync / FreeSync: 해당 모니터용, 테두리 없음에서 가장 부드러움(다른 모니터에서는 티어링). 모니터 주사율에 맞춤: 60/120/240Hz 모니터의 주사율을 따릅니다.",
     "System language: the language Windows shows its menus in. Chinese, Japanese and Korean text needs your console's firmware fonts.": "시스템 언어: Windows 메뉴에 쓰이는 언어입니다. 중국어, 일본어, 한국어 텍스트에는 본체 펌웨어 글꼴이 필요합니다.",
@@ -1694,7 +1694,7 @@
     "That is not a room code: it has 10 letters and digits, like XXXXX-XXXXX.": "방 코드가 아닙니다. XXXXX-XXXXX처럼 글자와 숫자 10개입니다.",
     "The host does not answer": "호스트가 응답하지 않습니다",
     "A whole message with the code in it works too.": "코드가 든 메시지를 통째로 붙여넣어도 됩니다.",
-    "Online is closed in a private room. Meet your friends under Rooms (Local Wireless) in the side bar.": "비공개 방에서는 온라인을 쓸 수 없습니다. 사이드바의 '방'(로컬 통신)에서 친구를 만나세요.",
+    "Online is closed in a private room. Meet your friends under {0} in the side bar.": "비공개 방에서는 온라인을 쓸 수 없습니다. 사이드바의 '{0}'에서 친구를 만나세요.",
     "In the game: Local Wireless > Rooms List.": "게임에서: Local Wireless > Rooms List.",
     "The game restarts and opens Rooms. Pick your friend's room.": "게임이 다시 시작되고 '방'이 열립니다. 친구의 방을 고르세요.",
     "The game starts and opens Rooms. Pick your friend's room.": "게임이 시작되고 '방'이 열립니다. 친구의 방을 고르세요.",
@@ -2165,6 +2165,8 @@
     "Brightness": "밝기",
     "Make the game brighter or darker.": "게임 화면을 더 밝거나 어둡게 합니다.",
     "Online profile": "온라인 프로필",
-    "Your tag, icon and messages for online play.": "온라인에서 쓰는 태그, 아이콘, 메시지."
+    "Your tag, icon and messages for online play.": "온라인에서 쓰는 태그, 아이콘, 메시지.",
+    "Rooms": "방",
+    "Local Wireless": "로컬 통신"
   }
 }
