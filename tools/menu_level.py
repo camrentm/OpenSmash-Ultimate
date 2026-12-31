@@ -140,6 +140,11 @@ So a setup_selector that does anything else than play lay_01 is refused (join_va
 Each of these, and what is in Options (below), is made by itself: what stops one does not stop the row or another, nor the
 other way round (tools/mods.py menu_button).
 
+What does nothing here is left out of two places of the menu (less_online, less_other; SSBU_MENU_KEEP=1 keeps it): Spectate, Shared Content and
+Tourney in Online, VR in Games & More. A button's pane is hidden in the player's own layout, where no animation touches it, and after the
+level's own setup_selector it can be neither picked nor taken (join_less), by the calls the game has for its challenger's button. It stays
+in the script's tables. The script goes round what is joined already, so neither needs the row. The replay window keeps all it has.
+
 Options (option_top) is eight tiles in two columns (OPTION_PLACES): five of the game's six, and Controllers, Connection and Display, which are
 ours (add_option_buttons, join_options). Display takes the place of the game's Brightness, which is not on the screen. The screen's script is not a layer with tables, but has one function, main(), for all the time the screen is
 open. That makes a selector (LayoutButtonSelector, the class the menus above use too), which it keeps in a local of its own, gives it the
@@ -324,6 +329,13 @@ LINE_SCRIPT = "ui/script/menu/main/main_menu_information.lc"
 LINE_POSTS, LINE_LETTERS = 3, 60
 LINE_BLANK, LINE_THEIRS = "mnu_top_notices_space", "mnu_top_notices_connect_net_latest_info"
 LINE_NAMES = ("initialize", "update", "data", "ipairs", "set_text_message", LINE_BLANK, LINE_THEIRS)
+
+# What of the game's own is left out, as nothing answers it here: (the button's name in its script, its pane). Online: watching others,
+# Shared Content and the online tourneys all lie on Nintendo's servers, and ours (runtime/net_nex_core.c) has no such call. Games & More:
+# VR, which the console's mode is never on for (runtime/hle_pl.c).
+ONLINE_TOP_SCRIPT = "ui/script/menu/main/main_menu_layer_online.lc"
+ONLINE_GONE = (("ONLINE_WATCH", "set_parts_btn_01"), ("ONLINE_SHARE", "set_parts_btn_03"), ("ONLINE_TOURNAMENT", "set_parts_btn_04"))
+OTHER_GONE = (("OTHER_VR", "set_parts_btn_07"),)
 
 
 # ---- reading a compiled script (the probe uses this too) ---------------------------------------------------------
@@ -780,6 +792,41 @@ def online_setup(original, sizes):
     return w.dump(1, 9, sizes, theirs_and_globals(original))
 
 
+def not_picked(gone, original, sizes):
+    """A layer's `setup_selector`: after the game's own the buttons `gone` can be neither picked nor taken, by the calls the game has for
+    its challenger's and its event's button. They stay in the layer's tables, which the game's own function looks into."""
+    w = Writer()
+
+    def skip_unless(at):
+        w(TEST, at, 0, 0)
+        w.code.append(0)
+        return len(w.code) - 1
+
+    def number_of(name):
+        """The button's number in register 2; where the jumps for one that is not there have to be filled in."""
+        w(GETTABUP, 2, 1, w.k("button"))
+        w(GETTABLE, 2, 2, w.k(name))
+        first = skip_unless(2)
+        w(GETTABLE, 3, 0, w.k("button_table"))
+        w(GETTABLE, 3, 3, 2)
+        return [first, skip_unless(3)]
+    w.call_theirs()
+    for name in gone:
+        missing = number_of(name)
+        for call in ("set_selectable", "set_decidable"):
+            w(GETTABLE, 3, 0, w.k("selector"))
+            w(SELF, 3, 3, w.k("get_button"))
+            w(MOVE, 5, 2)
+            w(CALL, 3, 3, 2)
+            w(SELF, 3, 3, w.k(call))
+            w(LOADBOOL, 5, 0, 0)
+            w(CALL, 3, 3, 1)
+        for at in missing:
+            w.code[at] = jump(len(w.code) - at - 1)
+    w.give()
+    return w.dump(1, 6, sizes, theirs_and_globals(original))
+
+
 def call_safely(w, at, function, *args):
     """pcall(our function number `function`, the registers `args`), the globals being upvalue 0: what goes wrong in it stops there and
     the screen goes on. pcall is of the same library as setmetatable, which the game's ui_common.lc uses; without it, a plain call."""
@@ -1065,6 +1112,12 @@ def join_vault(data):
     if len(plays) != 1 or plays[0].functions or sorted(map(str, plays[0].constants)) != sorted(("common", "play_animation", "layout_view", VAULT_LAY)):
         raise Error(f"its arrangement {VAULT_LAY} is not played as this knows it")
     return joined
+
+
+def join_less(data, gone):
+    """The script of one of the menu's levels, the game's own or one of ours already joined, without the buttons `gone` (ONLINE_GONE, ...)."""
+    names = [name for name, _pane in gone]
+    return join_with(data, ["setup_selector", "selector", "button", "button_table", *names], [("setup_selector", lambda *a: not_picked(names, *a))])
 
 
 def line_texts(titles):
@@ -2399,6 +2452,55 @@ def add_vault(arc, tell=lambda text: None):
     f.list_new_anim(VAULT_SCREEN, VAULT_TAG)
     f.put(f"anim/{VAULT_SCREEN}_{VAULT_TAG}.bflan", anim_picture(shows, {VAULT_LIKE_PICTURE: VAULT_PICTURE}))
     f.put(mb.TEXTURES, mb.add_pictures(textures, new))
+    return sarc_write(f.files)
+
+
+# ---- what is left out ---------------------------------------------------------------------------------------------------
+ONLINE_TOP, OTHER_TOP = "online_top", "other_top"
+ONLINE_KEPT = ("set_parts_btn_00", "set_parts_btn_02")   # (Smash, Options)
+
+
+def still_panes(f, screen, names):
+    """Error: an animation of the screen's moves or shows one of these, so what the layout says of it would not last."""
+    for anim in f.anims(screen):
+        moved = {n for n, _body in anim_every(f.anim(screen, anim))} & set(names)
+        if moved:
+            raise Error(f"the animation {anim} of {screen} moves {', '.join(sorted(moved))}")
+
+
+def less_other(arc):
+    """The main menu's layout archive without VR in Games & More: it lies alone at the top, so its place is only empty."""
+    f, panes = Files(arc), [pane for _name, pane in OTHER_GONE]
+    screen = f.layout(OTHER_TOP)
+    still_panes(f, OTHER_TOP, panes)
+    for pane in panes:
+        screen.hide(pane)
+    f.put(f"blyt/{OTHER_TOP}.bflyt", screen.write())
+    return sarc_write(f.files)
+
+
+def less_online(arc, tell=lambda text: None):
+    """The same without what is left out of Online. Smash and Options, which lie flush at the left, go together to the middle of the
+    width that Smash and the buttons at its right had."""
+    f, panes = Files(arc), [pane for _name, pane in ONLINE_GONE]
+    screen = f.layout(ONLINE_TOP)
+    still_panes(f, ONLINE_TOP, (*panes, *ONLINE_KEPT))
+    sides = []
+    for pane in (ONLINE_KEPT[0], panes[0]):
+        sec = screen.secs[screen.pane(pane)[0]]
+        x, scale, width = (struct.unpack_from("<f", sec, at)[0] for at in (44, 68, 76))
+        sides.append((x, x - width * scale / 2, x + width * scale / 2))
+    (x, left, right), (_x, begins, ends) = sides
+    if not x < begins or not right < ends:
+        raise Error("its buttons do not lie as this knows them")
+    by = round((left + ends) / 2 - x, 1)
+    for pane in ONLINE_KEPT:
+        sec = screen.secs[screen.pane(pane)[0]]
+        struct.pack_into("<f", sec, 44, struct.unpack_from("<f", sec, 44)[0] + by)
+    for pane in panes:
+        screen.hide(pane)
+    f.put(f"blyt/{ONLINE_TOP}.bflyt", screen.write())
+    tell(f"Smash and Options {by:.0f} to the right")
     return sarc_write(f.files)
 
 

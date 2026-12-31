@@ -525,10 +525,12 @@ class StartsCase(unittest.TestCase):
         state['mods'][name] = {'enabled': True}
         self.tree.save(state)
 
-    def start(self, command, switch, level=None):
-        """`os_mods.py <command>` as the launcher runs it."""
+    def start(self, command, switch, level=None, keep=True):
+        """`os_mods.py <command>` as the launcher runs it. keep: with the game's items kept, as what is told of the places ours are in
+        is of them alone (what is left out: test_menu_less.py)."""
         self.said.clear()
-        env = {k: v for k, v in os.environ.items() if k not in ('SSBU_SHOP_MENU', 'SSBU_MENU_LEVEL')}
+        env = {k: v for k, v in os.environ.items() if k not in ('SSBU_SHOP_MENU', 'SSBU_MENU_LEVEL', 'SSBU_MENU_KEEP')}
+        env |= {'SSBU_MENU_KEEP': '1'} if keep else {}
         env |= ({'SSBU_SHOP_MENU': '1'} if switch else {}) | ({'SSBU_MENU_LEVEL': level} if level is not None else {})
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(os_mods, 'ROOT', str(self.root)), \
                 mock.patch.object(os_mods, 'log', self.said.append), mock.patch('sys.stdout'):
