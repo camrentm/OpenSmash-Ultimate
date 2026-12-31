@@ -19,8 +19,8 @@
  * the row has. 17, 18, 19, 21 and 24 are buttons, there while they are
  * the picked one, the last three on tiles of the game's own (Controls, Display, Online), so there A can be the game's too: door_give; 20 is a shortcut in
  * Options, made where those tiles can't be ours: it is there for as long as that screen is, so X is
- * taken for it and A stays the game's, whose own buttons are picked with it. 29 is for a picture that is there as long as the six tiles are
- * (no tool makes it yet): door_wait knows the screen by it, and does without. 22 is the letter in the side bar, which the game's program runs:
+ * taken for it and A stays the game's, whose own buttons are picked with it. 29 is a clear picture that is there as long as the six tiles are,
+ * where three of them are ours: door_wait knows the screen by it, and does without. 22 is the letter in the side bar, which the game's program runs:
  * whether it stays drawn as picked once the bar is closed is not known, so it counts only beside 23, drawn while the bar is open. Then
  * nothing else of ours counts, as the menu behind the bar is still drawn, the picture of its last picked button too. B, and everything
  * else, stays the game's. In the game's own row nothing is taken. Under "text" our row has the game's pictures and no sign, so A goes to the game, whose
@@ -38,7 +38,7 @@ enum { DOOR_ENTRY = 9, DOOR_ENTRIES = 7,     /* (the sign of entry n is DOOR_ENT
        DOOR_BAR_LETTER = 22, DOOR_BAR = 23,  /* (tools/menu_level.py BAR_SIGN, BAR_OPEN_SIGN) */
        DOOR_FPS = 25, DOOR_FPS_ASKS = 28,    /* (door_row: tools/menu_level.py FPS_SIGNS, FPS_ASK_SIGN) */
        DOOR_TILE = 8,                        /* (the entries from here on are those of the game's own tiles in Options) */
-       DOOR_TILES = 29,                      /* (door_wait: the six tiles are on the screen) */
+       DOOR_TILES = 29,                      /* (door_wait: the six tiles are on the screen; tools/menu_level.py TILES_SIGN) */
        DOOR_COUNT = 30 };                    /* (gpu_texture.h DOOR_SIGNS) */
 /* The places in the game's own screens: sign, the entry whose page it opens (1 to 7 the row's, 8 Display, 9 Controllers, 10 Connection), the button of the pad that does, the place's name for
  * the log (tools/menu_level.py VAULT_SIGN, ONLINE_SIGN, OPTION_TILES, OPTIONS_SIGN, BAR_SIGN). The Options screen has no use for X: its script asks for

@@ -408,7 +408,7 @@ static void cmd_draw(void) {
 }
 
 static void cmd_toast(void) {
-    char t[160];
+    char t[sizeof toast];
     AcquireSRWLockExclusive(&toast_lock);
     snprintf(t, sizeof t, "%s", toast);
     toast[0] = 0;

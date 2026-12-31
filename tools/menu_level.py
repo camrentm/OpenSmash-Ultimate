@@ -156,7 +156,9 @@ That is also the way to the game's own screen behind such a tile. A row of our p
 player while the tile is still the picked one (door_give). To the game that is a press like any other, so its sound, its movement and the
 way back with B are its own, and nothing has to know what the script gives the program for a tile.
 No sign, no page: a layout this does not know, or a start without the launcher behind the game, leaves A on all six to the game. What is drawn is known two or three
-frames late, so an A within that time of coming to the tile opens the game's screen, not ours. That is reckoned, not measured; B leads back.
+frames late, so the runtime holds back an A that comes with a step of the cursor until it knows whose tile is picked (door_wait). It has to know that the
+tiles are up, also while one of the game's is picked: for that the screen has one more clear picture, the sign 29, among the buttons and in no
+group, as the plate below is. What remains: where the cursor takes longer after the arrow than door_wait waits (0.11 s), A opens the tile it came from.
 Display's name is a message of ours, as the game's may be used in other places too. The help lines of the three are given by the script, by the
 game's labels, so there it is the game's messages that say something else (OPTION_TEXTS). No other script that was read asks for them.
 All of this goes into the files before a start. A start by hand with those files and without the launcher still has our words, though A opens the
@@ -239,7 +241,7 @@ VAULT_SCRIPT = "ui/script/menu/main/main_menu_layer_replay.lc"
 VAULT_LAYOUT = "ui/layout/menu/colle_popup/colle_popup/layout.arc"
 LEVELS = ("control", "row", "text", "alone", "plate", "1")   # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
 ROWS = LEVELS[2:]                               # (those with a row of our own)
-VERSION = 16                                    # (tools/mods.py makes the files again when this changes)
+VERSION = 17                                    # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
 
 # OpenSmash's entries in the row, in their order: the button's name in the game's script (which slot it is), its pane there,
@@ -301,6 +303,9 @@ OPTION_TILES = ((19, 9, "set_btn_03", "osmash_btn_opt0", "mnu_opt_top_button", N
 OPTION_TEXTS = ((OPTION_NAME, "Display"), (OPTION_HELP, "Change the window, picture and frame rate."),
                 ("mnu_opt_top_help_button", "Set up controllers, keys and button actions."),
                 ("mnu_opt_top_help_online", "Set your name, online profile and connection."))
+
+# The clear picture that is there as long as the six tiles are (runtime/hle_door.h DOOR_TILES): its sign and its pane in the screen.
+TILES_SIGN, TILES_PANE = 29, "osmash_tiles"
 
 # Our row in Options > Smash: the signs of its three choices, in their order (display.ini's overlay = 0, 1, 2), and the one that is there while the
 # runtime may put the row right (runtime/hle_door.h DOOR_FPS, DOOR_FPS_ASKS); the bar's number for the screen's selector; the labels (the
@@ -2784,12 +2789,15 @@ def option_text(data, pane, label=None):
 
 
 def add_option_tiles(arc):
-    """The Options screen's layout archive with our signs on three of its six tiles (OPTION_TILES), and Brightness named Display. Every picture and
-    animation of the game's stays as it is, and of its panes these three alone change: which button's layout they use, and the one's name.
+    """The Options screen's layout archive with our signs on three of its six tiles (OPTION_TILES), one more that is there as long as the six are
+    (TILES_SIGN), and Brightness named Display. Every picture and animation of the game's stays as it is, and of its panes these three alone
+    change: which button's layout they use, and the one's name.
     Error: what is not as this knows it."""
     f, new = Files(arc), []
     textures = bytearray(f.get(mb.TEXTURES))
     screen, button = f.layout(OPTIONS_SCREEN), f.layout(OPTIONS_BUTTON)
+    if screen.version != button.version:
+        raise Error("the screen's layouts are not of one version")
     parts, anims = dict(option_buttons(screen)), f.anims(OPTIONS_BUTTON)
     if not {"BlinkOn", "BlinkOff"} <= set(anims):
         raise Error(f"the layout {OPTIONS_BUTTON} does not have the two looks of a button")
@@ -2823,6 +2831,18 @@ def add_option_tiles(arc):
             f.put(f"anim/{layout}_{anim}.bflan", anim_with(f.anim(OPTIONS_BUTTON, anim), looks))
         f.list_copy(OPTIONS_BUTTON, layout, anims)
         screen.set_part(pane, OPTIONS_BUTTON, layout)
+
+    # the screen's own sign: among the buttons, so that it comes and goes with them, but in none of their groups, so nothing hides it alone
+    names, more, sign_name = screen.names(b"txl1"), screen.materials(), f"osmash_sign_{TILES_SIGN}^t"
+    mark, body = plain_picture(button, TILES_PANE, len(names))
+    struct.pack_into("<6f", mark, 44, *[0.0] * 6)   # (in the middle, as what is off the screen may not be drawn)
+    struct.pack_into("<4f", mark, 68, 1.0, 1.0, 16.0, 16.0)
+    struct.pack_into("<H", mark, MATERIAL, len(more))
+    screen.set_materials(more + [body])
+    screen.set_names(b"txl1", names + [sign_name])
+    at = screen.pane(screen.path(OPTION_TILES[0][2])[-2])[1] - 1
+    screen.secs[at:at] = [mark]
+    new.append((sign_name, OPTIONS_LIKE, mb.picture_like(textures, OPTIONS_LIKE, TILES_SIGN, clear=True)))
     f.put(f"blyt/{OPTIONS_SCREEN}.bflyt", screen.write())
     f.put(mb.TEXTURES, mb.add_pictures(textures, new))
     return sarc_write(f.files)

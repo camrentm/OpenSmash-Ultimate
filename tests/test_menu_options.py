@@ -1,7 +1,8 @@
 """OpenSmash's pages behind three of the six tiles of the game's Options, and the shortcut that takes their place (SSBU_MENU_LEVEL=1, plate):
 tools/menu_level.py add_option_tiles and add_options, their pictures (tools/menu_button.py) and tools/mods.py's use of them. Made-up layouts and
 pictures of the game's formats, no game data; names as long as their place allows (test_menu_row.py LONG).
-  - the tiles: every byte of the screen the game's but for which button's layout Controls, Brightness and Online use, and Brightness's name; those layouts
+  - the tiles: every byte of the screen the game's but for which button's layout Controls, Brightness and Online use, Brightness's name, and one clear
+    picture more that is there as long as the six are; those layouts
     the game's with a sign that is seen only in the picked look; what is not as known is said;
   - the shortcut: one plate more, in no group, clear of the picked button's frame; the X with its sign in a clear corner;
   - the words of each region;
@@ -10,6 +11,7 @@ pictures of the game's formats, no game data; names as long as their place allow
 That A and X are taken only while a sign is drawn, and the way back to the game's own screens: test_menu_level.py test_the_runtime, test_game_pages.py
 test_the_menus_own_row and test_the_games_own_screen_behind_a_tile."""
 import os
+import re
 import struct
 import sys
 import tempfile
@@ -130,11 +132,15 @@ class Tiles(unittest.TestCase):
         self.assertEqual({n for n in self.before if self.after[n] != self.before[n]}, {SCREEN, 'info/layout.info', mb.TEXTURES})
         self.assertEqual({n for n in self.after if n not in self.before}, {f'blyt/{n}.bflyt' for _p, n, _s in TILES} | {f'anim/{n}_{a}.bflan' for _p, n, _s in TILES for a in ANIMS})
         a, b = (ml.Layout(f[SCREEN]) for f in (self.before, self.after))
+        at = b.pane(ml.TILES_PANE)[0]
+        del b.secs[at]
         self.assertEqual([ml.pane_name(s) for s in b.secs], [ml.pane_name(s) for s in a.secs])
-        changed = [ml.pane_name(t) for s, t in zip(a.secs, b.secs) if bytes(s) != bytes(t)]
-        self.assertEqual(changed, ['set_btn_02', 'set_btn_03', 'set_btn_04'])   # (no group, no picture, no material, and not the other three)
+        changed = [ml.pane_name(t) or bytes(t[:4]) for s, t in zip(a.secs, b.secs) if bytes(s) != bytes(t)]
+        self.assertEqual(changed, [b'txl1', b'mat1', 'set_btn_02', 'set_btn_03', 'set_btn_04'])   # (no group, and not the other three)
+        self.assertEqual(b.names(b'txl1'), [*a.names(b'txl1'), 'osmash_sign_29^t'])
+        self.assertEqual(b.materials()[:-1], a.materials())
         old, new = (mb.textures(f[mb.TEXTURES]) for f in (self.before, self.after))
-        self.assertEqual(sorted(list(new)[len(old):]), ['osmash_sign_19^t', 'osmash_sign_21^t', 'osmash_sign_24^t'])
+        self.assertEqual(sorted(list(new)[len(old):]), ['osmash_sign_19^t', 'osmash_sign_21^t', 'osmash_sign_24^t', 'osmash_sign_29^t'])
         for name, (*form, at, size) in old.items():
             self.assertEqual((list(new[name][:5]), self.after[mb.TEXTURES][new[name][5]:][:size]), (form, self.before[mb.TEXTURES][at:at + size]))
         for i, name in enumerate(new):
@@ -185,6 +191,25 @@ class Tiles(unittest.TestCase):
             self.assertEqual((w, h, got[:16], set(got[16:])), (48, 192, mb.sign(sign), {0}))
             self.assertEqual(set(mb.bc4_values(got[8:16])), {0})           # (clear all over)
 
+    def test_the_screens_own_sign(self):
+        """Seen from the start, in what slides in and out with the six, as the plate is; no group has it and no animation names it, so none hides it alone."""
+        b, told = ml.Layout(self.after[SCREEN]), self.told(self.after, 'option_top')
+        self.assertEqual(b.path(ml.TILES_PANE), ['RootPane', 'anim_Rs_Ls_00', ml.TILES_PANE])
+        self.assertEqual({b.path(n)[-2] for n in BUTTONS}, {'anim_Rs_Ls_00'})
+        ours, = (p for p in told['panes'] if p[2] == ml.TILES_PANE)
+        self.assertEqual((ours[1], ours[3:9], bool(ours[9])), ('pic1', (0.0, 0.0, 16.0, 16.0, 1.0, 1.0), True))
+        self.assertIn('= osmash_sign_29^t', ours[10])
+        sec = b.secs[b.pane(ml.TILES_PANE)[0]]
+        self.assertEqual((sec[10], struct.unpack_from('<H', sec, ml.MATERIAL)[0], ml.cstr(b.materials()[-1], 0)), (255, len(b.materials()) - 1, ml.TILES_PANE))
+        self.assertFalse([name for name, panes in ml.groups_of(b) if ml.TILES_PANE in panes])
+        for name, body in self.after.items():
+            if name.startswith('anim/'):
+                self.assertNotIn(ml.TILES_PANE.encode(), body, name)
+        w, h, got = linear(self.after[mb.TEXTURES], 'osmash_sign_29^t', 16)
+        self.assertEqual((w, h, got[:16], set(got[16:])), (48, 192, mb.sign(29), {0}))
+        self.assertEqual(set(mb.bc4_values(got[8:16])), {0})               # (clear all over)
+        self.assertNotIn(b'osmash_sign_29', ml.add_options(self.game))     # (the plate's screen has none: its six are the game's)
+
     def test_the_runtime_knows_them(self):
         """Its signs, entries and screens are these (runtime/hle_door.h, gpu_pages.c)."""
         door, pages = (Path(ROOT, 'runtime', n).read_text(encoding='utf-8') for n in ('hle_door.h', 'gpu_pages.c'))
@@ -192,6 +217,10 @@ class Tiles(unittest.TestCase):
             self.assertIn(f'{{{sign}, {entry}, B_A, "Options (', door)
         self.assertEqual([(t[2], t[3], t[0]) for t in ml.OPTION_TILES], list(TILES))
         self.assertIn('SCREENS[] = {19, 21, 24}', door)
+        self.assertIn(f'DOOR_TILES = {ml.TILES_SIGN},', door)
+        count, = {int(re.search(p, t)[1]) for p, t in ((r'DOOR_COUNT = (\d+)', door), (r'#define DOOR_SIGNS (\d+)', Path(ROOT, 'runtime/gpu_texture.h').read_text(encoding='utf-8')),
+                                                       (r'gfx_door_seen\[(\d+)\]', door))}
+        self.assertGreater(count, ml.TILES_SIGN)
         self.assertIn('TILES[] = {{9, PAGES_SCREEN_CONTROLS}, {8, PAGES_SCREEN_BRIGHTNESS}, {10, PAGES_SCREEN_ONLINE}}', pages)
 
     def test_the_list(self):
@@ -220,7 +249,8 @@ class Tiles(unittest.TestCase):
                              (other(BUTTON, b'btn_blink\0', b'btn_blank\0'), 'btn_blink'), (other(BUTTON, b'icon_off_melee\0', b'icon_of_nobody\0'), 'icon_off_melee'),
                              (other(SCREEN, b'mnu_opt_top_video\0', b'mnu_opt_top_light\0'), 'set_btn_04 is not the one named mnu_opt_top_video'),
                              (other(SCREEN, b'mnu_opt_top_button\0', b'mnu_opt_top_melee\0\0'), 'set_btn_03 is not the one'),
-                             (other(SCREEN, b'set_btn_02', b'set_btn_22'), 'set_btn_02 is not the one')):
+                             (other(SCREEN, b'set_btn_02', b'set_btn_22'), 'set_btn_02 is not the one'),
+                             (lambda f: f.update({BUTTON: f[BUTTON][:8] + struct.pack('<I', 0x08000000) + f[BUTTON][12:]}), 'one version')):
             with self.subTest(word=word), self.assertRaises(ml.Error) as e:
                 ml.add_option_tiles(options(change))
             self.assertIn(word, str(e.exception))
@@ -423,7 +453,7 @@ class Starts(tmb.StartsCase):
         theirs, got = screen or self.files_[ml.OPTIONS_LAYOUT], self.gives(arcropolis, ml.OPTIONS_LAYOUT)
         if made:
             self.assertEqual(contents(got), contents({'tiles': ml.add_option_tiles, 'plate': ml.add_options}[made](theirs)))
-            self.assertEqual((b'osmash_btn_opt2' in got, b'osmash_btn_options' in got), (made == 'tiles', made == 'plate'))
+            self.assertEqual((b'osmash_btn_opt2' in got, b'osmash_sign_29^t' in got, b'osmash_btn_options' in got), (made == 'tiles', made == 'tiles', made == 'plate'))
         else:
             self.assertEqual(got, None if arcropolis else theirs)
         if arcropolis:

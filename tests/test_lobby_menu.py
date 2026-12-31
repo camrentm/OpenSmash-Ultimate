@@ -1284,7 +1284,7 @@ class Version(MenuTest):
         self.assertEqual(host.net(), (2, 2, 0))
         with self.assertRaises(ConnectionRefusedError):   # (why: Online's login is a TCP connection to the relay's port, hle_online.c)
             socket.create_connection(('127.0.0.1', port), 3)
-        says = 'This game was started for a private room, so Online stays closed. You meet under Rooms (Local Wireless) in the side bar.'
+        says = 'Online is closed in a private room. Meet your friends under Rooms (Local Wireless) in the side bar.'
         self.assertEqual((host.ask('online'), host.toast()), ('online 1', says))
         guest = self.menu(None, SSBU_PRIVATE_PLAY=f'127.0.0.1:{port}', name='Guest')
         self.assertEqual(guest.net(), (2, 2, 0))
@@ -1299,7 +1299,7 @@ class Version(MenuTest):
                 m = self.menu(None, SSBU_PRIVATE_PLAY=f'127.0.0.1:{port}', SSBU_UI_LANGUAGE=code)
                 m.ask('online')
                 t = words[code]['messages']
-                self.assertEqual(m.toast(), t.get(says) or t['Private room'] + '/' + t['In the game: Local Wireless > Rooms List.'])
+                self.assertEqual(m.toast(), t[says])
 
     def test_online_with_a_lobby(self):
         """A lobby has a game server: that it does not answer stays the server's fault, also where Join led to it."""
@@ -1483,7 +1483,7 @@ class Rooms(MenuTest):
                           ('Charlie', "can't join: update your OpenSmash"), ('Delta', "can't join: their OpenSmash is older"),
                           ('Echo', "can't join: another game version"), ('Foxtrot', "can't join: other mods")])
         game = f'Game build {BUILD[:8]} (yours too), OpenSmash simulation version {SIM} (yours too), netplay version 3'
-        self.assertEqual(rows['Bravo']['help'], "Bravo's room, 2 of 4 players. A: put it first in Local Wireless > Rooms List, then close this menu "
+        self.assertEqual(rows['Bravo']['help'], "Bravo's room, 2 of 4 players. A: put it first in Rooms (Local Wireless) > Rooms List, then close this menu "
                                                 f"and pick it there. / {game} / Mods: none")   # (the room's game and mods, against yours)
         self.assertIn(f'Game build {OTHER_BUILD[:8]} (yours {BUILD[:8]})', rows['Echo']['help'])
         self.assertIn(f'simulation version {SIM + 1} (yours {SIM})', rows['Charlie']['help'])
@@ -1492,7 +1492,7 @@ class Rooms(MenuTest):
         self.assertIn('Theirs is the older one: the host needs to update.', rows['Delta']['help'])
         self.assertIn(f'build {OTHER_BUILD[:8]}, yours {BUILD[:8]}', rows['Echo']['help'])
         self.assertEqual(rows['Foxtrot']['help'], f"Mods you don't have: Alpha / {game} / Mods: Alpha (you don't have it)")
-        for label, said in (('Bravo', "Bravo's room comes first now: close this menu, then Local Wireless > Rooms List"),
+        for label, said in (('Bravo', "Bravo's room comes first now: close this menu, then Rooms (Local Wireless) > Rooms List"),
                             ('Alpha (you)', 'This is your own room'),
                             ('Golf', "Golf's room is full or closed for now"),
                             ('Charlie', "Can't join Charlie's room: update your OpenSmash")):
@@ -1523,7 +1523,7 @@ class Rooms(MenuTest):
         self.assertEqual(m.row('Earlier rooms')['value'], '1-30')
         m.go_to('R35')
         m.key('ENTER')
-        self.assertEqual(m.toast(), "R35's room comes first now: close this menu, then Local Wireless > Rooms List")
+        self.assertEqual(m.toast(), "R35's room comes first now: close this menu, then Rooms (Local Wireless) > Rooms List")
         self.assertEqual(m.row('R35')['value'], '2/4 players, open - picked: first in your Rooms List')
         self.assertEqual(m.row("Game's Rooms List shows")['value'], 'rooms 1-24 of 39 (A: next)')
         m.go_to("Game's Rooms List shows")
@@ -1570,8 +1570,8 @@ class Matchmaking(MenuTest):
         self.assertIn('Leave the match', m.labels())
         lobby.send(R.MATCH_STATE, match_state(sid, 2, role=2, flags=1, peer=FAKE_IP + 9, name=b'Bravo'))
         self.assertEqual(m.value_until('Find a match', lambda v: 'open' in v), 'with Bravo: their room is open')
-        self.assertEqual(m.toast_when("Bravo's room is open (Local Wireless > Rooms List)"), "Bravo's room is open (Local Wireless > Rooms List)")
-        self.assertIn('close this menu, then Local Wireless > Rooms List', m.row('Find a match')['help'])
+        self.assertEqual(m.toast_when("Bravo's room is open. Go to Rooms (Local Wireless) > Rooms List"), "Bravo's room is open. Go to Rooms (Local Wireless) > Rooms List")
+        self.assertIn('close this menu, then Rooms (Local Wireless) > Rooms List', m.row('Find a match')['help'])
         lobby.send(R.MATCH_STATE, match_state(sid, 4, role=2, peer=FAKE_IP + 9, name=b'Bravo'))
         self.assertEqual(m.value_until('Find a match', lambda v: 'left' in v), 'Bravo cancelled or left')
         self.assertEqual(m.toast_when('Matchmaking: Bravo cancelled or left'), 'Matchmaking: Bravo cancelled or left')
@@ -1581,7 +1581,7 @@ class Matchmaking(MenuTest):
         sid = match_sent(lobby, 1, sid)
         lobby.send(R.MATCH_STATE, match_state(sid, 2, role=1, peer=FAKE_IP + 9, name=b'Bravo'))
         self.assertEqual(m.value_until('Find a match', lambda v: v.startswith('with')), 'with Bravo: you host')
-        self.assertEqual(m.toast_when('Matched with Bravo: you host (Local Wireless > Create a Room)'), 'Matched with Bravo: you host (Local Wireless > Create a Room)')
+        self.assertEqual(m.toast_when('Matched with Bravo: you host. Go to Rooms (Local Wireless) > Create a Room'), 'Matched with Bravo: you host. Go to Rooms (Local Wireless) > Create a Room')
         m.go_to('Leave the match')
         m.key('ENTER')
         self.assertEqual(m.toast_when('You left the match'), 'You left the match')
@@ -1642,7 +1642,7 @@ class RealLobby(MenuTest):
         b.key('ENTER')
         self.assertEqual(a.value_until('Find a match', lambda v: v.startswith('with')), 'with Bravo: you host')   # (Alpha waited longer)
         self.assertEqual(b.value_until('Find a match', lambda v: v.startswith('with')), 'with Alpha: they host')
-        self.assertTrue(until(lambda: a.toast() == 'Matched with Bravo: you host (Local Wireless > Create a Room)'))
+        self.assertTrue(until(lambda: a.toast() == 'Matched with Bravo: you host. Go to Rooms (Local Wireless) > Create a Room'))
         b.go_to('Leave the match')
         b.key('ENTER')
         self.assertEqual(a.value_until('Find a match', lambda v: 'left' in v), 'Bravo cancelled or left')
@@ -1689,7 +1689,7 @@ class Lan(MenuTest):
         self.assertEqual(guest.value_until('Rooms on this network', lambda v: v == '1'), '1')
         guest.go_to('Rooms on this network')
         guest.key('ENTER')
-        self.assertEqual(guest.toast(), 'In a room on this network: Local Wireless > Rooms List')
+        self.assertEqual(guest.toast(), 'In a room on this network: Rooms (Local Wireless) > Rooms List')
         guest.type('3')
         self.assertEqual(guest.row('Online mode')['value'], 'LAN')
         self.assertEqual(guest.row('Netplay version')['note'], 'this network: 2')

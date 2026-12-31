@@ -134,19 +134,11 @@ int menu_lobby_refused(void)
  * game server answers there (hle_online.c), and there would be nobody to meet. So that is said, and where to go; 0: a lobby's, or no network. */
 int menu_private_room(void)
 {
-    static const char SAYS[] = "This game was started for a private room, so Online stays closed. You meet under Rooms (Local Wireless) in the side bar.";
-    char t[480];
     if (net_lobby() || (!net_private_play() && !net_protocol_spoken()))
         return 0;
     if (!ui_locale_initialized) ui_locale_load(display_ini_path());
-    const char *says = ui_text(SAYS), *room = ui_text("Private room");
-    if (!strcmp(says, SAYS) && strcmp(room, "Private room")) /* (a language that has no such line yet: two of the launcher's, which each of them has) */
-    {
-        snprintf(t, sizeof t, "%s\n%s", room,
-                 net_private_play() == 1 ? ui_text("In the game: Local Wireless > Create a Room.") : ui_text("In the game: Local Wireless > Rooms List."));
-        says = t;
-    }
-    toast_for(says, 8000);
+    /* (both names of the place: which one the side bar has depends on SSBU_MENU_LEVEL and on what the mods' step could make) */
+    toast_for(ui_text("Online is closed in a private room. Meet your friends under Rooms (Local Wireless) in the side bar."), 8000);
     fprintf(stderr, "[net] said on screen: a private room, so Online stays closed\n");
     return 1;
 }
@@ -831,7 +823,7 @@ static const int SIZES[][2] = {{1280, 720}, {1600, 900}, {1920, 1080}, {2560, 14
 static const int REMAP_ORDER[16] = {0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 4, 5, 13, 15, 12, 14}; /* A B X Y L R ZL ZR + - sticks, d-pad */
 
 /* ---- the Lobby page: the online lobby's rooms and matchmaking (net.h, netplay version 3) ----
- * Joining stays the game's own: a room this game can join is in Local Wireless > Rooms List, and
+ * Joining stays the game's own: a room this game can join is in Rooms (Local Wireless) > Rooms List, and
  * matchmaking's host creates a room there, which comes first in the other player's list. The page
  * says what to do, and asks the lobby for the rooms again each time it shows (and on A). */
 enum
@@ -965,19 +957,19 @@ static void match_rows(void)
         if (m->role == NET_MATCH_HOST)
         {
             snprintf(r->value, sizeof r->value, "with %.32s: you host", other);
-            help_set(r, "You host: close this menu, then Local Wireless > Create a Room (or keep yours open). %s finds it first in "
+            help_set(r, "You host: close this menu, then Rooms (Local Wireless) > Create a Room (or keep yours open). %s finds it first in "
                         "their Rooms List.",
                      other);
         }
         else if (m->room_open)
         {
             snprintf(r->value, sizeof r->value, "with %.32s: their room is open", other);
-            help_set(r, "%s hosts, and their room is open: close this menu, then Local Wireless > Rooms List. Their room comes first.", other);
+            help_set(r, "%s hosts, and their room is open: close this menu, then Rooms (Local Wireless) > Rooms List. Their room comes first.", other);
         }
         else
         {
             snprintf(r->value, sizeof r->value, "with %.32s: they host", other);
-            help_set(r, "%s hosts: once their room is open, it comes first in Local Wireless > Rooms List. A message says when.", other);
+            help_set(r, "%s hosts: once their room is open, it comes first in Rooms (Local Wireless) > Rooms List. A message says when.", other);
         }
         break;
     case NET_MATCH_TIMEOUT:
@@ -1101,7 +1093,7 @@ static void room_rows(void)
     for (int i = 0; i < nlobby_rooms; i++)
         can += lobby_rooms[i].joinable && !lobby_rooms[i].mine;
     Row *r = add(R_ROOMS, K_ACTION, W_NONE, "Rooms", "Every room of your lobby code, of any game version or mods. A: list them again. "
-                                                     "The ones you can join are in Local Wireless > Rooms List too.");
+                                                     "The ones you can join are in Rooms (Local Wireless) > Rooms List too.");
     if (rooms_state == NET_ROOMS_ASKING)
         snprintf(r->value, sizeof r->value, "asking the lobby...");
     else if (rooms_state == NET_ROOMS_NO_ANSWER)
@@ -1141,11 +1133,11 @@ static void room_rows(void)
             help_set(r, "Your own room, %d of %d players: other players of your game find it in their Rooms List.\n%s", x->players, x->most,
                      x->details);
         else if (x->open)
-            help_set(r, "%s's room, %d of %d players. A: put it first in Local Wireless > Rooms List, then close this menu "
+            help_set(r, "%s's room, %d of %d players. A: put it first in Rooms (Local Wireless) > Rooms List, then close this menu "
                         "and pick it there.\n%s",
                      host, x->players, x->most, x->details);
         else
-            help_set(r, "%s's room is full or closed for now (%d of %d players). Once it opens, it is in Local Wireless > Rooms List.\n%s",
+            help_set(r, "%s's room is full or closed for now (%d of %d players). Once it opens, it is in Rooms (Local Wireless) > Rooms List.\n%s",
                      host, x->players, x->most, x->details);
     }
     if (end < nlobby_rooms)
@@ -1173,8 +1165,8 @@ static void build_lobby(int fresh)
     if (net_configured() && yuzu_client())
     {
         Row *r = add(R_LOBBY, K_INFO, W_NONE, "yuzu room",
-                     "Play in Local Wireless > Create a Room or Rooms List. OpenSmash lobby matchmaking and Quickplay are unavailable in this mode.");
-        snprintf(r->value, sizeof r->value, ui_text("Use Local Wireless"));
+                     "Play in Rooms (Local Wireless) > Create a Room or Rooms List. OpenSmash lobby matchmaking and Quickplay are unavailable in this mode.");
+        snprintf(r->value, sizeof r->value, ui_text("Use Rooms (Local Wireless)"));
         return;
     }
     nlobby_rooms = net_rooms_get(lobby_rooms, LOBBY_ROOMS, &rooms_state);
@@ -1192,7 +1184,7 @@ static void build_lobby(int fresh)
         break;
     case LB_HOSTING:
         snprintf(r->value, sizeof r->value, "hosting a private room");
-        r->help = "You host a private room: its players find your room in Local Wireless > Rooms List. The room browser and "
+        r->help = "You host a private room: its players find your room under Rooms (Local Wireless) > Rooms List. The room browser and "
                   "matchmaking are the online lobby's.";
         break;
     case LB_LAN:
@@ -1207,7 +1199,7 @@ static void build_lobby(int fresh)
         else
             snprintf(r->value, sizeof r->value, "looking on this network...");
         r->help = "Online mode > LAN: the game joins a private room hosted on your local network by itself, and keeps "
-                  "looking until one starts. Its players find each other's rooms in Local Wireless > Rooms List. The room browser and "
+                  "looking until one starts. Its players find each other's rooms under Rooms (Local Wireless) > Rooms List. The room browser and "
                   "matchmaking are the online lobby's.";
         break;
     }
@@ -1230,13 +1222,13 @@ static void build_lobby(int fresh)
         break;
     case LB_PRIVATE:
         snprintf(r->value, sizeof r->value, ui_text("in a private room"));
-        r->help = "You're in a host player's private room: its players find each other's rooms in Local Wireless > Rooms List. The "
+        r->help = "You're in a host player's private room: its players find each other's rooms under Rooms (Local Wireless) > Rooms List. The "
                   "room browser and matchmaking are the online lobby's.";
         break;
     case LB_V2_LOBBY:
         snprintf(r->value, sizeof r->value, ui_text("this lobby speaks version 2 only"));
-        r->help = "This lobby speaks netplay version 2 only, so it has no room browser or matchmaking. Its rooms are in Local "
-                  "Wireless > Rooms List, as before.";
+        r->help = "This lobby speaks netplay version 2 only, so it has no room browser or matchmaking. Its rooms are under Rooms "
+                  "(Local Wireless) > Rooms List, as before.";
         break;
     case LB_NONE:
         snprintf(r->value, sizeof r->value, ui_text("no room browser in this lobby"));
@@ -1283,9 +1275,9 @@ static void match_follow(void)
         {
         case NET_MATCH_MATCHED:
             if (m.role == NET_MATCH_HOST)
-                snprintf(t, sizeof t, ui_text("Matched with %.32s: you host (Local Wireless > Create a Room)"), other);
+                snprintf(t, sizeof t, ui_text("Matched with %.32s: you host. Go to Rooms (Local Wireless) > Create a Room"), other);
             else if (m.room_open)
-                snprintf(t, sizeof t, ui_text("Matched with %.32s: their room is open (Local Wireless > Rooms List)"), other);
+                snprintf(t, sizeof t, ui_text("Matched with %.32s: their room is open. Go to Rooms (Local Wireless) > Rooms List"), other);
             else
                 snprintf(t, sizeof t, ui_text("Matched with %.32s: they host (their room comes first in Rooms List)"), other);
             break;
@@ -1305,7 +1297,7 @@ static void match_follow(void)
         match_said = m.state;
     }
     else if (m.state == NET_MATCH_MATCHED && m.role == NET_MATCH_JOIN && m.room_open && !match_said_open)
-        snprintf(t, sizeof t, ui_text("%.32s's room is open (Local Wireless > Rooms List)"), other);
+        snprintf(t, sizeof t, ui_text("%.32s's room is open. Go to Rooms (Local Wireless) > Rooms List"), other);
     if (t[0])
         menu_toast(t);
     match_said_open = m.state == NET_MATCH_MATCHED && m.room_open;
@@ -2607,7 +2599,7 @@ static void action(const Row *row)
         else
         {
             net_rooms_pick(x->host);
-            snprintf(t, sizeof t, ui_text("%.32s's room comes first now: close this menu, then Local Wireless > Rooms List"), host);
+            snprintf(t, sizeof t, ui_text("%.32s's room comes first now: close this menu, then Rooms (Local Wireless) > Rooms List"), host);
             changed(W_NONE);
         }
         menu_toast(t);
@@ -2623,7 +2615,7 @@ static void action(const Row *row)
         else if (match.state == NET_MATCH_MATCHED)
         {
             char t[480];
-            snprintf(t, sizeof t, match.role == NET_MATCH_HOST ? "You host: Local Wireless > Create a Room (%.32s joins it)" : "%.32s hosts: their room comes first in Local Wireless > Rooms List", who(match.peer_name));
+            snprintf(t, sizeof t, match.role == NET_MATCH_HOST ? "You host: Rooms (Local Wireless) > Create a Room (%.32s joins it)" : "%.32s hosts: their room comes first in Rooms (Local Wireless) > Rooms List", who(match.peer_name));
             menu_toast(t);
         }
         else
@@ -2667,7 +2659,7 @@ static void action(const Row *row)
         else if (lan == NET_LAN_QUIET)
             menu_toast("Not announced: Direct connections are off (Online page)");
         else if (lan == NET_LAN_FOUND && net_local_ip())
-            menu_toast("In a room on this network: Local Wireless > Rooms List");
+            menu_toast("In a room on this network: Rooms (Local Wireless) > Rooms List");
         else if (ours)
             menu_toast("Joining the room on this network...");
         else

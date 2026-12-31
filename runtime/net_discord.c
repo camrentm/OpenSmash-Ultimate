@@ -282,7 +282,7 @@ static void on_join(DStr secret, void *ud) {
         uint32_t host = discord_join_room_host(&j);
         if (host) {
             net_rooms_pick(host);
-            menu_toast("Discord: your friend's room is first in Local Wireless > Join a Room");
+            menu_toast("Discord: your friend's room is first in Rooms (Local Wireless) > Rooms List");
         } else if (j.where == DP_ARENA) {
             snprintf(line, sizeof line, "Discord: Battle Arena %s - Online > Battle Arenas > Find an Arena > by ID", j.target);
             menu_toast(line);
