@@ -5,11 +5,11 @@ namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
         float _settingsScrollScale;   // (the scale _settingsScroll was measured at)
-        string[] RowHeadings(string[] keys) => keys.Any(k => k.StartsWith("arena")) ? ArenaHeadings(keys) : SettingCatalog.Headings(keys);
+        string[] RowHeadings(string[] keys) => _options != "" ? OptionsHeadings(keys) : keys.Any(k => k.StartsWith("arena")) ? ArenaHeadings(keys) : SettingCatalog.Headings(keys);
         readonly HashSet<string> _pillRows = new();   // (the rows that show all their choices: a click steps to the next one)
         void PaintSettings(Graphics g, int W, int H)
         {
-            bool side = SettingsSide && _settingsTabs.Length > 0;   // (the version with a column: SettingsColumn.cs)
+            bool side = SideBySide && _settingsTabs.Length > 0;   // (the version with a column: SettingsColumn.cs)
             if (side) _settingsOpen = true;
             PaintSettingsLeaving(g, W, H);
             if (!_settingsOpen || _settingsTabs.Length == 0) { PaintSettingsTiles(g, W, H); return; }   // (SettingsMenu.cs)
@@ -20,6 +20,7 @@ public sealed partial class ClassicSurface
             if (strip) using (var b = new SolidBrush(PageColor())) g.FillRectangle(b, 0, HeaderH * s, W, 106 * s);
             void Head()
             {
+                if (_options != "") { PaintOptionsBand(g, W); return; }   // (OptionsPages.cs)
                 if (side) { PaintSectionHead(g, "Settings"); return; }
                 (_bandPage, _bandEnd) = ("Settings", SettingsGroupMembers(tab).Length > 1 ? 54 : 40); PaintSectionHead(g, TabLabel(tab)); (_bandPage, _bandEnd) = ("", 40); PaintBack(g);
                 PaintSettingsTabs(g, W, tab);
@@ -46,9 +47,10 @@ public sealed partial class ClassicSurface
             if (pageCount > 0 && !SettingOn(vis[_sel])) _sel = RowNear(vis, pageStart, pageCount, _sel);   // (it turned grey under the selection: SettingsRowLast.cs)
             float bh = 64 * s, rowH = 80 * s, headH = 44 * s, content = 0, ctlH = (side ? 31 : 38) * s, namePx = (side ? 20 : 25) * s, optPx = side ? SideValue * s : 0;
             if (side) (bh, rowH, headH) = (SideRow * s, SideStep * s, SideHead * s);
+            bool options = _options != ""; if (options) (bh, rowH, headH, namePx, optPx) = (OptionsRow * s, OptionsStep * s, OptionsHead * s, 27 * s, 20.5f * s);   // (one size on every page, also where it scrolls: as large as the game's that stands beside it)
             // (a page that is only a little too long for the window stands closer instead of scrolling)
             int headed = RowHeadings(vis.Skip(pageStart).Take(pageCount).Select(v => v.Key).ToArray()).Count(h => h != ""); float seen = H - (StatusH + 156) * s;
-            if (!side && pageCount * rowH + headed * headH - 10 * s > seen && pageCount * 72 * s + headed * 40 * s - 10 * s <= seen) (bh, rowH, headH) = (58 * s, 72 * s, 40 * s);
+            if (!side && !options && pageCount * rowH + headed * headH - 10 * s > seen && pageCount * 72 * s + headed * 40 * s - 10 * s <= seen) (bh, rowH, headH) = (58 * s, 72 * s, 40 * s);
             _settingsRowH = rowH;
             // (a section's name over its first listed row - SettingCatalog.Headings: the rows a choice hides - Online mode's -
             // take their heading with them only when the whole section is hidden)
@@ -61,7 +63,7 @@ public sealed partial class ClassicSurface
             }
             _rowTop = rowTops; _rowHeadH = rowHeadH;
 
-            float listTop = side ? SideTop(W) - (pageCount > 0 ? rowHeadH[pageStart] : 0) : (HeaderH + 92) * s, viewH = Math.Max(rowH, H - StatusH * s - listTop);
+            float listTop = side ? SideTop(W) - (pageCount > 0 ? rowHeadH[pageStart] : 0) : (options ? OptionsTop : HeaderH + 92) * s, viewH = Math.Max(rowH, H - StatusH * s - listTop);
             if (content < viewH && !side) listTop += Math.Min(48 * s, (viewH - content) * .3f);   // (a short page stands a little lower)
             viewH = Math.Max(rowH, H - StatusH * s - listTop);
             _settingsViewTop = listTop; _settingsViewH = viewH;
@@ -91,7 +93,7 @@ public sealed partial class ClassicSurface
                 bool inView = ry + bh > HeaderH * s && ry < listTop + viewH;
                 if (on)
                 {
-                    _help = OpenSmash.Launcher.UiLocale.Text(SettingHelp(set.Key));
+                    _help = options ? OptionsHelp(set.Key) : OpenSmash.Launcher.UiLocale.Text(SettingHelp(set.Key));
                 }
                 if (set.Text && (inView || _sel == i))   // (where its text box goes: where the row will be, not where it is on the way there)
                 { float ew = side ? SideChoices(cw) : Math.Min(330 * s, cw * .46f); _editRects[set.Key] = new Rectangle((int)(x + cw - ew - (side ? 14 : 24) * s), (int)(listTop + rowTops[i] - MathF.Round(_settingsScroll) + (bh - ctlH) / 2), (int)ew, (int)ctlH); }

@@ -255,7 +255,7 @@ public sealed partial class ClassicSurface
     // The triggers and the right stick: as far as the page shows of a long list, or to the part of the page after or before this one.
     bool PadJumps => !IsInstaller && _editRow == null && !HasPrompt && !StartingGame && _openDropdownKey == null && _view switch
     {
-        "settings" => _settingsOpen && (InColumn || !OnPadPage || !SettingsSide),
+        "settings" => _settingsOpen && _options == "" && (InColumn || !OnPadPage || !SettingsSide),
         "mods" => _modLines.Count > 0, "presets" => _presets.Presets.Count > 0, DownloadsPage => _dlMost > 0, "mods_browser" => _marketplaceReady && _marketplaceError == "",
         "news" => _news.Count > 1, "profile" => _fighterPickOpen || _profIds.Count(i => i.StartsWith("comp:tab:")) > 1, "replay" => ReplayReady, _ => false,
     };

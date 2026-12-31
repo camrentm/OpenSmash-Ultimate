@@ -291,7 +291,7 @@ public sealed partial class ClassicSurface
             return;
         }
         if (_view != "play" || _playOpen != "" || InGame) does[Key.Escape] = _view == "mods" && (_modFind != "" || _modFindOn) ? "Clear" : MarketplaceOpen && _marketplaceBack != "" ? _marketplaceBack : _view == "play" && RoomLooking ? "Cancel" : "Back";   // (it empties the search first)
-        if (!pad && _view == "settings" && _settingsOpen && !(SettingsSide && _sideColumn) && _openDropdownKey == null) does[Key.PageUp] = "Page";
+        if (!pad && _view == "settings" && _options == "" && _settingsOpen && !(SettingsSide && _sideColumn) && _openDropdownKey == null) does[Key.PageUp] = "Page";
         bool mod = _view == "mods" && !Busy && _modBar == "" && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count;
         if (ReplayToDelete != null) { does[pad ? Key.Space : Key.Delete] = "Delete"; if (ReplayGameHere) does[pad ? Key.F10 : Key.G] = "In the game"; }   // (ReplaysArtwork.cs)
         if (PresetToDelete != "") does[pad ? Key.Space : Key.Delete] = "Delete"; else if (PresetModPicked >= 0) does[pad ? Key.Space : Key.Delete] = "Take out";   // (PresetsArtwork.cs)

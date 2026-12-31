@@ -20,6 +20,7 @@ public sealed partial class ClassicSurface
     bool LeadsToPlay => _playWay is { } way && !IsInstaller && !HasPrompt && way.View == _view && (way.Menu != Hub || InGame) && (_view != "settings" || InColumn || !_settingsOpen || way.Tab == _settingsTab);
     bool BackToPlay()
     {
+        if (_options != "") { LeaveForGame(); return true; }   // (OptionsPages.cs)
         if (!LeadsToPlay) return false;
         var way = _playWay!;
         if (way.Menu == Hub) { Navigate(Hub); return true; }   // (Hub.cs)

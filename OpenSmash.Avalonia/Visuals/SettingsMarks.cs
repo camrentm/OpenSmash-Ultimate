@@ -18,7 +18,7 @@ public sealed partial class ClassicSurface
         "window" => "opt:window", "window_size" => "opt:resize", "aspect" => "opt:aspect", "render_scale" => "opt:scale", "pacing" => "opt:watch",
         "renderer" => "opt:cube", "gpu" => "opt:chip", "preload_shaders" => "opt:spark", "overlay" => "opt:meter", "hide_cursor" => "opt:pointer",
         "lobby" => "opt:online", "region" => "opt:pin", "code" or "room_password" => "opt:key", "server" or "room_server" => "opt:server", "direct" => "opt:link",
-        "name" or "room_nickname" => "person", "net_ping" => "opt:bars", "online_delay" => "opt:watch", "room_format" => "opt:cube",
+        "name" or "room_nickname" => "person", "net_ping" => "opt:bars", "online_delay" => "opt:watch", "room_format" => "opt:cube", AdvancedSwitch => "opt:more",
         "reports" => "opt:warn", "setup_reports" => "opt:wrench", "telemetry" => "board",
         "keyboard_player" => "opt:keys", "menu_sounds" => "opt:note", "in_game" => "opt:window", "remap" => "pad", "pads" => "opt:page", "save_disk" => "opt:drive", "complete_save" => "check", "unlock_fighters" => "person",
         "arena_about" => "arena", "arena_progress" or "arena_update" => "get", "arena_remove" => "bin", "arena_cancel" => "cancel",

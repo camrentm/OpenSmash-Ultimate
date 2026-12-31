@@ -9,7 +9,7 @@ public sealed partial class ClassicSurface
     internal static bool SettingsSide = Environment.GetEnvironmentVariable("OPENSMASH_SETTINGS") != "tiles";
     bool _sideColumn = true;                         // (the column is what the arrows move in; else the options)
     string _sideOver = ""; double _sideOverAt;       // (the category the pointer is on, and since when)
-    internal bool InColumn => SettingsSide && _sideColumn;
+    internal bool InColumn => SideBySide && _sideColumn;
     int[] SideTabs() => SettingsTiles().SelectMany(SettingsGroupMembers).ToArray();
 
     // One grid for both sides: a category and an option have the same height and the same step, both start on one line, and the
@@ -32,7 +32,7 @@ public sealed partial class ClassicSurface
     // typed. Never while the page is painted: opening a page closes the text field, which ended the launcher there.
     void SideFollowPointer()
     {
-        if (!SettingsSide || IsInstaller || _view != "settings" || _settingsTabs.Length == 0) return;
+        if (!SideBySide || IsInstaller || _view != "settings" || _settingsTabs.Length == 0) return;
         if (_keys || HasPrompt || PadsBusy || _editRow != null || _openDropdownKey != null || _editingKey != null || _pressed != "") { _sideOver = ""; return; }
         if (_hover.StartsWith("set:") || _hover.StartsWith("vol:") || _hover.StartsWith("update:") || _hover.StartsWith("dlc:") || _hover.StartsWith("storage:") || OnPadPage && RemapFocusable(_hover)) { _sideColumn = false; _sideOver = ""; return; }
         if (!_hover.StartsWith("tab:") || !int.TryParse(_hover[4..], out int tab)) { _sideOver = ""; return; }

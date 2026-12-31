@@ -94,7 +94,8 @@ void InitializeSettings() {
             tabs.Add(new SettingTab { Name = "Storage", Group = ManageInstallGroup, SettingKeys = Array.Empty<string>() });
             _settingsTabs = tabs.ToArray();
 
-            _settings = SettingCatalog.For(SettingLaunchers.Avalonia).Select(SettingRow).ToArray();
+            _settings = SettingCatalog.For(SettingLaunchers.Avalonia).Select(SettingRow)
+                .Append(new Setting { Key = AdvancedSwitch, Label = "Advanced settings", Values = ["1", "0"], Labels = ["On", "Off"] }).ToArray();   // (only on Options > Display in the game: OptionsPages.cs. Settings here shows every row)
             AddArenaSettings();   // (Windows, while SSBU Arena is installed: its tab, ArenaSettingsArtwork.cs)
             // (filled here: the interface languages, and the lobby list - "host" only while the game's menu has it set)
             var language = _settings.First(s => s.Key == "ui_language");
@@ -142,13 +143,13 @@ void InitializeSettings() {
         // (the Online rows a lobby choice does not use are not shown at all - OpenSmash.Core.OnlineSettings.Listed: the official
         // lobby has no code, no server of one's own, no Direct connections; a server of one's own has no region; a Yuzu room
         // has its own rows and none of the netplay ones)
-        bool SettingVisible(string key)=>key is "code" or "server" or "direct" or "region" or "name" or "net_ping" or "online_delay" || key.StartsWith("room_")
+        bool SettingVisible(string key)=>!OptionsHides(key)&&(key is "code" or "server" or "direct" or "region" or "name" or "net_ping" or "online_delay" || key.StartsWith("room_")
             ? OpenSmash.Core.OnlineSettings.Listed(key, _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official), OwnOfficial())
             : key=="aspect" ? RowsOf!=DesktopPlatform.MacOS   // (the wider shapes are not on macOS yet: gpu_display.c display_shape_locked)
             : key=="renderer" ? RowsOf!=DesktopPlatform.MacOS   // (macOS always draws through Metal)
             : key=="telemetry" ? RowsOf==DesktopPlatform.Windows   // (sent from Windows only, as ever: MainWindow.Account.cs)
             : key=="gpu" ? RowsOf==DesktopPlatform.Windows   // (picked there only; the game's own menu leaves the card out too)
-            : key!="preload_shaders"||ShadersWanted();
+            : key!="preload_shaders"||ShadersWanted());
         // What the rows ask of the files (the shaders' marker, the server an install names as its own official one, the closest region's name): looked up
         // again every few seconds or after a change here, not for every row of every frame, as Versions() (SettingsInstall.cs).
         (double At, bool Own, bool Shaders, string Closest)? _fileAnswers;
@@ -331,7 +332,7 @@ void InitializeSettings() {
             string D(string key) => SettingsAsGame.Value(display, key);
             _iniValues["ui_language"] = D("ui_language");
             UiLocale.Select(_iniValues["ui_language"]);
-            foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "hide_cursor", "overlay", "net_ping", "volume" })
+            foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "hide_cursor", "overlay", "net_ping", "volume", AdvancedSwitch })
                 _iniValues[key] = D(key);
             // (typed by hand: shown as the game takes them. In any case, a word it does not know is its default, a size at least 320 x 180:
             // gpu_display.c parse_window, parse_pacing, load_once)
@@ -428,7 +429,7 @@ void InitializeSettings() {
             // Only what was changed here since the files were read: the game's own settings menu (Esc) writes these
             // files too, while the launcher waits for the game to close.
             string display = Project.ConfigFile("display.ini"), pads = Project.ConfigFile("controllers.ini");
-            foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "renderer", "hide_cursor", "overlay", "net_ping", "volume", "language", "aspect" })
+            foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "renderer", "hide_cursor", "overlay", "net_ping", "volume", "language", "aspect", AdvancedSwitch })
                 if (_changedSettings.Contains(key)) SetIni(display, null, key, _iniValues.GetValueOrDefault(key, SettingDefaults.Of(key)));
             // (as the in-game menu writes it, so an older launcher's "renderer = d3d11" later still means this choice: runtime/gpu_display.c, #429)
             if (_changedSettings.Contains("renderer")) SetIni(display, null, "renderer_menu", _iniValues.GetValueOrDefault("renderer", SettingDefaults.Of("renderer")));

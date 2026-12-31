@@ -68,9 +68,9 @@ public sealed partial class ClassicSurface
     void PaintBackdropOnce(Graphics g, int W, int H)
     {
         float s = _s, r = H * 1.5f;
-        using var side = new SolidBrush(Color.FromArgb(255, 226, 228, 232));
+        using var side = new SolidBrush(_options != "" ? OptionsSide : Color.FromArgb(255, 226, 228, 232));
         g.FillRectangle(side, 0, 0, W, H);
-        using var mid = new SolidBrush(ArtworkTheme.Bg);
+        using var mid = new SolidBrush(_options != "" ? OptionsPage : ArtworkTheme.Bg);
         float inset = 34 * s;
         var st = g.Save();
         g.SetClip(new RectangleF(0, 0, W / 2f + 1, H)); g.FillEllipse(mid, inset, H * .55f - r, 2 * r, 2 * r); g.Restore(st);
@@ -116,14 +116,14 @@ public sealed partial class ClassicSurface
         PaintName(g, title, x + z + 11 * s + NameWidth(title, px) / 2, top + h / 2, px, Color.White, 0, Color.Transparent);
     }
 
-    void PaintBackArrow(Graphics g, float cx, float cy)
+    void PaintBackArrow(Graphics g, float cx, float cy, Color? ink = null)
     {
-        float s = _s;
+        float s = _s; Color c = ink ?? Color.White;
         foreach (string id in new[] { "nav:back", "play:back" })   // (it pulls to the left under the pointer, further while it is held down)
             if (_hov.TryGetValue(id, out float over)) cx -= (4 * ArtworkTheme.Ease(over) + (Down(id) ? 4 : 0)) * s;
-        using (var pen = new Pen(A(Color.White), 4 * s))
+        using (var pen = new Pen(A(c), 4 * s))
         using (var p = new GraphicsPath()) { p.AddArc(cx - 4 * s, cy - 6 * s, 14 * s, 14 * s, -90, 180); g.DrawPath(pen, p); g.DrawLine(pen, cx - 5 * s, cy - 6 * s, cx + 4 * s, cy - 6 * s); }
-        Poly(g, Color.White, (cx - 14 * s, cy - 6 * s), (cx - 4 * s, cy - 14 * s), (cx - 4 * s, cy + 2 * s));
+        Poly(g, c, (cx - 14 * s, cy - 6 * s), (cx - 4 * s, cy - 14 * s), (cx - 4 * s, cy + 2 * s));
     }
 
     float _bandEnd = 40;   // (how deep the band is at its right end: deeper where tabs hang in it, SettingsMenu.cs)
@@ -187,7 +187,8 @@ public sealed partial class ClassicSurface
     {
         float s = _s, h = StatusH * s, y = H - h * (1 - BarAway);   // (Feel.cs)
         using var _ = OnBlack(); CantHelp();   // (CantUse.cs)
-        g.DrawImage(Drawn("helpbar:" + s, W, h, (d, w, h) => { using (var b = new SolidBrush(Color.Black)) d.FillRectangle(b, 0, 0, w, h); Hatch(d, 0, 0, w, h, .07f); }), new RectangleF(0, MathF.Round(y), W, MathF.Ceiling(h)), 1);
+        bool plain = _options != "";   // (the game's own bar is black alone, and its line larger)
+        g.DrawImage(Drawn("helpbar:" + s + plain, W, h, (d, w, h) => { using (var b = new SolidBrush(Color.Black)) d.FillRectangle(b, 0, 0, w, h); if (!plain) Hatch(d, 0, 0, w, h, .07f); }), new RectangleF(0, MathF.Round(y), W, MathF.Ceiling(h)), 1);
         if (_view == "play" && _playOpen == "" && ShadersFailed) _help = "The shaders could not be prepared.";   // (said before a panel is opened; its Try again is on the next page: ShaderProgress.cs)
         if (_folders != null || _board != null || HasPrompt) _help = "";   // (FolderBoard.cs, PadBoard.cs, Questions.cs: only their buttons, not a line about the page under them)
         // (one line goes, then the next comes, over a tenth of a second: never one over the other)
@@ -213,8 +214,8 @@ public sealed partial class ClassicSurface
         {
             bool online = _view == "play" && W > 1050 * s;
             float corner = CornerWidth(W) + _ringWide, room = W - corner - Math.Max(0, after - 28 * s) - 56 * s - (online ? 620 * s : 0);   // (SettingsMenu.cs)
-            var (f, text) = FitNav(g, help, 21 * s, room, false);
-            foreach (float less in new[] { 17.5f, 14.5f }) if (text != help) (f, text) = FitNav(g, help, less * s, room, false);   // (all of it, a little smaller, before any of it is cut off)
+            var (f, text) = FitNav(g, help, (_options != "" ? 27 : 21) * s, room, false);
+            foreach (float less in new[] { 21, 17.5f, 14.5f }) if (text != help) (f, text) = FitNav(g, help, less * s, room, false);   // (all of it, a little smaller, before any of it is cut off)
             if (text != help && PaintHelpLines(g, UiLocaleText(help), room, W - corner - (online ? 620 * s : 0) - room / 2 - 28 * s, y, h, alpha)) return;
             // (in the middle of the bar, moved over only as far as the buttons at the left need: it stays about where it was when
             // these change with the controller)

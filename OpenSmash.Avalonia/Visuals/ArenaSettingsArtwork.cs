@@ -29,6 +29,7 @@ public sealed partial class ClassicSurface
     /// <summary>the tab put in, taken out or given the state's rows (each time SSBU Arena's state changes)</summary>
     internal void ArenaSettingsUpdate()
     {
+        if (_options != "") return;   // (asked again when that page is left: OptionsPages.cs)
         var s = Arena.State;
         bool setup = s.Kind == ArenaStateKind.Installing;
         string[] rows = !RankedShown || !s.Installed && !setup ? []

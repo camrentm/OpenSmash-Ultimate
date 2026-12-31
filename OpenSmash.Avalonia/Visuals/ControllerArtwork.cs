@@ -307,7 +307,7 @@ public sealed partial class ClassicSurface
         {   // (the open list goes round at its ends: PadMenu.cs)
             var lines = items.Where(h => h.Id.StartsWith("remap:pad:")).OrderBy(h => h.R.Top).ToList(); to = lines.Count < 2 ? null : (key == Key.Down ? lines[0] : lines[^1]).Id;
         }
-        if (to != null) { _remapFocus = to; _padSays = ""; _padReveal = true; } else if (key == Key.Left && SettingsSide && !_padsOpen) LeavePads(); else Bump(key);   // (Feel.cs)
+        if (to != null) { _remapFocus = to; _padSays = ""; _padReveal = true; } else if (key == Key.Left && SideBySide && !_padsOpen) LeavePads(); else Bump(key);   // (Feel.cs)
         return true;
     }
 
@@ -345,7 +345,7 @@ public sealed partial class ClassicSurface
     // The page in the room beside the categories, from `at` on and `room` wide.
     void PaintPadPage(Graphics g, int W, int H, float at, float room)
     {
-        float s = _s, top = SettingsSide ? SideTop(W) : (HeaderH + 84) * s, bottom = H - (StatusH + 16) * s; int from = _hits.Count;
+        float s = _s, top = SideBySide ? SideTop(W) : (HeaderH + 84) * s, bottom = H - (StatusH + 16) * s; int from = _hits.Count;
         _soundAt = _remapFocus;   // (MenuSounds.cs)
         if (_sticksOpen && _remap?.Selected == null) (_sticksOpen, _editRow) = (false, null);   // (unplugged)
         if (_editRow != null && StickSliderOf(_editRow) != null && _sticks?.Selected?.Id != _editPad) _editRow = null;   // (and another one is shown: SettingsEdit.cs)

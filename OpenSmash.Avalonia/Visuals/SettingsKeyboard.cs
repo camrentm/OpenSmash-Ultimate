@@ -26,7 +26,7 @@ public sealed partial class ClassicSurface
     bool HandleSettingsKey(Key key)
     {
         if(HandleEditKey(key) is bool held)return held;   // (SettingsEdit.cs)
-        if(SettingsSide&&HandleColumnKey(key) is bool done)return done;   // (SettingsColumn.cs)
+        if(SideBySide&&HandleColumnKey(key) is bool done)return done;   // (SettingsColumn.cs)
         if(!_settingsOpen)return HandleSettingsTilesKey(key);   // (SettingsMenu.cs)
         if(key is Key.PageUp or Key.PageDown&&_openDropdownKey!=null)return true;   // (its own list is open: the page under it stays, as with every other list)
         if(key is Key.PageUp or Key.PageDown){_keys=true;StepSettingsPage(key==Key.PageUp?-1:1);return true;}   // (PadMenu.cs)

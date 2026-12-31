@@ -21,7 +21,7 @@ public sealed partial class ClassicSurface
     // ---- open and closed
 
     /// <param name="by">what the game opened them with: 1 the main menu's button, 17 to 23 one of the game's own buttons, a tile of the menu
-    /// each (RowEntry), and Esc for everything else</param>
+    /// each (RowEntry), 24 to 26 the pages of its Options screen (OptionsPages.cs), and Esc for everything else</param>
     internal void OpenInGame(int w, int h, int by, Func<IPadSource> pads)
     {
         if (InGame || IsInstaller) return;
@@ -35,7 +35,7 @@ public sealed partial class ClassicSurface
         // The main menu's button opens the menu of these pages, and a button of the game's own row the page itself. Esc opens what was open
         // last, and the first time Settings.
         _fromRow = false; int entry = RowEntry(by);
-        if (entry >= 0) OpenEntry(entry); else if (by == 1 || _escOpens == Hub) OpenHub(); else if (_escOpens != "") Navigate(_escOpens);
+        if (entry >= 0) OpenEntry(entry); else if (OptionsEntry(by) is { Length: > 0 } options) OpenOptions(options); else if (by == 1 || _escOpens == Hub) OpenHub(); else if (_escOpens != "") Navigate(_escOpens);
         _leaving?.Dispose(); _leaving = null;   // (what the launcher's window showed last has no place here)
         _keys = true; _hover = ""; _pressed = ""; _pointerAt = null;
         SizeForGame(); InvalidateVisual();
@@ -47,7 +47,7 @@ public sealed partial class ClassicSurface
     {
         if (!InGame) return;
         CommitEdit(); LeaveRemap() /* (or Controls went on reading the pads under the game) */; DropSliders(); _board = null; _openDropdownKey = null; _keysHeld.Clear(); _pressed = _hover = "";
-        InGame = _fromRow = false; DropMenuPads(); _gamePads = null; GameWants.Clear();
+        InGame = _fromRow = false; DropMenuPads(); _gamePads = null; GameWants.Clear(); LeaveOptions();   // (OptionsPages.cs)
         (_behindGame, _startOn, _startAt) = (_shutBefore, _shutBefore, -9);
         if (_cardBefore) WindowFrame.UseCard(true); if (_scenes.Count > 0) DropPictures();
         _frame?.Dispose(); _frame = null;
@@ -189,7 +189,7 @@ public sealed partial class ClassicSurface
     /// <summary>what was changed here and counts once the game has started again (settings by their name, "mods")</summary>
     internal readonly HashSet<string> GameWants = [];
     // What the game takes over while it runs (runtime/gpu_menu.c LIVE_KEYS, and controllers.ini), and what is only the launcher's.
-    static readonly HashSet<string> LiveSettings = ["window", "window_size", "width", "height", "pacing", "render_scale", "aspect", "hide_cursor", "overlay", "volume", "ui_language",
+    static readonly HashSet<string> LiveSettings = ["window", "window_size", "width", "height", "pacing", "render_scale", "aspect", "hide_cursor", "overlay", "volume", "ui_language", AdvancedSwitch,
         "keyboard_player", "background", "menu_sounds", "reports", "setup_reports", "telemetry", "in_game", "room_server", "room_nickname", "room_format", "room_password"];
     void GameNeeds(string key) { if (InGame && !LiveSettings.Contains(key)) GameWants.Add(key); }
 

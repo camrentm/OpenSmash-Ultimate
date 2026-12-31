@@ -9,7 +9,7 @@ namespace OpenSmash.Visuals;
 static class SettingsAsGame
 {
     // Of a key that is there twice the game takes the last, but the first of those it looks up one by one (hle_settings.c settings_ini_get).
-    public static string Value(string displayIni, string key) => Used(key, IniFile.Value(displayIni, null, key, last: key is not ("volume" or "language" or "ui_language")) ?? SettingDefaults.Of(key));
+    public static string Value(string displayIni, string key) => Used(key, IniFile.Value(displayIni, null, key, last: key is not ("volume" or "language" or "ui_language" or "show_advanced")) ?? SettingDefaults.Of(key));
 
     public static string Used(string key, string value)
     {
@@ -20,6 +20,7 @@ static class SettingsAsGame
             case "window" or "pacing": return listed ?? SettingDefaults.Of(key);
             case "overlay" when Whole(value) == 2: return "2";
             case "overlay" or "hide_cursor" or "net_ping": return Whole(value) != 0 ? "1" : "0";
+            case "show_advanced": return Whole(value) == 1 ? "1" : "0";
             case "volume": return value != "" && value.All(char.IsAsciiDigit) ? Math.Min(100, Whole(value)).ToString() : "100";
             case "width": return Math.Max(320, Whole(value)).ToString();
             case "height": return Math.Max(180, Whole(value)).ToString();

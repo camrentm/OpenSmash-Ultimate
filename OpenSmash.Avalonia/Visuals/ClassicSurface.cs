@@ -75,7 +75,7 @@ public sealed partial class ClassicSurface : Control
     bool Busy => GameShut || ModsRunning || OperationRunning || _setupModding || _running;
     // The room left and right of a page, in 1/720 of the height; less in a window narrower than the launcher's own 16:9.
     float Gutter=>Math.Clamp(96-(1000-ClientSize.Width/_s)*.18f,28,96);
-    const float StatusH=48;
+    float StatusH=>_options!=""?72:48;   // (taller on the pages of the game's Options, as its own: OptionsPages.cs)
     // (the top bar. In the game, and while this window stands in for it, there is none, and every page begins at the upper edge: InGame.cs)
     float HeaderH=>(InGame||Covering)&&!IsInstaller?0:64;float ContentTop=>HeaderH+100;
     readonly List<ModInfo> _mods=[];
@@ -250,6 +250,7 @@ public sealed partial class ClassicSurface : Control
         CommitEdit();if(view==Hub&&_fromRow){LeaveForGame();return;}   // (the game's own row is the menu there: Hub.cs)
         if(view=="rooms")EnsureRooms();if(_view=="rooms"&&view!="rooms")PullRoomFields();   // (the room page's fields back into Settings > Online's rows: RoomsArtwork.cs)
         LeaveRemap(); // (ControllerArtwork.cs)
+        LeaveOptions();   // (OptionsPages.cs)
         if(_view=="play"&&view!="play"&&!IsInstaller)_playWas=_playOpen!=""?"play:open:"+PanelOf(_playOpen):PlayChoices.ElementAtOrDefault(_sel)??"";   // (coming back starts where one left)
         if(_view=="mods"&&view!="mods")_modWas=_modBar==""&&_sel>=ModActionCount&&_modLines.ElementAtOrDefault(_sel-ModActionCount) is{Names.Length:>0} left?left.Names[0]:"";
         if(view!="mods")ModsFilterOff();
