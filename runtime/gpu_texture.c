@@ -7,6 +7,7 @@
  * file reads such images back into linear rows, one level at a time. */
 #define _CRT_SECURE_NO_WARNINGS
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "gpu_texture.h"
@@ -197,6 +198,7 @@ static void texture_row(const u8 *src, u8 *out, u32 row, u32 y, u64 stride) {
 
 u64 gfx_door_guest[DOOR_SIGNS], gfx_door_seen[DOOR_SIGNS];   /* (gpu_texture.h) */
 u32 gfx_door_signs;
+volatile u32 gfx_door_dot;
 
 /* Read level `level` of layer `layer` into linear rows (pitch = width in blocks * bytes). */
 void texture_read(const TextureDesc *d, u64 guest, u32 layer, u32 level, u8 *out) {
@@ -220,8 +222,15 @@ void texture_read(const TextureDesc *d, u64 guest, u32 layer, u32 level, u8 *out
         u64 line = (u64)by * gobs_x * (512ull << bh) + (yin / 8) * 512ull;
         texture_row(src + line, out + (size_t)y * row, row, yin, 512ull << bh);
     }
-    if (!layer && !level)   /* (the OpenSmash button's preview, or another picture where it was) */
-        texture_door_read(guest, d->bytes == 16 && row * h > 16 ? door_sign_number(out) : -1);
+    if (!layer && !level) {   /* (the OpenSmash button's preview, or another picture where it was) */
+        const int number = d->bytes == 16 && row * h > 16 ? door_sign_number(out) : -1;
+        texture_door_read(guest, number);
+        if (number == DOOR_DOT) {   /* (the sign's own block is clear, whatever its picks: so is all of it then) */
+            const u32 red = gfx_door_dot;
+            for (u32 at = 16; !red && at < row * h; at += 16) memcpy(out + at, out, 16);
+            fprintf(stderr, "[menu] the side bar's letter: %s\n", red ? "a red mark, news not read yet" : "no mark, all news read");
+        }
+    }
 }
 
 /* 3D textures: GOBs stack (1 << block_height) high and (1 << block_depth) deep in a block;

@@ -3,6 +3,7 @@ the clear signs (tools/menu_button.py clear_sign, in_colour) and tools/mods.py's
 game's formats, no game data; names as long as their place allows (test_menu_row.py LONG).
   - the bar's layout: the letter's button is a copy with our name and a sign seen only while it is picked, the bar has one seen only while it is
     open, both gone when an animation is played backwards; everything else as it was; what is not as known is said;
+  - the red mark: a picture of ours where the game's own is, always drawn, which the runtime (gpu_texture.c, compiled) gives clear or red;
   - Rooms: Local Wireless with another name and a picture of ours, nothing else of it changed, the game's picture neither, and no sign;
   - the script, where lua5.3 and luac5.3 are installed: our posts' names are what is shown, whatever the program gives; none: the blank text;
   - the names are left out where the runtime's NEWS tab lies on that line (tools/mods.py news_tab_comes);
@@ -10,6 +11,7 @@ game's formats, no game data; names as long as their place allows (test_menu_row
   - whole starts on both routes; each of the two alone when the other can't be made, or nothing else can; a mod's own bar and script.
 That A is taken only while both signs are drawn: test_menu_level.py test_the_runtime, test_game_pages.py test_the_menus_own_row."""
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -204,11 +206,120 @@ class Bar(unittest.TestCase):
             a, b = Path(d, 'layout.arc'), Path(d, 'out.arc')
             a.write_bytes(self.game)
             ml.main(['bar', str(a), str(b)])
-            self.assertEqual(contents(b.read_bytes()), contents(ml.add_bar(ml.add_rooms(self.game))))
+            self.assertEqual(contents(b.read_bytes()), contents(ml.add_unread(ml.add_bar(ml.add_rooms(self.game)))))
 
     def test_the_name(self):
         self.assertLessEqual(len(ml.BAR_NAME), len('mnu_pallet_inbox'))
         self.assertIn(ml.BAR_TEXTS[0], ml.TEXTS)   # (the row's own, in every region's language)
+
+
+class Unread(unittest.TestCase):
+    """The red mark on the letter (add_unread)."""
+    LETTER, MARK = 'blyt/osmash_btn_letter.bflyt', 'osmash_sign_30^u'
+
+    @classmethod
+    def setUpClass(cls):
+        def place(files):                       # (the game's mark lies where the readout of the real file has it)
+            b = ml.Layout(files[BUTTON])
+            struct.pack_into('<10f', b.secs[b.pane('unread')[0]], 44, 38.0, 25.5, 0, 0, 0, 0, 1, 1, 48, 48)
+            files[BUTTON] = b.write()
+        cls.game = ml.add_bar(bar(place))
+        cls.before, cls.after = contents(cls.game), contents(ml.add_unread(cls.game))
+
+    def test_the_pane(self):
+        self.assertEqual({n for n in self.after if self.after[n] != self.before.get(n)}, {self.LETTER, mb.TEXTURES})
+        now, was = (probe.read_layout(f[self.LETTER], True) for f in (self.after, self.before))
+        self.assertEqual([p[2] for p in now['panes'] if p[2] != 'osmash_unread'], [p[2] for p in was['panes']])
+        mark, = (p for p in now['panes'] if p[2] == 'osmash_unread')
+        self.assertEqual((bool(mark[9]), mark[3:9]), (True, (38.0, 25.5, 48.0, 48.0, 1.0, 1.0)))
+        self.assertIn('= ' + self.MARK, mark[10])
+        self.assertEqual(next(p for p in now['panes'] if p[2] == 'unread')[9], next(p for p in was['panes'] if p[2] == 'unread')[9])   # (the game's stays hidden)
+        b = ml.Layout(self.after[self.LETTER])
+        self.assertEqual(b.path('osmash_unread'), ['RootPane', 'btn', 'osmash_unread'])   # (in the button, so that it goes where that goes)
+        self.assertFalse(any('osmash_unread' in t for t in now['told'] if t.startswith('group ')))   # (no animation of the game's hides it)
+        body = b.materials()[struct.unpack_from('<H', b.secs[b.pane('osmash_unread')[0]], ml.MATERIAL)[0]]
+        self.assertEqual(ml.cstr(body, 0), 'osmash_unread')
+
+    def test_the_picture(self):
+        data = self.after[mb.TEXTURES]
+        fmt, w, h, levels, bh, at, size = mb.textures(data)[self.MARK]
+        self.assertEqual((fmt, w, h, levels, size), (mb.BC7_SRGB, 64, 128, 1, 128 * 128 // 2))
+        self.assertEqual(mb._level(w // 4 * 16, h // 4, bh)[1], size)
+        old, new = mb.textures(self.before[mb.TEXTURES]), mb.textures(data)
+        self.assertEqual(list(new), [*old, self.MARK])
+        for name, (*form, was, long) in old.items():
+            self.assertEqual((list(new[name][:5]), data[new[name][5]:][:long]), (form, self.before[mb.TEXTURES][was:was + long]))
+        for i, name in enumerate(new):
+            self.assertEqual(game_finds(data, name), i)
+        blocks = mb.from_block_linear(data[at:at + size], w // 4 * 16, h // 4, bh)
+        self.assertEqual(blocks[:16], mb.sign(30))
+        px = mb.bc7_decode(blocks, w, h)
+
+        def seen(x, y):                         # (in the layout's units from the middle)
+            i = (int((y / 48 + 0.5) * h) * w + int((x / 48 + 0.5) * w)) * 4
+            return px[i:i + 4]
+        for x, y in ((0, 0), (9, 0), (0, 9), (-7, -7)):
+            r, g, b, a = seen(x, y)
+            self.assertTrue(r > 200 and g < 70 and b < 70 and a > 250, (x, y, r, g, b, a))
+        for x, y in ((14.5, 0), (0, -14.5)):
+            r, g, b, a = seen(x, y)
+            self.assertTrue(r < 90 and g < 40 and a > 200, (x, y, r, g, b, a))
+        self.assertEqual({seen(x, y)[3] for x, y in ((20, 0), (0, 20), (15, 15), (-23, -23), (23, 23))}, {0})
+
+    def test_the_runtime(self):
+        """gpu_texture.c gives the picture red while a post is not read and clear otherwise, and texture_dot says when to read it again."""
+        compiler = shutil.which('clang') or shutil.which('cc')
+        if not compiler or os.name == 'nt':
+            self.skipTest('no C compiler here')
+        _fmt, w, h, _levels, bh, at, size = mb.textures(self.after[mb.TEXTURES])[self.MARK]
+        source = f"""
+#include <assert.h>
+#include "gpu_texture.c"
+const unsigned char door_sign[16] = {{{', '.join(map(str, mb.SIGN))}}};
+u64 gfx_stat_presented;
+int main(int argc, char **argv) {{
+    static u8 file[{size}], linear[{w // 4 * 16 * (h // 4)}], out[sizeof linear];
+    FILE *f = fopen(argv[1], "rb"); (void)argc;
+    assert(fread(file, 1, sizeof file, f) == sizeof file && fread(linear, 1, sizeof linear, f) == sizeof linear); fclose(f);
+    TextureDesc d = {{0}};
+    d.width = {w}; d.height = {h}; d.depth = d.levels = 1; d.block_height = {bh}; d.bytes = 16; d.bw = d.bh = 4;
+    const u64 g = (u64)(size_t)file;
+    assert(texture_dot(g) == 0);               /* (not known yet) */
+    texture_read(&d, g, 0, 0, out);
+    assert(texture_dot(g) == 1 && gfx_door_guest[DOOR_DOT] == g && texture_dot(g + 16) == 0);
+    for (size_t i = 0; i < sizeof out; i += 16) assert(!memcmp(out + i, linear, 16));   /* (every block the first one: clear) */
+    gfx_door_dot = 1;
+    assert(texture_dot(g) == 2);
+    texture_read(&d, g, 0, 0, out);
+    assert(!memcmp(out, linear, sizeof out));
+    file[0] ^= 1; texture_read(&d, g, 0, 0, out);
+    assert(texture_dot(g) == 0);               /* (another picture lies there now) */
+    return 0;
+}}"""
+        data = self.after[mb.TEXTURES][at:at + size]
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, 't.c').write_text(source, encoding='utf-8')
+            Path(d, 'picture').write_bytes(data + mb.from_block_linear(data, w // 4 * 16, h // 4, bh))
+            built = subprocess.run([compiler, '-w', *(a for part in ('macos/include', 'linux/include', '') for a in ('-I', os.path.join(ROOT, 'runtime', part))), '-o', d + '/t', d + '/t.c'], capture_output=True, text=True)
+            self.assertEqual(built.returncode, 0, built.stderr)
+            ran = subprocess.run([d + '/t', d + '/picture'], capture_output=True, text=True)
+        self.assertEqual((ran.returncode, ran.stderr.splitlines()),
+                         (0, ["[menu] the side bar's letter: no mark, all news read", "[menu] the side bar's letter: a red mark, news not read yet"]), ran.stderr)
+
+    def test_the_renderers_read_it_again(self):
+        """Each keeps the look a texture was read for, wherever it keeps one, and asks before it uses it again."""
+        for name in ('gpu_d3d11.c', 'gpu_vk.c', 'macos/gpu_metal.m'):
+            text = Path(ROOT, 'runtime', name).read_text(encoding='utf-8')
+            self.assertEqual((text.count('t->sample_hash = sh; t->dot = dot;'), text.count('t->sample_hash = sh;')), (2 if 'd3d11' in name else 1,) * 2, name)
+            self.assertEqual((text.count('hit->sample_hash == sh) && hit->dot == dot)'), text.count('const u32 dot = texture_dot(g);')), (1, 1), name)
+        self.assertIn(f'#define DOOR_DOT {ml.UNREAD_SIGN}\n', Path(ROOT, 'runtime/gpu_texture.h').read_text(encoding='utf-8'))
+        self.assertIn('gfx_door_dot = news_unread() != 0;', Path(ROOT, 'runtime/gpu_menu.c').read_text(encoding='utf-8'))
+
+    def test_refused(self):
+        for game, word in ((bar(), 'no blyt/osmash_btn_letter'), (ml.add_bar(bar(pictures=[PICTURES[0], ('mark_0_mail_box^s', mb.BC4_UNORM, 128, 128, 2, 3), PICTURES[2]])), 'mark_0_mail_box^s')):
+            with self.subTest(word=word), self.assertRaises((ml.Error, mb.Error)) as e:
+                ml.add_unread(game)
+            self.assertIn(word, str(e.exception))
 
 
 class Rooms(unittest.TestCase):
@@ -434,7 +545,7 @@ class Starts(tmb.StartsCase):
         got = self.gives(arcropolis, ml.BAR_LAYOUT)
         rooms = bar_ if rooms is None else rooms
         want = ml.add_rooms(theirs) if rooms else theirs
-        self.assertEqual(got, ml.add_bar(want) if bar_ else want if rooms else None if arcropolis else theirs)
+        self.assertEqual(got, ml.add_unread(ml.add_bar(want)) if bar_ else want if rooms else None if arcropolis else theirs)
         self.assertEqual(self.gives(arcropolis, ml.LINE_SCRIPT), ml.join_line(game, texts) if line else None if arcropolis else game)
         if arcropolis:
             patch = self.gives(True, mb.TEXT)
@@ -477,6 +588,16 @@ class Starts(tmb.StartsCase):
                     self.assertEqual(self.gives(arcropolis, path), None if arcropolis else self.files_[path])
             self.start('vanilla', False, '1')
             self.assert_nothing_left()
+
+    def test_without_the_red_mark(self):
+        """The mark alone can't be made: the letter is ours all the same, and it is said, also of files kept as they were made."""
+        with mock.patch.object(ml, 'add_unread', side_effect=ml.Error('made up')):
+            self.start('vanilla', True, '1')
+        for _ in range(2):
+            self.assertEqual(self.reads(ml.BAR_LAYOUT), ml.add_bar(ml.add_rooms(self.files_[ml.BAR_LAYOUT])))
+            self.assertIn('the letter is OpenSmash\'s "News"', self.one_line('the side bar: the letter'))
+            self.assertIn('no red mark for news not read yet (made up)', self.one_line("OpenSmash's button in the side bar:"))
+            self.start('apply', True, '1')
 
     def test_no_names_under_the_news_tab(self):
         """Where the runtime shows its NEWS tab the line is left empty, on both routes, and made again when that changes."""

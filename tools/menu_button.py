@@ -609,7 +609,8 @@ SIGN = _mark_block()
 # button in Online > Smash has 18, the one in Vault > Replays 17, the game's three tiles in Options that are ours 21 (display), 19 (controls) and
 # 24 (online), the shortcut that is there without them 20, the letter in the side bar 22, and the open side bar itself 23 (menu_level.py ONLINE_SIGN, VAULT_SIGN, OPTION_TILES,
 # OPTIONS_SIGN, BAR_SIGN, BAR_OPEN_SIGN; runtime/hle_door.h). Our row in Options > Smash has 25, 26 and 27 for its three choices and
-# 28 while the runtime may put it right (menu_level.py FPS_SIGNS, FPS_ASK_SIGN).
+# 28 while the runtime may put it right (menu_level.py FPS_SIGNS, FPS_ASK_SIGN). 30 is no button's: the red mark on the side bar's letter, which
+# the runtime shows or not (menu_level.py UNREAD_SIGN; runtime/gpu_texture.h DOOR_DOT).
 LEVEL_PREVIEWS = tuple(f"other_top_preview_{n}^u" for n in ("standard", "amiibo", "challengers", "edit_stage", "homerun",
                                                             "make_miifighter", "sparring", "training", "vr"))
 
@@ -776,6 +777,21 @@ def in_colour(bntx, names):
     if left:
         raise Error("no picture " + ", ".join(sorted(left)))
     return bytes(out)
+
+
+def coloured_after(bntx, like, name, number, draw):
+    """`bntx` with a picture `name` in colour more, with the sign `number`, as many bytes as the BC4 picture `like` and half as wide: a block of
+    BC7 has twice the bytes of one of BC4, so the rows are as long as they were and the entry is right but for its format and width.
+    draw(w, h): its RGBA. For a layout that has no picture in colour to make one after."""
+    w, h, bh, _at, _size, _block = _one_level(bntx, like)
+    if w % 8:
+        raise Error(f"the picture {like} has no width to halve ({w})")
+    blocks = sign(number) + bc7_encode(draw(w // 2, h), w // 2, h)[16:]
+    made = add_pictures(bntx, [(name, like, to_block_linear(blocks, w // 8 * 16, (h + 3) // 4, bh))])
+    made = bytearray(in_colour(made, [name]))
+    entry = struct.unpack_from("<q", made, struct.unpack_from("<q", made, 0x28)[0] + 8 * list(textures(made)).index(name))[0]
+    struct.pack_into("<i", made, entry + 0x24, w // 2)
+    return bytes(made)
 
 
 PAGE = 0x1000                                   # (the pictures' memory is given to the GPU by pages)

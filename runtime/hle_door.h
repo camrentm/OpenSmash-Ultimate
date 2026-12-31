@@ -22,11 +22,11 @@
  * where three of them are ours: door_wait knows the screen by it, and does without. 22 is the letter in the side bar, which the game's program runs:
  * whether it stays drawn as picked once the bar is closed is not known, so it counts only beside 23, drawn while the bar is open. Then
  * nothing else of ours counts, as the menu behind the bar is still drawn, the picture of its last picked button too. B, and everything
- * else, stays the game's. In the game's own row nothing is taken. Under "text" our row has the game's pictures and no sign, so A goes to the game, whose
+ * else, stays the game's. 30, the red mark on that letter, is no button's and opens nothing (gpu_texture.h DOOR_DOT). In the game's own row nothing is taken. Under "text" our row has the game's pictures and no sign, so A goes to the game, whose
  * call for the shop opens the pages. */
 #pragma once
 const unsigned char door_sign[16] = {0xC0, 0xE7, 0xB4, 0x1D, 0x9E, 0xA3, 0x01};   /* (tools/menu_button.py SIGN) */
-extern u64 gfx_door_seen[30];      /* gpu_texture.c, by sign: frames shown + 1 when its picture was last used for a draw; 0 never */
+extern u64 gfx_door_seen[31];      /* gpu_texture.c, by sign: frames shown + 1 when its picture was last used for a draw; 0 never */
 extern u64 gfx_stat_presented;
 u64 rt_now_ns(void);
 void menu_request_open_at(int at); /* gpu_menu.c */
@@ -37,7 +37,7 @@ enum { DOOR_ROW = 9,                         /* (the sign of the row's tile n is
        DOOR_BAR_LETTER = 22, DOOR_BAR = 23,  /* (tools/menu_level.py BAR_SIGN, BAR_OPEN_SIGN) */
        DOOR_FPS = 25, DOOR_FPS_ASKS = 28,    /* (door_row: tools/menu_level.py FPS_SIGNS, FPS_ASK_SIGN) */
        DOOR_TILES = 29,                      /* (door_wait: the six tiles are on the screen; tools/menu_level.py TILES_SIGN) */
-       DOOR_COUNT = 30 };                    /* (gpu_texture.h DOOR_SIGNS) */
+       DOOR_COUNT = 31 };                    /* (gpu_texture.h DOOR_SIGNS) */
 /* The places in the game's own screens: sign, the entry whose page it opens (gpu_pages.h PAGES_AT_ENTRY), the button of the pad that does, the place's name for
  * the log (tools/menu_level.py VAULT_SIGN, ONLINE_SIGN, OPTION_TILES, OPTIONS_SIGN, BAR_SIGN). The Options screen has no use for X: its script asks for
  * A, B, the directions and the key of the help sign, which says Y. */

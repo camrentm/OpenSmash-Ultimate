@@ -4601,6 +4601,7 @@ typedef struct Texture {
     u64 guest, size;
     u32 tic[8];
     u64 sample_hash;
+    u32 dot;               /* (texture_dot, as it was read) */
     int watched, stale;    /* in the write-watched alias area; written since it was read */
     u64 seen;              /* (the write watch's clock when it was read: watch_written) */
     ID3D11ShaderResourceView *srv;
@@ -4983,10 +4984,11 @@ static ID3D11ShaderResourceView *get_texture(const u32 *tic, u32 shader_type, fl
     u64 size = d.type == TIC_3D ? texture_3d_size(&d) : texture_layer_size(&d) * layers;
     int watch = watched(g, size);
     u64 sh = watch ? 0 : sample_hash(g, size);
+    const u32 dot = texture_dot(g);   /* (gpu_texture.h) */
     Texture *free_slot = NULL, *lru = NULL, *hit = texture_find(g, tic);
     if (hit) {
         if (watch) texture_ask(hit);
-        if (watch ? !hit->stale : hit->sample_hash == sh) {
+        if ((watch ? !hit->stale : hit->sample_hash == sh) && hit->dot == dot) {
             if (hit->dec) apply_ready_decode(hit);   /* (its decode finished since: the decoded copy draws now) */
             hit->used = ++tick;
             texture_door_used(g);   /* (gpu_texture.h) */
@@ -5028,7 +5030,7 @@ static ID3D11ShaderResourceView *get_texture(const u32 *tic, u32 shader_type, fl
         }
         t->tex = (ID3D11Texture2D *)tex3;   /* only ever released, and skipped by captures */
         t->guest = g; t->size = t->bytes = size; t->watched = watch; t->stale = 0; t->asked = gfx_stat_presented;
-        memcpy(t->tic, tic, 32); t->sample_hash = sh; t->used = ++tick;
+        memcpy(t->tic, tic, 32); t->sample_hash = sh; t->dot = dot; t->used = ++tick;
         gfx_stat_textures++;
         tex_keep_made(g, tic);
         return t->srv;
@@ -5184,7 +5186,7 @@ static ID3D11ShaderResourceView *get_texture(const u32 *tic, u32 shader_type, fl
     }
     t->guest = g; t->size = size; t->watched = watch; t->stale = 0; t->asked = gfx_stat_presented;
     t->bytes = cpu_bc ? (u64)d.width * d.height * 4 * layers * (levels > 1 ? 4 : 3) / 3 : size;
-    memcpy(t->tic, tic, 32); t->sample_hash = sh; t->used = ++tick;
+    memcpy(t->tic, tic, 32); t->sample_hash = sh; t->dot = dot; t->used = ++tick;
     texture_door_used(g);
     gfx_stat_textures++;
     tex_keep_made(g, tic);

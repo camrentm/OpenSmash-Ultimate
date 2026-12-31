@@ -3677,9 +3677,11 @@ int menu_tab_visible(void) { return news_tab_up() || corner_on; }
 
 /* At each present, before the menu's own keys: opens the window when asked (not over the menu or the game's text box),
  * and while it is open takes the keys and the pads' presses. Returns 1 while it is open (the menu then gets nothing). */
+extern volatile u32 gfx_door_dot; /* gpu_texture.c */
 static int news_frame(u64 nb, int *toggle)
 {
     news_start();
+    gfx_door_dot = news_unread() != 0; /* (the red mark on the side bar's letter: gpu_texture.h) */
     int start = open_ || news_open_ || osk_state ? -1 : news_take_start(); /* (kept while the menu or the text box is up) */
     LONG ask = start;
     if (ask >= 0 && !open_ && !news_open_ && !osk_state)

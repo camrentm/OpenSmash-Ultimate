@@ -265,7 +265,7 @@ VAULT_SCRIPT = "ui/script/menu/main/main_menu_layer_replay.lc"
 VAULT_LAYOUT = "ui/layout/menu/colle_popup/colle_popup/layout.arc"
 LEVELS = ("control", "row", "text", "alone", "plate", "1")   # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
 ROWS = LEVELS[2:]                               # (those with a row of our own)
-VERSION = 20                                    # (tools/mods.py makes the files again when this changes)
+VERSION = 21                                    # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
 
 # OpenSmash's five tiles in the row, in their order: the button's name in the game's script (which slot it is), its pane there, the layout that
@@ -389,6 +389,7 @@ OPTIONS_TEXTS = ((OPTIONS_NAME, "OpenSmash settings"),)
 # place of mnu_pallet_inbox, no longer.
 BAR_LAYOUT = "ui/layout/menu/pallet_menu/pallet_menu/layout.arc"
 BAR_SIGN, BAR_OPEN_SIGN, BAR_ENTRY = 22, 23, 7
+UNREAD_SIGN = 30                                # (the red mark on its letter: runtime/gpu_texture.h DOOR_DOT)
 BAR_NAME = "mnu_osm_news"
 BAR_TEXTS = ((BAR_NAME, "News"),)
 # (the name of Local Wireless there, in the place of mnu_pallet_local, no longer)
@@ -3429,6 +3430,44 @@ def add_bar(arc):
     return sarc_write(f.files)
 
 
+# The red mark on our letter. The game's own ("unread", with the number of its letters) is switched by its program, which counts the
+# inbox, so that one stays hidden and ours is a picture of its own in the same place: as part of the button it goes where that goes, open
+# or closed. It is drawn as long as the button is, and whether it is to be seen is the runtime's: it gives the renderers this picture clear
+# while every post is read (gpu_texture.c texture_read, gpu_news.h news_unread).
+BAR_UNREAD, BAR_LETTER_PICTURE = "osmash_unread", "mark_0_mail_box^s"
+DOT_WIDE, DOT, DOT_EDGE = 48, 13, 3             # (the pane, the mark's radius and the dark ring round it, in the layout's units)
+DOT_RED, DOT_DARK = (235, 30, 40), (26, 10, 14)
+
+
+def unread_mark(w, h):
+    """The mark, RGBA: a red disc in a dark ring, clear beside it. The picture may have other sides than the square it is drawn in."""
+    out, fine = bytearray(), 4
+    for y in range(h):
+        for x in range(w):
+            far = [math.hypot(((x + (i + 0.5) / fine) / w - 0.5) * DOT_WIDE, ((y + (j + 0.5) / fine) / h - 0.5) * DOT_WIDE) for i in range(fine) for j in range(fine)]
+            solid, red = sum(d < DOT + DOT_EDGE for d in far), sum(d < DOT for d in far)
+            part = red / solid if solid else 0
+            out += bytes(round(a * part + b * (1 - part)) for a, b in zip(DOT_RED, DOT_DARK)) + bytes((255 * solid // len(far),))
+    return bytes(out)
+
+
+def add_unread(arc):
+    """The side bar's layout archive, as add_bar made it, with our red mark on the letter. Error: what is not as this knows it."""
+    f = Files(arc)
+    b = f.layout(BAR_OURS)
+    names, bodies = b.names(b"txl1"), b.materials()
+    at = b.pane("unread")[0]
+    pane, body = plain_picture(b, BAR_UNREAD, len(names), BAR_ICON)
+    pane[9], pane[44:84] = b.secs[at][9], b.secs[at][44:84]   # (where the game's own is: its origin, place, turn, scale and size)
+    struct.pack_into("<H", pane, MATERIAL, len(bodies))
+    b.set_materials(bodies + [body])
+    b.set_names(b"txl1", names + [f"osmash_sign_{UNREAD_SIGN}^u"])
+    b.secs[at:at] = [pane]
+    f.put(f"blyt/{BAR_OURS}.bflyt", b.write())
+    f.put(mb.TEXTURES, mb.coloured_after(bytearray(f.get(mb.TEXTURES)), BAR_LETTER_PICTURE, f"osmash_sign_{UNREAD_SIGN}^u", UNREAD_SIGN, unread_mark))
+    return sarc_write(f.files)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -3481,7 +3520,7 @@ def main(argv=None):
     elif args.cmd == "options":
         made = (add_options if args.plate else add_option_tiles)(data)
     elif args.cmd == "bar":
-        made = add_bar(add_rooms(data))
+        made = add_unread(add_bar(add_rooms(data)))
     elif args.cmd == "fps":
         made = add_fps_row(data)
     elif args.cmd == "sound":

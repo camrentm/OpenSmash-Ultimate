@@ -563,6 +563,8 @@ static DWORD WINAPI start_thread(LPVOID arg) {
     start_show();
 #ifdef _WIN32
     main_menu_watch();
+#else
+    for (;; Sleep(2000)) read_update();   /* (elsewhere the main menu is not followed: only which posts are read, for the side bar's mark) */
 #endif
     return 0;
 }

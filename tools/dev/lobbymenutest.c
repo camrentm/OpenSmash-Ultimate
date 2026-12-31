@@ -88,7 +88,7 @@
 /* ---- the main menu's OpenSmash button and row (hle_hid.c's part of it) --------------------------- */
 enum { B_A, B_B, B_X, B_Y, B_LEFT = 12, B_RIGHT = 14 }; /* (hle_hid.c's) */
 #include "../../runtime/hle_door.h"
-u64 gfx_door_seen[DOOR_COUNT], gfx_stat_presented; /* (gpu_texture.c's, the renderer's) */
+u64 gfx_door_seen[DOOR_COUNT], gfx_stat_presented; volatile u32 gfx_door_dot; /* (gpu_texture.c's, the renderer's) */
 static int signs = -1, sign_beside = -1;
 static void sign_drawn(void) {
     gfx_stat_presented += 4;                       /* (what was drawn before is out of sight) */

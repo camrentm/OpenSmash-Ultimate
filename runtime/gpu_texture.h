@@ -42,16 +42,24 @@ void texture_read(const TextureDesc *d, u64 guest, u32 layer, u32 level, u8 *out
  * picked one whichever renderer draws.
  * SSBU_MENU_LEVEL: the pictures of the Games & More level have the same sign with a number, 1 to 9, in its byte 9
  * (menu_button.py put_signs), those of OpenSmash's own row 10 to 14 (tools/menu_level.py), 17 to 24 those of
- * its places in the game's other screens (hle_door.h door_places), 25 to 28 those of its row in Options > Smash (door_row), 29 the six tiles of Options (door_wait); the button's own is number 0. Each number is
+ * its places in the game's other screens (hle_door.h door_places), 25 to 28 those of its row in Options > Smash (door_row), 29 the six tiles of Options (door_wait), 30 the red mark (below); the button's own is number 0. Each number is
  * kept by itself: two are drawn at once while one picture fades into the next. gfx_door_signs is 1 or less until a numbered one was read, so that a draw compares
  * one address as before. */
-#define DOOR_SIGNS 30                       /* (hle_door.h DOOR_COUNT) */
+#define DOOR_SIGNS 31                       /* (hle_door.h DOOR_COUNT) */
 #define DOOR_NUMBER 9                       /* (the byte of the sign that holds its number) */
 extern const unsigned char door_sign[16];   /* hle_door.h, in hle_hid.c */
 extern u64 gfx_door_guest[DOOR_SIGNS];      /* where each sign's picture lies; 0 not read yet */
 extern u64 gfx_door_seen[DOOR_SIGNS];       /* frames shown + 1 at its last use for a draw; 0 never */
 extern u32 gfx_door_signs;                  /* the highest number read so far, + 1 */
 extern u64 gfx_stat_presented;              /* (the renderer's: frames shown) */
+/* The red mark on the side bar's letter (tools/menu_level.py add_unread) is a picture that is always drawn, so that it lies and moves as the game's
+ * layout has it. Whether it is seen is ours (gfx_door_dot, from gpu_menu.c): texture_read gives it clear while every post is read. The game's
+ * memory stays as it is, so a renderer keeps with each texture the look it was read for and reads it again when texture_dot says another. */
+#define DOOR_DOT 30
+extern volatile u32 gfx_door_dot;           /* 1: a post is not read yet */
+static inline u32 texture_dot(u64 guest) {  /* 0: not that picture; else 1 clear, 2 red */
+    return gfx_door_signs > DOOR_DOT && guest == gfx_door_guest[DOOR_DOT] ? 1 + gfx_door_dot : 0;
+}
 static inline void texture_door_used(u64 guest) {
     for (u32 i = 0; i < gfx_door_signs; i++)
         if (guest == gfx_door_guest[i] && guest) gfx_door_seen[i] = gfx_stat_presented + 1;

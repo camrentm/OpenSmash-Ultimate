@@ -3860,6 +3860,7 @@ static VkImageView make_view(VkImage image, VkImageViewType type, VkFormat forma
 typedef struct Texture {
     u64 guest, size, sample_hash, seen, used, asked;
     u32 tic[8];
+    u32 dot;                     /* (texture_dot, as it was read) */
     int watched, stale, is3d, cube, is1d;
     u32 levels, layers;
     VkImageAspectFlags aspect;   /* (colour; depth for a depth texture read from guest memory) */
@@ -4172,13 +4173,14 @@ static VkImageView get_texture(const u32 *tic, u32 shader_type, float *scale, Su
     u64 size = is3d ? texture_3d_size(&d) : texture_layer_size(&d) * layers;
     int watch = watched(g, size);
     u64 sh = watch ? 0 : sample_hash(g, size);
+    const u32 dot = texture_dot(g);   /* (gpu_texture.h) */
     Texture *free_slot = NULL, *lru = NULL, *hit = texture_find(g, tic);
     if (hit) {
         if (watch && !hit->stale && hit->asked != gfx_stat_presented) {   /* (asked once a frame) */
             hit->asked = gfx_stat_presented;
             if (watch_written(hit->guest, hit->size, &hit->seen)) hit->stale = 1;
         }
-        if (watch ? !hit->stale : hit->sample_hash == sh) { hit->used = ++tick; got_texture = hit; texture_door_used(g); return texture_view(hit, shader_type); }
+        if ((watch ? !hit->stale : hit->sample_hash == sh) && hit->dot == dot) { hit->used = ++tick; got_texture = hit; texture_door_used(g); return texture_view(hit, shader_type); }
         free_slot = hit;
     } else
         for (u32 i = 0; i < ntextures; i++) {
@@ -4301,7 +4303,7 @@ static VkImageView get_texture(const u32 *tic, u32 shader_type, float *scale, Su
     gpu_time_point(c, "texture upload", total);
     free(regions);
     t->guest = g; t->size = size; t->watched = watch; t->stale = 0; t->asked = gfx_stat_presented;
-    memcpy(t->tic, tic, 32); t->sample_hash = sh; t->used = ++tick;
+    memcpy(t->tic, tic, 32); t->sample_hash = sh; t->dot = dot; t->used = ++tick;
     t->is1d = want1d; t->aspect = aspect;
     texture_door_used(g);   /* (gpu_texture.h: the OpenSmash button's preview) */
     if (depth24) vk_stat_depth_textures++;

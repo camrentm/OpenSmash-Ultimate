@@ -3103,6 +3103,10 @@ def menu_button(tree, on, table, folder, log, wanted=None):
                 try:
                     with_ours = ml.add_bar(with_ours)
                     labels.update(ml.BAR_TEXTS)
+                    try:
+                        with_ours = ml.add_unread(with_ours)
+                    except errors as e:
+                        less.append(f"the side bar: the letter shows no red mark for news not read yet ({str(e) or type(e).__name__})")
                 except errors as e:
                     unmade_bar = str(e) or type(e).__name__
                 if with_ours is not bar:

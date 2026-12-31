@@ -2344,6 +2344,7 @@ typedef struct Texture {
     u64 guest, size;
     u32 tic[8];
     u64 sample_hash;
+    u32 dot;               /* (texture_dot, as it was read) */
     int watched, stale;    /* in the write-watched alias area; written since it was read */
     u64 seen;              /* (the write watch's clock when it was read: watch_written) */
     int integer;           /* integer texels, as floats of the same bits (sampled nearest) */
@@ -2703,10 +2704,11 @@ static Bound get_texture(const u32 *tic, int type, int shadow) {
     u64 size = d.type == TIC_3D ? texture_3d_size(&d) : texture_layer_size(&d) * layers;
     int watch = watched(g, size);
     u64 sh = watch ? 0 : sample_hash(g, size);
+    const u32 dot = texture_dot(g);   /* (gpu_texture.h) */
     Texture *free_slot = NULL, *lru = NULL, *hit = texture_find(g, tic), *t;
     if (hit) {
         if (watch) texture_ask(hit);
-        if (watch ? !hit->stale : hit->sample_hash == sh) { hit->used = ++tick; t = hit; goto bind; }
+        if ((watch ? !hit->stale : hit->sample_hash == sh) && hit->dot == dot) { hit->used = ++tick; t = hit; goto bind; }
         free_slot = hit;   /* contents changed: rebuild in place */
     } else
         for (u32 i = 0; i < ntextures; i++) {   /* a new one: a free slot, else the least recently used */
@@ -2725,7 +2727,7 @@ static Bound get_texture(const u32 *tic, int type, int shadow) {
     if (watch) watch_written(g, size, &t->seen);   /* (before reading: a write meanwhile is news next frame) */
     if (!(t->tex = upload_texture(&d, g, &k, layers, levels))) { warn_texture(&d); t->guest = 0; return none; }
     t->guest = g; t->size = size; t->watched = watch; t->stale = 0; t->asked = gfx_stat_presented; t->integer = k.integer;
-    memcpy(t->tic, tic, 32); t->sample_hash = sh; t->used = ++tick;
+    memcpy(t->tic, tic, 32); t->sample_hash = sh; t->dot = dot; t->used = ++tick;
     gfx_stat_textures++;
     tex_keep_made(g, tic);
 bind:;
