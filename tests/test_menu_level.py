@@ -297,14 +297,21 @@ int main(void) {{
     assert(frame((u64[]){{0x2000, 0}}, 1) == 1 && opened == 2);          /* (the game's own row) */
     /* OpenSmash's button in Online > Smash: sign 18, the page of entry 5; a sign kept for another place does nothing */
     texture_door_read(0x6000, 18); texture_door_read(0x7000, 17); texture_door_read(0x8000, 21);
+    texture_door_read(0x9000, 19); texture_door_read(0xA000, 20);
     frame((u64[]){{0}}, 0);
     gfx_stat_presented += 60;            /* (the row is long gone: door_asked looks back that far) */
-    assert(frame((u64[]){{0x7000, 0x8000, 0}}, 1) == 1 && opened == 2 && door_asked() == PAGES_AT_BUTTON);
+    assert(frame((u64[]){{0x8000, 0}}, 1) == 1 && opened == 2 && door_asked() == PAGES_AT_BUTTON);
     frame((u64[]){{0x6000, 0}}, 0);
     assert(frame((u64[]){{0x6000, 0}}, 2) == 2);
     assert(frame((u64[]){{0x6000, 0}}, 1) == 0 && opened == 3 && at == PAGES_AT_ENTRY + 5 && door_asked() == PAGES_AT_ENTRY + 5);
     frame((u64[]){{0x4000, 0}}, 0);      /* (to the row and back to nothing: each says its own) */
     frame((u64[]){{0}}, 0);
+    static const struct {{ u64 where; int entry; }} places[] = {{{{0x7000, 1}}, {{0x9000, 3}}, {{0xA000, 4}}}};   /* (the Vault's; Options') */
+    for (int i = 0; i < 3; i++) {{
+        frame((u64[]){{places[i].where, 0}}, 0);
+        assert(frame((u64[]){{places[i].where, 0}}, 1) == 0 && opened == 4 + i && at == PAGES_AT_ENTRY + places[i].entry);
+        frame((u64[]){{0}}, 0);
+    }}
     return 0;
 }}'''
         with tempfile.TemporaryDirectory() as d:
@@ -326,7 +333,11 @@ int main(void) {{
                     "[menu] OpenSmash's button in Online > Smash is the picked one: A opens the page of entry 5",
                     "[menu] A on OpenSmash's button in Online > Smash: the page of entry 5 opens",
                     "[menu] OpenSmash's button in Online > Smash is no longer the picked one",
-                    "[menu] OpenSmash's row is open: A opens the page of its picked entry", "[menu] OpenSmash's row is no longer open"])
+                    "[menu] OpenSmash's row is open: A opens the page of its picked entry", "[menu] OpenSmash's row is no longer open"]
+                    + [line for where, n in (('Vault > Replays', 1), ('Options (controls)', 3), ('Options (settings)', 4)) for line in (
+                        f"[menu] OpenSmash's button in {where} is the picked one: A opens the page of entry {n}",
+                        f"[menu] A on OpenSmash's button in {where}: the page of entry {n} opens",
+                        f"[menu] OpenSmash's button in {where} is no longer the picked one")])
 
 
 class ModsUse(unittest.TestCase):

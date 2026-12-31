@@ -14,7 +14,7 @@
  * preview, 1 to 9 the pictures of the game's own Games & More row, 10 to 16 those of OpenSmash's row, one for each of its
  * entries. The last seven are in no picture of the game's, so one of them drawn says that the row is ours and which entry is
  * picked, whoever opened what before: then A is taken as on the button, and opens the launcher's page for that entry
- * (gpu_pages.h PAGES_AT_ENTRY). 18 is a button of ours in a screen of the game's, Online > Smash (door_places): it
+ * (gpu_pages.h PAGES_AT_ENTRY). 17 to 20 are buttons of ours in screens of the game's (door_places): each
  * opens the page of an entry of the row, so the launcher need not know from where. B, and everything else, stays the game's. In
  * the game's own row nothing is taken. Under "text" our row has the game's pictures and no sign, so A goes to the game, whose
  * call for the shop opens the pages. */
@@ -25,9 +25,11 @@ extern u64 gfx_stat_presented;
 void menu_request_open_at(int at); /* gpu_menu.c */
 enum { DOOR_ENTRY = 9, DOOR_ENTRIES = 7,     /* (the sign of entry n is DOOR_ENTRY + n: tools/menu_button.py ROW_SIGN) */
        DOOR_COUNT = 22 };                    /* (gpu_texture.h DOOR_SIGNS) */
-/* The buttons in the game's own screens: sign, the row's entry whose page it opens, the place's name for the log. 17 and 19 to 21
- * are read as signs and told, but nothing opens for them: they are kept for more places. */
-static const struct { u8 sign, entry; const char *where; } door_places[] = {{18, 5, "Online > Smash"}};   /* (tools/menu_level.py ONLINE_SIGN) */
+/* The buttons in the game's own screens: sign, the row's entry whose page it opens, the place's name for the log
+ * (tools/menu_level.py VAULT_SIGN, ONLINE_SIGN). No picture has 19 or 20 yet: they are for two buttons in Options, which are not
+ * made (menu_level.py says why). 21 is read as a sign and told, but nothing opens for it: it is kept for one more place. */
+static const struct { u8 sign, entry; const char *where; } door_places[] = {
+    {17, 1, "Vault > Replays"}, {18, 5, "Online > Smash"}, {19, 3, "Options (controls)"}, {20, 4, "Options (settings)"}};
 enum { DOOR_PLACES = sizeof door_places / sizeof *door_places };
 
 static int door_drawn_in(u32 sign, u64 frames) { return gfx_door_seen[sign] && gfx_stat_presented + 1 - gfx_door_seen[sign] <= frames; }

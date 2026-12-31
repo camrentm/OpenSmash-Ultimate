@@ -46,7 +46,7 @@ NAME, HELP = "OpenSmash", "Replays, mods, controls and more"
 BC4_UNORM = 0x1D01
 BC5_UNORM, BC7_SRGB = 0x1E01, 0x2006
 GLOW = 155                                      # the shadow's strongest value (the game's own reaches it)
-VERSION = 6                                     # (tools/mods.py makes the files again when this changes)
+VERSION = 7                                     # (tools/mods.py makes the files again when this changes)
 
 
 # ---- the picture -----------------------------------------------------------------------------------
@@ -340,6 +340,29 @@ def strip(w, h):
     return _marked(w, h, lambda px, py: px < CORNER and (CORNER - px - 0.5) ** 2 + max(CORNER - py - 0.5, CORNER - (h - py) + 0.5, 0) ** 2 > CORNER ** 2)
 
 
+def card(w, h):
+    """The upright preview of the Vault's replay window, which has room on every side: all four corners are round."""
+    return _marked(w, h, lambda px, py: max(CORNER - px - 0.5, CORNER - (w - px) + 0.5, 0) ** 2 + max(CORNER - py - 0.5, CORNER - (h - py) + 0.5, 0) ** 2
+                   > CORNER ** 2)
+
+
+RIM = 20
+
+
+def rimmed_icon(number, w, h):
+    """An icon with a dark soft rim, `w` x `h` RGBA bytes: for the replay window's picked button, whose pictures are RIM larger on each
+    side than those of the button that is not picked. That the room is for a rim, and how light the button is then, is not seen."""
+    inner = icon(number, w - 2 * RIM, h - 2 * RIM)
+    row = w - 2 * RIM
+    alpha = bytearray(w * h)
+    for y in range(h - 2 * RIM):
+        alpha[(y + RIM) * w + RIM:(y + RIM) * w + RIM + row] = inner[y * row:(y + 1) * row]
+    out = bytearray()
+    for a, g in zip(alpha, soften(alpha, w, h, RIM // 7, 2)):
+        out += bytes(GROUND[c] + (WHITE[c] - GROUND[c]) * a // 255 for c in range(3)) + bytes((max(a, min(255, 4 * g)),))
+    return bytes(out)
+
+
 # ---- colour in 4x4 blocks (BC7, mode 6 only: two RGBA ends of 7 bits and a shared low bit, 16 four-bit picks) ---
 BC7_WEIGHTS = (0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64)
 
@@ -468,7 +491,8 @@ SIGN = _mark_block()
 # while a beaten challenger waits for another fight, so the level's other eight are what a player sees as a rule:
 #   1 Classic Mode, 2 amiibo, 4 Stage Builder, 5 Home-Run Contest, 6 Mii Fighter, 7 Mob Smash, 8 Training, 9 VR.
 # OpenSmash's own row (tools/menu_level.py) has pictures of its own with ROW_SIGN + n, n = 1..7, which nothing else shows; its
-# button in Online > Smash has 18 (menu_level.py ONLINE_SIGN). 17 and 19 to 21 are kept for more (runtime/hle_door.h).
+# button in Online > Smash has 18 and the one in Vault > Replays 17 (menu_level.py ONLINE_SIGN, VAULT_SIGN). 19 to 21 are kept for more
+# (runtime/hle_door.h).
 LEVEL_PREVIEWS = tuple(f"other_top_preview_{n}^u" for n in ("standard", "amiibo", "challengers", "edit_stage", "homerun",
                                                             "make_miifighter", "sparring", "training", "vr"))
 
@@ -543,24 +567,27 @@ def put_picture(bntx, name, draw, fmt=BC4_UNORM):
     bntx[at:at + size] = to_block_linear(blocks, (w + 3) // 4 * block, (h + 3) // 4, bh)
 
 
-def picture_like(bntx, like, number, large=False, flat=False):
+def picture_like(bntx, like, number, large=False, draw=None, rim=False):
     """The bytes of a new picture of the size and format of the picture `like`: entry `number`'s icon, or (large) its
-    row_preview with its sign, or (flat) the strip with the sign `number`, which no entry has to do with. An icon is white with the
-    drawing as its alpha: a BC4 one is its alpha alone, a BC5 one white and alpha, as the menu's own icons of those formats are."""
+    row_preview with its sign, or (draw: strip, card) that drawing with the sign `number`, which no entry has to do with. An icon is
+    white with the drawing as its alpha: a BC4 one is its alpha alone, a BC5 one white and alpha, as the menu's own icons of those
+    formats are; rim: one in colour has a dark rim (rimmed_icon)."""
     found = textures(bntx).get(like)
     fmt = found[0] if found else 0
-    if (large or flat) and fmt != BC7_SRGB or fmt not in (BC4_UNORM, BC5_UNORM, BC7_SRGB):
+    if (large or draw) and fmt != BC7_SRGB or fmt not in (BC4_UNORM, BC5_UNORM, BC7_SRGB):
         raise Error(f"the picture {like} is " + (f"of another format ({fmt:#x})" if found else "not there"))
     _name, w, h, levels, bh, _at, size = like, *found[1:]
     block = 8 if fmt == BC4_UNORM else 16
     row, rows = (w + 3) // 4 * block, (h + 3) // 4
     if levels != 1 or w < 16 or h < 16 or size != _level(row, rows, bh)[1]:
         raise Error(f"the picture {like} is not as the game's is ({w} x {h}, {levels} levels, {size} bytes)")
-    if flat:
-        blocks = sign(number) + bc7_encode(strip(w, h), w, h)[16:]
+    if draw:
+        blocks = sign(number) + bc7_encode(draw(w, h), w, h)[16:]
     elif large:
         blocks = bc7_encode(row_preview(number, w, h), w, h)
         blocks = (sign(ROW_SIGN + number) if number else blocks[:16]) + blocks[16:]
+    elif rim and fmt == BC7_SRGB and min(w, h) > 4 * RIM:
+        blocks = bc7_encode(rimmed_icon(number, w, h), w, h)
     else:
         alpha = icon(number, w, h)
         if fmt == BC7_SRGB:
@@ -803,6 +830,10 @@ WORDS = {
     "Way to\nplay": {"es": "Forma\nde jugar", "fr": "Façon\nde jouer", "ko": "플레이\n방식"},
     "News": {"de": "News"},
     "Private room": {"ja": "プライベート\nルーム"},
+    # (in the game's replay window, beside its own replays: whose they are; on one line, and Spanish short enough for it)
+    "OpenSmash replays": {
+        "de": "OpenSmash-Replays", "es": "Replays OpenSmash", "fr": "Replays OpenSmash", "ja": "OpenSmashリプレイ",
+        "ko": "OpenSmash 리플레이", "zh-CN": "OpenSmash回放"},
 }
 
 
@@ -820,31 +851,33 @@ def say(text, language, words):
     return WORDS.get(text, {}).get(language) or words.get(text.replace("\n", " ")) or text
 
 
-def text_patch(more=(), region=None):
-    """The two texts, and `more` (label, text) of the row (tools/menu_level.py), as a patch of msg_menu.msbt (.xmsbt:
-    tools/msbt.py, ARCropolis) in `region`'s language."""
+def text_patch(more=(), region=None, button=True):
+    """The two texts (button: without it not these), and `more` (label, text) of the row (tools/menu_level.py), as a patch of
+    msg_menu.msbt (.xmsbt: tools/msbt.py, ARCropolis) in `region`'s language."""
     language = LANGUAGE_OF.get(region)
     words = catalog(language) if language else {}
     entries = "".join(f'\t<entry label="{label}">\n\t\t<text>{escape(say(text, language, words))}</text>\n\t</entry>\n'
-                      for label, text in ((NAME_LABEL, NAME), (HELP_LABEL, HELP), *more))
+                      for label, text in (*(((NAME_LABEL, NAME), (HELP_LABEL, HELP)) if button else ()), *more))
     return ('<?xml version="1.0" encoding="utf-16"?>\n<xmsbt>\n' + entries + "</xmsbt>\n").encode("utf-16")
 
 
-def text_files(more=(), regions=()):
+def text_files(more=(), regions=(), button=True):
     """[(data.arc path, text_patch)]: one for each of `regions`, none beside them for all (ARCropolis has no order between a
     region's patch and a general one); without regions the one for a game with a single text."""
     stem, ext = os.path.splitext(TEXT)
-    return [(f"{stem}+{r}{ext}", text_patch(more, r)) for r in regions] or [(TEXT, text_patch(more))]
+    return [(f"{stem}+{r}{ext}", text_patch(more, r, button)) for r in regions] or [(TEXT, text_patch(more, None, button))]
 
 
 def write_mod(folder, layout, level=False, more=None, regions=()):
-    """The button's files into `folder`. level: with the signs of the Games & More level's pictures; more: what adds to the layout
-    and says what goes with it, (the layout) -> (the layout, its texts, [(path, bytes)] of the menu's joined scripts)
-    (tools/mods.py menu_button); regions: the regions the game has texts for."""
-    made_layout, texts, scripts = make_layout(layout, level), (), ()
+    """The button's files into `folder`. layout: the main menu's; None: no button, only what `more` gives. level: with the signs of
+    the Games & More level's pictures; more: what adds to the layout and says what goes with it, (the layout) -> (the layout, its
+    texts, [(path, bytes)] of the menu's joined scripts and other screens' layouts) (tools/mods.py menu_button); regions: the
+    regions the game has texts for."""
+    made_layout, texts, others = None if layout is None else make_layout(layout, level), (), ()
     if more:
-        made_layout, texts, scripts = more(made_layout)
-    made = [(LAYOUT, made_layout), *text_files(texts, regions), *scripts]
+        made_layout, texts, others = more(made_layout)
+    made = [(LAYOUT, made_layout)] if layout is not None else []
+    made += [*text_files(texts, regions, layout is not None), *others] if made or others else []
     for path, data in made:
         out = os.path.join(folder, *path.split("/"))
         os.makedirs(os.path.dirname(out), exist_ok=True)

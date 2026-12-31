@@ -2729,6 +2729,22 @@ def menu_level_wanted(env=None):
     return asked if asked in ("control", "row", "text", "alone") else "1" if asked[:1] == "1" else ""
 
 
+def menu_layout(tree, on, table, path):
+    """(the layout archive at `path`: a turned-on mod's own copy of it, the last one, as it would win, or the game's; that copy's file,
+    None for the game's). (None, None): the game has none."""
+    base = None
+    for name in on:
+        for root in find_roots(os.path.join(tree.mods, name)) or [os.path.join(tree.mods, name)]:
+            own = os.path.join(root, *path.split("/"))
+            if os.path.isfile(own):
+                base = own
+    if base:
+        with open(base, "rb") as f:
+            return f.read(), base
+    targets = table.file_targets(path)
+    return (table.original(*targets[0]) if targets else None), None
+
+
 def menu_script(tree, on, table, path):
     """The game's own script at `path`. Error: a turned-on mod has one of its own there (left alone), or there is none."""
     import menu_level as ml
@@ -2764,28 +2780,18 @@ def menu_button(tree, on, table, folder, log, wanted=None):
     made into `folder` from the game's main menu layout, or a turned-on mod's own copy of it (the last one, as it
     would win); kept there and made again when what it is made from changes. Only under SSBU_SHOP_MENU=1: else
     nothing is made and the folder goes. A layout the tool does not know (a mod's with other pictures) is left
-    as it is, the button too. SSBU_MENU_LEVEL adds scripts, signs, the button's own row and a button in Online > Smash
-    (tools/menu_level.py); each of the last two is made by itself, and one that can't be is left out, said why. Without the
-    row the button opens the pages. [(data.arc path, file)] of the files made."""
+    as it is, the button too. SSBU_MENU_LEVEL adds scripts, signs, the button's own row, a button in Online > Smash and one
+    in Vault > Replays (tools/menu_level.py), whose window is a layout of its own; each of the last three is made by itself, and one
+    that can't be is left out, said why. Without the row the button opens the pages, and without the button there is still the one
+    in Vault > Replays. [(data.arc path, file)] of the files made."""
     import menu_button as mb
     if not (menu_button_wanted() if wanted is None else wanted):
         shutil.rmtree(folder, ignore_errors=True)
         return []
-    base = None
-    for name in on:
-        for root in find_roots(os.path.join(tree.mods, name)) or [os.path.join(tree.mods, name)]:
-            own = os.path.join(root, *mb.LAYOUT.split("/"))
-            if os.path.isfile(own):
-                base = own
-    if base:
-        with open(base, "rb") as f:
-            layout = f.read()
-    else:
-        targets = table.file_targets(mb.LAYOUT)
-        if not targets:
-            log("the OpenSmash button: the game has no main menu layout here, so its shop button stays as it is")
-            return []
-        layout = table.original(*targets[0])
+    layout, base = menu_layout(tree, on, table, mb.LAYOUT)
+    if layout is None:
+        log("the OpenSmash button: the game has no main menu layout here, so its shop button stays as it is")
+        return []
     import menu_level as ml
     errors = (mb.Error, struct.error, ValueError, IndexError)
     level = menu_level_wanted()
@@ -2797,7 +2803,16 @@ def menu_button(tree, on, table, folder, log, wanted=None):
             online = ml.join_online(menu_script(tree, on, table, ml.ONLINE_SCRIPT))
         except errors as e:
             no_script = str(e) or type(e).__name__
-    texts = tuple(dict((ml.TEXTS if own_row else ()) + (ml.ONLINE_TEXTS if online else ())).items())
+    vault, window, no_window = None, None, ""   # (the same of Vault > Replays, and that window's layout)
+    if level == "1":
+        try:
+            window, _own = menu_layout(tree, on, table, ml.VAULT_LAYOUT)
+            if window is None:
+                raise ml.Error("the game has no such window here")
+            vault = ml.join_vault(menu_script(tree, on, table, ml.VAULT_SCRIPT))
+        except errors as e:
+            no_window = str(e) or type(e).__name__
+    texts = tuple(dict((ml.TEXTS if own_row else ()) + (ml.ONLINE_TEXTS if online else ()) + (ml.VAULT_TEXTS if vault else ())).items())
     # (the regions the game has a text for; none for one text for all: each gets the patch in its own language, whichever is played)
     regions = sorted({r for _f, _d, rs in table.region_targets(os.path.splitext(mb.TEXT)[0] + ".msbt") for r in rs or () if r in REGIONS})
     key = hashlib.sha1(layout + str(mb.VERSION).encode())
@@ -2809,27 +2824,31 @@ def menu_button(tree, on, table, folder, log, wanted=None):
         key.update(f" row {ml.VERSION}".encode())
     if online:
         key.update(f" online {ml.VERSION}".encode() + online)
+    if vault:
+        key.update(f" vault {ml.VERSION}".encode() + vault + window)
     key = key.hexdigest()
-    # (made.txt: the key, a line for each file made, "# why" when the row was not and "#@ why" when Online's button was not, "#: "
-    # what is told of the row)
+    # (made.txt: the key, a line for each file made, "# why" when the row was not, "#@ why" when Online's button was not, "#% why" when
+    # the Vault's was not and "#! why" when the button itself was not, "#: " what is told of the row, "#+ " of the Vault's)
     stamp = os.path.join(folder, "made.txt")
     try:
         with open(stamp, encoding="utf-8") as f:
             was, *lines = f.read().splitlines()
-        why, no_online = (next((line[len(m):] for line in lines if line.startswith(m)), "") for m in ("# ", "#@ "))
+        why, no_online, no_vault, no_button, room = (
+            next((line[len(m):] for line in lines if line.startswith(m)), "") for m in ("# ", "#@ ", "#% ", "#! ", "#+ "))
         notes = [line[3:] for line in lines if line.startswith("#: ")]
         made = [line for line in lines if not line.startswith("#")]
         same = was == key and bool(made) and all(os.path.isfile(os.path.join(folder, *p.split("/"))) for p in made)
     except (OSError, ValueError):
         same = False
     if not same:
-        why, no_online, notes = "", "", []
+        why, no_online, no_vault, no_button, room, notes = "", "", "", "", "", []
 
         def more(arc):
-            """The row, then Online's button, into the layout: each a whole step that is done or not."""
-            nonlocal why, no_online
-            labels, files = {}, [] if own_row else list(scripts)
-            if own_row:
+            """The row, then Online's button, into the layout (None: only what does not lie in it), and the Vault's into its own: each a
+            whole step that is done or not."""
+            nonlocal why, no_online, no_vault, room
+            labels, files = {}, [] if own_row or arc is None else list(scripts)
+            if own_row and arc is not None:
                 try:
                     arc = ml.add_row(arc, level != "text", notes.append)
                     labels.update(ml.TEXTS)
@@ -2837,34 +2856,58 @@ def menu_button(tree, on, table, folder, log, wanted=None):
                 except errors as e:
                     why = str(e) or type(e).__name__
                     notes.clear()
-            if online:
+            if online and arc is not None:
                 try:
                     arc = ml.add_online(arc)
                     labels.update(ml.ONLINE_TEXTS)
                     files.append((ml.ONLINE_SCRIPT, online))
                 except errors as e:
                     no_online = str(e) or type(e).__name__
+            if vault:
+                try:
+                    said = []
+                    files.append((ml.VAULT_LAYOUT, ml.add_vault(window, said.append)))
+                    files.append((ml.VAULT_SCRIPT, vault))
+                    labels.update(ml.VAULT_TEXTS)
+                    room = said[0]
+                except errors as e:
+                    no_vault = str(e) or type(e).__name__
             return arc, tuple(labels.items()), files
         shutil.rmtree(folder, ignore_errors=True)
         try:
             made = mb.write_mod(folder, layout, bool(level), more, regions)
-        except errors as e:
+        except errors as e:   # (a main menu this does not know: what lies in it is not made, the Vault's window is another file)
             shutil.rmtree(folder, ignore_errors=True)
-            log(f"the OpenSmash button: left as the shop button ({e})")
+            no_button, made = str(e) or type(e).__name__, []
+            why = no_online = no_vault = room = ""
+            notes.clear()
+            if vault:
+                try:
+                    made = mb.write_mod(folder, None, bool(level), more, regions)
+                except errors as again:
+                    no_vault = str(again) or type(again).__name__
+                    shutil.rmtree(folder, ignore_errors=True)
+        if not made:
+            log(f"the OpenSmash button: left as the shop button ({no_button})")
+            if vault:
+                log(f"the main menu's Vault > Replays: no button of OpenSmash's there, the window stays as it is (SSBU_MENU_LEVEL: {no_vault})")
             return []
         with open(stamp, "w", encoding="utf-8") as f:
-            f.write("\n".join([key, *made] + [m + t for m, t in (("# ", why), ("#@ ", no_online)) if t] + [f"#: {n}" for n in notes]) + "\n")
+            f.write("\n".join([key, *made] + [m + t for m, t in (("# ", why), ("#@ ", no_online), ("#% ", no_vault), ("#! ", no_button), ("#+ ", room)) if t] + [f"#: {n}" for n in notes]) + "\n")
     if why:
         log(f"the OpenSmash button's own row: not made, the button opens its pages (SSBU_MENU_LEVEL: {why})")
     for note in notes:
         log(f"the OpenSmash button's own row: {note}")
     if level == "1":
-        no_online = no_script or no_online
+        no_online = no_script or no_online or no_button
         log(f"the main menu's Online > Smash: no button of OpenSmash's there, the screen stays as it is (SSBU_MENU_LEVEL: {no_online})" if no_online else
             "the main menu's Online > Smash: OpenSmash's button \"Private room\" is made for the place of the game's event button, "
             "seen while the game has no event on (SSBU_MENU_LEVEL=1)")
-    log("the main menu's shop button: OpenSmash's name and picture (SSBU_SHOP_MENU=1)"
-        + (f" (on {os.path.relpath(base, tree.mods)})" if base else ""))
+        no_vault = no_window or no_vault
+        log(f"the main menu's Vault > Replays: no button of OpenSmash's there, the window stays as it is (SSBU_MENU_LEVEL: {no_vault})" if no_vault else
+            f"the main menu's Vault > Replays: OpenSmash's button \"OpenSmash replays\" is made as the second entry, {room} (SSBU_MENU_LEVEL=1)")
+    log(f"the OpenSmash button: left as the shop button ({no_button})" if no_button else
+        "the main menu's shop button: OpenSmash's name and picture (SSBU_SHOP_MENU=1)" + (f" (on {os.path.relpath(base, tree.mods)})" if base else ""))
     return [(p, os.path.join(folder, *p.split("/"))) for p in made]
 
 

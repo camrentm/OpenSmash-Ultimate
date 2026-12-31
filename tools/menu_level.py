@@ -7,13 +7,16 @@ Usage:
   menu_level.py join <main_menu_layer_online_melee.lc> <out.lc>
   menu_level.py row <layout.arc> <out.arc> [--no-pictures]           what tools/mods.py does under SSBU_MENU_LEVEL
   menu_level.py online <layout.arc> <out.arc>
+  menu_level.py join <main_menu_layer_replay.lc> <out.lc>
+  menu_level.py vault <the replay window's layout.arc> <out.arc>
 
 An experiment, only with SSBU_SHOP_MENU=1. SSBU_MENU_LEVEL is
   control   the menu's top script joined to ours, which changes nothing: whether the game takes a joined script at all;
   row       A on the OpenSmash button opens the game's own Games & More row, nothing in it changed;
   text      it opens OpenSmash's row, with the game's own pictures in it (no picture is added to the layout);
-  1         OpenSmash's row, with its own pictures, and a button of ours in the game's Online > Smash (below);
-  alone     the row as with 1, without that button.
+  1         OpenSmash's row, with its own pictures, and a button of ours in the game's Online > Smash and one in its
+            Vault > Replays (below);
+  alone     the row as with 1, without those buttons.
 
 The scripts. The menu's top row is a compiled Lua 5.3 script that returns a table; its function `initialize` lists the
 row's buttons in self.button_table: five of them open a level of the menu (`state`), the shop's calls a function
@@ -92,7 +95,31 @@ the same layout (add_online), and one more entry in the tables of that screen's 
       return result
     end
 
-It is made by itself: what stops it does not stop the row, nor the other way round (tools/mods.py menu_button).
+Vault > Replays is a small window of three entries, a layout archive of its own (VAULT_LAYOUT), with a script of the same kind as the
+rows'. Ours is a fourth entry, "OpenSmash replays", under the game's Replay Data (add_vault, join_vault): one more part that uses a
+copy of the window's button, and a preview picture beside the game's three, whose first block is the sign, as in Online > Smash. The
+window has no place left: an animation without movement (lay_01) says where the three lie. Ours (lay_os) is made of its numbers:
+all four in the height the three have now, from the upper edge of the first one's cursor to the lower edge of the last one's, so
+smaller and closer (vault_places): 0.81 of the size, reckoned with one player's files. The game's three keep their panes; only the
+script asks for our animation in the place of theirs, and where our button is not in the layout it asks for theirs:
+
+    layer.setup_selector = function(self, ...)
+      local ours = self.button_table[button.COLLECTION_REPLAY_OSMASH]
+      if ours then common.play_animation(self.layout_view, "lay_os") else return setup_selector(self, ...) end
+    end
+
+So a setup_selector that does anything else than play lay_01 is refused (join_vault).
+
+Each of the two is made by itself: what stops one does not stop the row or the other, nor the other way round (tools/mods.py
+menu_button).
+
+Options (option_top) gets no button of ours. Its script is not a layer with tables: it has one function, main(), for all the time the
+screen is open, which keeps its selector in a local of its own, gives it six buttons one by one with numbers the game's program
+names (BUTTON_ID_..), and leaves the number of the decided one in the global `result` for the program. So there is no table to add
+an entry to, no function of a button to call, and what the program does with a number of ours is not known: at worst A leaves the
+screen for nowhere. Its six buttons fill it (three high, two wide), no animation says where they lie, and a picked one shows no picture
+the others do not, so a sign would have no place either. The signs 19 and 20 are kept for it (runtime/hle_door.h), and
+tools/dev/main_menu_probe.py --scene option --full tells what is known of it.
 
 The player's PC has no Lua compiler, so our functions are put together here, instruction by instruction, and the
 player's script goes in between byte for byte: a function in our main function, the way luac's joined scripts hold theirs.
@@ -119,9 +146,11 @@ from css_layout import PANES, Error, pane_name, sarc_read, sarc_write, sections 
 SCRIPT = "ui/script/menu/main/main_menu_layer_top.lc"
 OTHER_SCRIPT = "ui/script/menu/main/main_menu_layer_other.lc"
 ONLINE_SCRIPT = "ui/script/menu/main/main_menu_layer_online_melee.lc"
+VAULT_SCRIPT = "ui/script/menu/main/main_menu_layer_replay.lc"
+VAULT_LAYOUT = "ui/layout/menu/colle_popup/colle_popup/layout.arc"
 LEVELS = ("control", "row", "text", "alone", "1")   # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
 ROWS = LEVELS[2:]                               # (those with a row of our own)
-VERSION = 5                                     # (tools/mods.py makes the files again when this changes)
+VERSION = 6                                     # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
 
 # OpenSmash's entries in the row, in their order: the button's name in the game's script (which slot it is), its pane there,
@@ -154,6 +183,16 @@ ONLINE_ID = 5                                   # (the button's number in that s
 ONLINE_NAMES = ("initialize", "setup_selector", "button", "add_id", "ONLINE_MELEE", "ONLINE_MELEE_CONVENTION", "button_table", "footer_table",
                 "preview_table", "label", "tag", "parts", "layout_view", "get_parts", "selector_parts", "selector", "get_button",
                 "set_selectable", "set_decidable", "prg_func", "is_enable_online_convention", "common", "play_animation", "show", "hide")
+
+# Our button in Vault > Replays: "Replays" alone would be one more of the game's own there (Replay Data, Videos, Edit Video), so it says
+# whose they are. The help line is the Replays entry's. The label's name goes into the place of mnu_replay_movie_edit, no longer.
+VAULT_SIGN, VAULT_ENTRY = 17, 1
+VAULT_NAME, VAULT_HELP = "mnu_osm_vault_replays", f"mnu_osm_help_{ENTRIES[VAULT_ENTRY - 1][4]}"
+VAULT_TEXTS = ((VAULT_NAME, "OpenSmash replays"), (VAULT_HELP, ENTRIES[VAULT_ENTRY - 1][6]))
+VAULT_PANE, VAULT_TAG, VAULT_BUTTON_ID, VAULT_ID = "set_parts_btn_osmash", "preview_os", "COLLECTION_REPLAY_OSMASH", 4
+VAULT_LAY, VAULT_OUR_LAY = "lay_01", "lay_os"   # (the window's arrangement of three, ours of four)
+VAULT_NAMES = ("initialize", "setup_selector", "button", "add_id", "COLLECTION_REPLAY", "button_table", "footer_table", "preview_table",
+               "label", "tag", "parts", "layout_view", "common", "play_animation", VAULT_LAY)
 
 
 # ---- reading a compiled script (the probe uses this too) ---------------------------------------------------------
@@ -474,14 +513,15 @@ def pick_the_row(original, sizes):
     return w.dump(1, 4, sizes, theirs_and_globals(original))
 
 
-def online_initialize(original, sizes):
-    """The Online > Smash layer's `initialize`: our button in its tables, when the layout has it. The game's own button there has
-    no help pages either (howto_table), so ours needs none."""
+def one_more_button(through, parent, number, button_id, entries, original, sizes):
+    """The `initialize` of a layer of the game's: our button in its tables, when the layout has it. through: how its pane is reached from
+    self.layout_view, by name (None: by self.selector_parts); parent, number, button_id: the button's name and number there;
+    entries: (table, field, value). The buttons ours are made after have no help pages, or are not asked for them (howto_table)."""
     w = Writer()
     w.call_theirs()
     skips = []
     w(GETTABLE, 2, 0, w.k("layout_view"))
-    for name in (None, ONLINE_PANE):            # (the screen's part, by self.selector_parts; our button's in it)
+    for name in through:
         w(SELF, 2, 2, w.k("get_parts"))
         if name:
             w.code.append(wide(LOADK, 4, w.k(name) & ~K))
@@ -493,11 +533,11 @@ def online_initialize(original, sizes):
         w.code.append(0)
     w(GETTABUP, 2, 1, w.k("button"))
     w(SELF, 3, 2, w.k("add_id"))
-    for at, value in ((5, "ONLINE_MELEE"), (6, "OSMASH"), (7, ONLINE_ID)):
+    for at, value in ((5, parent), (6, "OSMASH"), (7, number)):
         w.code.append(wide(LOADK, at, w.k(value) & ~K))
     w(CALL, 3, 5, 1)
-    w(GETTABLE, 2, 2, w.k(ONLINE_BUTTON_ID))    # (2: our button's number; 3: a table of the screen's; 4: our entry in it)
-    for table, field, value in (("button_table", "parts", ONLINE_PANE), ("footer_table", "label", ONLINE_HELP), ("preview_table", "tag", ONLINE_TAG)):
+    w(GETTABLE, 2, 2, w.k(button_id))           # (2: our button's number; 3: a table of the screen's; 4: our entry in it)
+    for table, field, value in entries:
         w(GETTABLE, 3, 0, w.k(table))
         w(NEWTABLE, 4)
         w(SETTABLE, 4, w.k(field), w.k(value))
@@ -509,6 +549,46 @@ def online_initialize(original, sizes):
         w.code[at] = jump(len(w.code) - at - 1)
     w.give()
     return w.dump(1, 8, sizes, theirs_and_globals(original), [ask_for_the_shop(sizes)])
+
+
+def online_initialize(original, sizes):
+    """The Online > Smash layer's `initialize`."""
+    return one_more_button((None, ONLINE_PANE), "ONLINE_MELEE", ONLINE_ID, ONLINE_BUTTON_ID, (
+        ("button_table", "parts", ONLINE_PANE), ("footer_table", "label", ONLINE_HELP), ("preview_table", "tag", ONLINE_TAG)), original, sizes)
+
+
+def vault_initialize(original, sizes):
+    """The replay window's `initialize`."""
+    return one_more_button((VAULT_PANE,), "COLLECTION_REPLAY", VAULT_ID, VAULT_BUTTON_ID, (
+        ("button_table", "parts", VAULT_PANE), ("footer_table", "label", VAULT_HELP), ("preview_table", "tag", VAULT_TAG)), original, sizes)
+
+
+def vault_setup(original, sizes):
+    """The replay window's `setup_selector`: the four in their places, or, without our button, what the game's own does. Not both: two
+    animations that move the same panes in one moment, and which of them stays is not known."""
+    w = Writer()
+    w(GETTABUP, 1, 1, w.k("button"))
+    w(GETTABLE, 1, 1, w.k(VAULT_BUTTON_ID))
+    skips = []
+    w(TEST, 1, 0, 0)
+    skips.append(len(w.code))
+    w.code.append(0)
+    w(GETTABLE, 2, 0, w.k("button_table"))
+    w(GETTABLE, 2, 2, 1)
+    w(TEST, 2, 0, 0)
+    skips.append(len(w.code))
+    w.code.append(0)
+    w(GETTABUP, 1, 1, w.k("common"))
+    w(GETTABLE, 1, 1, w.k("play_animation"))
+    w(GETTABLE, 2, 0, w.k("layout_view"))
+    w.code.append(wide(LOADK, 3, w.k(VAULT_OUR_LAY) & ~K))
+    w(CALL, 1, 3, 1)
+    w(RETURN, 0, 1)
+    for at in skips:
+        w.code[at] = jump(len(w.code) - at - 1)
+    w.call_theirs()
+    w.give()
+    return w.dump(1, 5, sizes, theirs_and_globals(original))
 
 
 def online_setup(original, sizes):
@@ -564,6 +644,11 @@ def every_name(f):
     return names.union(*map(every_name, f.functions))
 
 
+def functions_of(f):
+    """A script's function and all that are in it."""
+    return [f] + [g for h in f.functions for g in functions_of(h)]
+
+
 def join_with(data, names, ours):
     """The compiled script `data` with ours around it. ours: [(the function of its table, what makes ours in its place)].
     Error: not a script this knows, or one without `names`."""
@@ -616,6 +701,15 @@ def join_online(data):
     return join_with(data, ONLINE_NAMES, [("initialize", online_initialize), ("setup_selector", online_setup)])
 
 
+def join_vault(data):
+    """The replay window's script, with OpenSmash's button in it (1)."""
+    joined = join_with(data, VAULT_NAMES, [("initialize", vault_initialize), ("setup_selector", vault_setup)])
+    plays = [f for f in functions_of(read_script(data)) if VAULT_LAY in f.constants]
+    if len(plays) != 1 or plays[0].functions or sorted(map(str, plays[0].constants)) != sorted(("common", "play_animation", "layout_view", VAULT_LAY)):
+        raise Error(f"its arrangement {VAULT_LAY} is not played as this knows it")
+    return joined
+
+
 # ---- the row in the layout ----------------------------------------------------------------------------------------------
 MENU, ROW, PREVIEW, HEADER = "main_menu", "other_top", "other_top_preview", "main_menu_lct_header_title"
 OUR_ROW, OUR_PREVIEW, OUR_HEADER, OUR_BUTTON = "osm_row", "osmash_preview", "osmash_header", "osmash_btn_{}"
@@ -655,6 +749,23 @@ def put_fixed(data, at, name, width, what):
     if len(raw) > width:
         raise Error(f"name too long for {what} ({width} bytes): {name}")
     data[at:at + width] = raw.ljust(width, b"\0")
+
+
+def put_label(data, pane, name, label):
+    """The text pane that begins at `pane` (0, or where a part keeps it: given_to()) shows the message `label`."""
+    at = struct.unpack_from("<I", data, pane + 0x80)[0] if data[pane:pane + 4] == b"txt1" and len(data) >= pane + 0x84 else 0
+    if not 0x84 <= at < len(data) - pane or not cstr(data, pane + at):
+        raise Error(f"the text {name} has no label")
+    put_name(data, pane + at, label)
+
+
+def given_to(part):
+    """What a part is given by the layout it lies in: {the pane in it: where in the part's section that begins}, None for one that
+    is only placed."""
+    if part[:4] != b"prt1":
+        raise Error(f"the pane {pane_name(part)} is not a part")
+    return {cstr(part[e:e + 24], 0): struct.unpack_from("<I", part, e + 28)[0] or None
+            for e in range(0x60, 0x60 + 0x28 * struct.unpack_from("<I", part, 0x54)[0], 0x28)}
 
 
 class Layout:
@@ -770,11 +881,7 @@ class Layout:
 
     def set_label(self, name, label):
         """The text pane shows the message `label`."""
-        s = self.secs[self.pane(name)[0]]
-        at = struct.unpack_from("<I", s, 0x80)[0] if s[:4] == b"txt1" and len(s) >= 0x84 else 0
-        if not 0x84 <= at < len(s) or not cstr(s, at):
-            raise Error(f"the text {name} has no label")
-        put_name(s, at, label)
+        put_label(self.secs[self.pane(name)[0]], 0, name, label)
 
     def copy_part(self, old, new, old_layout, new_layout, into=None, seen=False):
         """A part beside `old` with the same place, or last in the pane `into`; in every group `old` is in, not seen until an
@@ -906,6 +1013,38 @@ def anim_with(anim, more):
     a[o:o + size] = sized(pai)
     struct.pack_into("<I", a, 0x0C, len(a))
     return bytes(a)
+
+
+def anim_of(anim, contents):
+    """The animation doing `contents` (anim_contents, laid) and nothing of what it did."""
+    a, o = anim_parts(anim)
+    size, (pictures, count, table) = struct.unpack_from("<I", a, o + 4)[0], struct.unpack_from("<HHI", a, o + 0x0C)
+    if pictures or not count or min(struct.unpack_from(f"<{count}I", a, o + table)) < table + 4 * count:
+        raise Error("an animation that is not as this knows it")
+    pai, at, places = bytearray(a[o:o + table]), table + 4 * len(contents), []
+    for c in contents:
+        places.append(at)
+        at += len(c)
+    struct.pack_into("<H", pai, 0x0E, len(contents))
+    a[o:o + size] = sized(pai + struct.pack(f"<{len(places)}I", *places) + b"".join(contents))
+    struct.pack_into("<I", a, 0x0C, len(a))
+    return bytes(a)
+
+
+def laid(content, name, y, scale):
+    """What an arrangement does to a pane (`content`: anim_contents'), for the pane `name`, lying at the height `y` and `scale` as large;
+    all else it does stays."""
+    tags = sorted(struct.unpack_from(f"<{content[28]}I", content, 32))
+    parts = [bytes(content[a:b]) for a, b in zip(tags, tags[1:] + [len(content)])]
+    keys = b"".join(struct.pack("<BBBBHHI3f", 0, target, 2, 0, 1, 0, 12, 0.0, value, 0.0) for target, value in ((1, y), (6, scale), (7, scale)))
+    place = b"FLPA" + struct.pack("<B3x3I", 3, 20, 44, 68) + keys
+    parts = [place if p[:4] == b"FLPA" else p for p in parts]
+    out, at = bytearray(content[:32]), 32 + 4 * len(parts)
+    put_fixed(out, 0, name, 28, "an animation")
+    for p in parts:
+        out += struct.pack("<I", at)
+        at += len(p)
+    return bytes(out) + b"".join(parts)
 
 
 def place_keys(anim):
@@ -1450,10 +1589,115 @@ def add_online(arc):
         raise Error(f"the pane {EVENT_PANE} is in no group of buttons")
     f.put(f"blyt/{ONLINE_SCREEN}.bflyt", screen.write())
 
-    new.append((ONLINE_PICTURE, EVENT_PICTURE, mb.picture_like(textures, EVENT_PICTURE, ONLINE_SIGN, flat=True)))
+    new.append((ONLINE_PICTURE, EVENT_PICTURE, mb.picture_like(textures, EVENT_PICTURE, ONLINE_SIGN, draw=mb.strip)))
     shows = anim_named(f.anim(ONLINE_PREVIEW, EVENT_TAG), EVENT_TAG, ONLINE_TAG)
     f.list_new_anim(ONLINE_PREVIEW, ONLINE_TAG)
     f.put(f"anim/{ONLINE_PREVIEW}_{ONLINE_TAG}.bflan", anim_picture(shows, {EVENT_PICTURE: ONLINE_PICTURE}))
+    f.put(mb.TEXTURES, mb.add_pictures(textures, new))
+    return sarc_write(f.files)
+
+
+# ---- the button in Vault > Replays -----------------------------------------------------------------------------------------------
+VAULT_SCREEN, VAULT_LIKE = "colle_popup", "set_parts_btn_02"   # (of the three, the one ours is a copy of)
+VAULT_ROWS = ("set_parts_btn_00", "set_parts_btn_01", VAULT_LIKE)
+VAULT_PART, VAULT_BUTTON = "colle_popup_btn0_00", "osmash_btn_replays"
+VAULT_SHOWS, VAULT_LIKE_PICTURE, VAULT_PICTURE = "preview_02", "colle_popup_image_02^u", "osmash_replays_image^u"
+VAULT_ICONS = {"set_icon_off_disable": "off", "set_icon_on_disable": "on", "set_icon_off": "off", "set_icon_on": "on"}
+VAULT_WORDS = ("set_txt", "set_txt_disable")
+# As large as the game's letters are there our longest name (17 of them) would just fill the text's width, a Latin letter being about
+# half as wide as its size says; at 0.8 of that there is room at both sides. (Reckoned, not seen.)
+VAULT_LETTERS = 0.8
+
+
+def vault_places(heights, cursor, hit):
+    """Where four buttons lie in the height three have now: (their heights from the top one down, their scale). heights: the three's;
+    cursor: how high the picked one's frame is, hit: what of a button is picked by. So close that the frame of one just does not reach
+    the next one, as now."""
+    top, bottom = max(heights) + cursor / 2, min(heights) - cursor / 2
+    scale = min(1.0, (top - bottom) / (3 * (cursor + hit) / 2 + cursor))
+    if not 0 < hit <= cursor or scale < 0.7:    # (0.75 is what is left where the three touch each other)
+        raise Error(f"there is no room for a fourth button (from {top:.0f} to {bottom:.0f}, {cursor:.0f} each)")
+    step = (top - bottom - cursor * scale) / 3
+    return [round(top - cursor * scale / 2 - k * step, 1) for k in range(4)], round(scale, 4)
+
+
+def smaller_letters(data, pane):
+    wide_, high = struct.unpack_from("<2f", data, pane + 0x70)
+    struct.pack_into("<2f", data, pane + 0x70, wide_ * VAULT_LETTERS, high * VAULT_LETTERS)
+
+
+def add_vault(arc, tell=lambda text: None):
+    """The replay window's layout archive with our button as its second entry (join_vault puts the four in their places). Every pane,
+    picture and animation of the game's stays as it is. Error: what is not as this knows it."""
+    f, new = Files(arc), []
+    textures = bytearray(f.get(mb.TEXTURES))
+    b, anims = f.layout(VAULT_PART), f.anims(VAULT_PART)
+    b.rename(VAULT_PART, VAULT_BUTTON)
+    for name in VAULT_WORDS:                    # (both here and in what the screen gives the part: which of the two counts is not known)
+        sec = b.secs[b.pane(name)[0]]
+        if sec[:4] != b"txt1" or len(sec) < 0x84:
+            raise Error(f"the text {name} is not as this knows it")
+        smaller_letters(sec, 0)
+    b.hide("set_pats_btn_key_help")             # ("Y Help": there is none)
+    hit = struct.unpack_from("<f", b.secs[b.pane("hit")[0]], 80)[0]
+    f.put(f"blyt/{VAULT_BUTTON}.bflyt", b.write())
+    for anim in anims:
+        f.put(f"anim/{VAULT_BUTTON}_{anim}.bflan", f.anim(VAULT_PART, anim))
+    f.list_copy(VAULT_PART, VAULT_BUTTON, anims)
+
+    # the button in the window: hidden, as the one it is a copy of is, until our arrangement shows it
+    screen = f.layout(VAULT_SCREEN)
+    screen.copy_part(VAULT_LIKE, VAULT_PANE, VAULT_PART, VAULT_BUTTON, seen=True)
+    ours = screen.secs[screen.pane(VAULT_PANE)[0]]
+    given, names, bodies, made = given_to(ours), screen.names(b"txl1"), screen.materials(), {}
+    for name, look in VAULT_ICONS.items():
+        at = given.get(name)
+        number = struct.unpack_from("<H", ours, at + MATERIAL)[0] if at and ours[at:at + 4] == b"pic1" else len(bodies)
+        place = picture_place(bodies[number], screen.version) if number < len(bodies) else None
+        if place is None:
+            raise Error(f"the button {VAULT_LIKE} is not given the picture {name}")
+        was = names[struct.unpack_from("<H", bodies[number], place)[0]]
+        if was not in made:
+            made[was] = f"osmash_icon_replays_{look}{was[was.rfind('^'):]}"
+            names.append(made[was])
+            new.append((made[was], was, mb.picture_like(textures, was, VAULT_ENTRY, rim=look == "on")))
+        body = bytearray(bodies[number])        # (a material of its own under the same name, as an animation finds it by that)
+        struct.pack_into("<H", body, place, names.index(made[was]))
+        struct.pack_into("<H", ours, at + MATERIAL, len(bodies))
+        bodies.append(body)
+    for name in VAULT_WORDS:
+        if not given.get(name):
+            raise Error(f"the button {VAULT_LIKE} is not given the text {name}")
+        put_label(ours, given[name], name, VAULT_NAME)
+        smaller_letters(ours, given[name])
+    screen.set_names(b"txl1", names)
+    screen.set_materials(bodies)
+    groups = {cstr(s[8:8 + (34 if screen.version >= 8 else 24)], 0) for s in screen.secs if s[:4] == b"grp1" and VAULT_PANE in screen.group(s)[2]}
+    if not {"selector_0", "btn_grp"} <= groups:
+        raise Error(f"the pane {VAULT_LIKE} is not in the groups selector_0 and btn_grp")
+    f.put(f"blyt/{VAULT_SCREEN}.bflyt", screen.write())
+
+    # where the four lie
+    lay = f.anim(VAULT_SCREEN, VAULT_LAY)
+    a, keys = place_keys(lay)
+    moves = {name: anim_contents(lay, name) for name in VAULT_ROWS}
+    if set(keys) != {(name, 1) for name in VAULT_ROWS} or any(len(p) != 1 for p in keys.values()) or any(len(m) != 1 for m in moves.values()):
+        raise Error(f"the arrangement {VAULT_LAY} does not give each of the three buttons one height")
+    heights = {name: struct.unpack_from("<f", a, keys[name, 1][0] + 4)[0] for name in VAULT_ROWS}
+    cursors = {struct.unpack_from("<f", screen.secs[screen.pane(name)[0]], 80)[0] for name in VAULT_ROWS}
+    if len(cursors) != 1:
+        raise Error("the three buttons are not of one height")
+    first, *rest = sorted(VAULT_ROWS, key=heights.get, reverse=True)
+    places, scale = vault_places(list(heights.values()), cursors.pop(), hit)
+    four = [laid(moves[VAULT_LIKE if name == VAULT_PANE else name][0], name, y, scale) for name, y in zip((first, VAULT_PANE, *rest), places)]
+    f.list_new_anim(VAULT_SCREEN, VAULT_OUR_LAY)
+    f.put(f"anim/{VAULT_SCREEN}_{VAULT_OUR_LAY}.bflan", anim_of(anim_named(lay, VAULT_LAY, VAULT_OUR_LAY), four))
+    tell(f"four buttons in the height of three, {scale:.2f} of their size, at {', '.join(f'{y:.0f}' for y in places)}")
+
+    new.append((VAULT_PICTURE, VAULT_LIKE_PICTURE, mb.picture_like(textures, VAULT_LIKE_PICTURE, VAULT_SIGN, draw=mb.card)))
+    shows = anim_named(f.anim(VAULT_SCREEN, VAULT_SHOWS), VAULT_SHOWS, VAULT_TAG)
+    f.list_new_anim(VAULT_SCREEN, VAULT_TAG)
+    f.put(f"anim/{VAULT_SCREEN}_{VAULT_TAG}.bflan", anim_picture(shows, {VAULT_LIKE_PICTURE: VAULT_PICTURE}))
     f.put(mb.TEXTURES, mb.add_pictures(textures, new))
     return sarc_write(f.files)
 
@@ -1473,6 +1717,9 @@ def main(argv=None):
     o = sub.add_parser("online", help="our button in Online > Smash")
     o.add_argument("script", metavar="layout")
     o.add_argument("out")
+    v = sub.add_parser("vault", help="our button in Vault > Replays")
+    v.add_argument("script", metavar="layout")
+    v.add_argument("out")
     args = ap.parse_args(argv)
     with open(args.script, "rb") as f:
         data = f.read()
@@ -1480,6 +1727,10 @@ def main(argv=None):
         made = add_row(data, not args.no_pictures)
     elif args.cmd == "online":
         made = add_online(data)
+    elif args.cmd == "vault":
+        made = add_vault(data)
+    elif os.path.basename(args.script) == os.path.basename(VAULT_SCRIPT):
+        made = join_vault(data)
     elif os.path.basename(args.script) == os.path.basename(ONLINE_SCRIPT):
         made = join_online(data)
     elif os.path.basename(args.script) == os.path.basename(OTHER_SCRIPT):
