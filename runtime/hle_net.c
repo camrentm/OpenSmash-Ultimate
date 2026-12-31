@@ -77,7 +77,14 @@ HLE(_ZN2nn4nifm27SubmitNetworkRequestAndWaitEv) {
     (void)c;
 }
 HLE(_ZN2nn4nifm20CancelNetworkRequestEv) { (void)c; }
-HLE(_ZN2nn4nifm31HandleNetworkRequestErrorResultEv) { net_ask_log("nifm, how the connection went"); c->x[0] = network_up() ? 0 : R_UNAVAILABLE; }
+/* (on a console this call shows the error to the player before it returns. The game counts on that: its Online goes back to the main
+ * menu without a word of its own. Seen in the real game: signed out, A on Online did nothing at all.) */
+void menu_not_connected(void);   /* gpu_menu.h */
+HLE(_ZN2nn4nifm31HandleNetworkRequestErrorResultEv) {
+    net_ask_log("nifm, how the connection went");
+    c->x[0] = network_up() ? 0 : R_UNAVAILABLE;
+    if (c->x[0]) menu_not_connected();
+}
 HLE(_ZN2nn4nifm22GetCurrentIpConfigInfoEP7in_addrS2_S2_S2_S2_) {   /* address, mask, gateway, two DNS servers */
     if (!network_up()) { c->x[0] = R_UNAVAILABLE; return; }
     u32 v[5] = {net_local_ip(), NET_MASK, net_gateway_ip(), net_gateway_ip(), 0};

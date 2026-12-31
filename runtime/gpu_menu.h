@@ -67,6 +67,7 @@ int menu_run_open(void);
 void menu_toast(const char *text);
 int menu_too_old(void);   /* the lobby or the host refuses this game for its version: said, and what to do (1); else 0 */
 int menu_lobby_refused(void);   /* that, or the lobby's words when the player has to sign in first */
+void menu_not_connected(void);   /* the game wanted a connection and has none: said in the words that fit */
 int menu_private_room(void);   /* Online failed because this game is in a private room: said, with where to meet (1); else 0 */
 void menu_toast_for(const char *text, unsigned ms);   /* (the same, shown ms from its first draw) */
 

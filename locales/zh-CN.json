@@ -2723,6 +2723,8 @@
     "{0} wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "{0} 没有安装：启动器在完成前关闭了。请在“浏览模组”中重新安装。",
     "Some of your game files could not be confirmed, because an older update is merged into your game. A few fighters may look wrong, and online matches may go out of sync. Fix: use your own dump of the original version with the 13.0.5 update beside it, or a dump that already has 13.0.5.": "由于你的游戏中合并了旧的更新，部分游戏文件无法确认。少数斗士的外观可能不正常，在线对战也可能不同步。解决方法：使用你自己转储的原始版本并在旁边放上 13.0.5 更新，或使用已包含 13.0.5 的转储。",
     "Sign in to OpenSmash in the launcher to play online.": "要联机，请先在启动器中登录 OpenSmash。",
+    "Online play is off. Choose an Online mode under Options > Online.": "在线游戏已关闭。请在选项 > 在线中选择在线模式。",
+    "Not connected to the lobby.": "未连接到大厅。",
     "Sign in under OpenSmash > Profile to play online.": "要联机，请先在“OpenSmash > 个人资料”中登录。",
     "Sign in under OpenSmash > Profile, then restart the game to play online.": "要联机，请先在“OpenSmash > 个人资料”中登录，然后重新启动游戏。",
     "Your OpenSmash is too old to play online. Close the game and update it in the launcher.": "你的 OpenSmash 版本过旧，无法联机。请关闭游戏，并在启动器中更新。",

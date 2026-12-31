@@ -156,6 +156,29 @@ int menu_private_room(void)
     return 1;
 }
 
+/* The game asked for a connection and there is none (hle_net.c, where a console's system shows the error itself): a press on Online would
+ * end without a word. Said in the words that fit: too old, not signed in, a private room, Online switched off, or a lobby that is not there. */
+void menu_not_connected(void)
+{
+    static u64 said_at;
+    u64 now = rt_now_ns() / 1000000;
+    char t[320];
+    if (said_at && now - said_at < 3000)   /* (the game may ask more than once for one press) */
+        return;
+    said_at = now;
+    if (menu_lobby_refused() || menu_private_room())
+        return;
+    if (!ui_locale_initialized) ui_locale_load(display_ini_path());
+    if (!net_configured()) {
+        toast_for(ui_text("Online play is off. Choose an Online mode under Options > Online."), 8000);
+        fprintf(stderr, "[net] said on screen: Online is off, no lobby is set\n");
+        return;
+    }
+    snprintf(t, sizeof t, "%s\n%s", ui_text("Not connected to the lobby."), ui_text("Check your internet connection, then try again."));
+    toast_for(t, 8000);
+    fprintf(stderr, "[net] said on screen: not connected to the lobby\n");
+}
+
 static void copy_room_code(void)
 {
     char code[12];

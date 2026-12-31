@@ -2073,6 +2073,8 @@
     "{0} wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "{0}はインストールされませんでした。完了前にランチャーが閉じました。「MODを探す」からもう一度インストールしてください。",
     "Some of your game files could not be confirmed, because an older update is merged into your game. A few fighters may look wrong, and online matches may go out of sync. Fix: use your own dump of the original version with the 13.0.5 update beside it, or a dump that already has 13.0.5.": "ゲームに古い更新データが組み込まれているため、一部のゲームファイルを確認できませんでした。一部のファイターの見た目がおかしくなったり、オンライン対戦の同期がずれたりすることがあります。対処法：自分で吸い出した元のバージョンのデータを 13.0.5 の更新データと一緒に使うか、13.0.5 がすでに含まれたデータを使ってください。",
     "Sign in to OpenSmash in the launcher to play online.": "オンラインでプレイするには、ランチャーでOpenSmashにログインしてください。",
+    "Online play is off. Choose an Online mode under Options > Online.": "オンラインプレイはオフです。オプション > オンラインでオンラインモードを選んでください。",
+    "Not connected to the lobby.": "ロビーに接続していません。",
     "Sign in under OpenSmash > Profile to play online.": "オンラインでプレイするには、「OpenSmash > プロフィール」でログインしてください。",
     "Sign in under OpenSmash > Profile, then restart the game to play online.": "オンラインでプレイするには、「OpenSmash > プロフィール」でログインしてから、ゲームを再起動してください。",
     "Your OpenSmash is too old to play online. Close the game and update it in the launcher.": "お使いのOpenSmashは古いため、オンラインでプレイできません。ゲームを終了し、ランチャーで更新してください。",

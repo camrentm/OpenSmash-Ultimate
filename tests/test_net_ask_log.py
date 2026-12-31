@@ -33,6 +33,7 @@ static int net_unreachable(void) { return silent; }
 static int net_too_old(char *why, size_t n) { (void)why; (void)n; return old; }
 static int net_sign_in_first(char *why, size_t n) { snprintf(why, n, "a player's name"); return sign_in; }
 @@NIFM@@
+void menu_not_connected(void) { fprintf(stderr, "said\n"); }   /* (gpu_menu.c: the words on screen) */
 int main(void) {
     char what[32];
     int n;
@@ -85,10 +86,11 @@ class NetAskLog(unittest.TestCase):
             with self.subTest(stands):
                 self.assertEqual(self.said("level 1", *steps, "wait 0", "result 0"), [
                     f"[net] the game asks: nifm, a connection, and waited for it ({stands})",
-                    f"[net] the game asks: nifm, how the connection went ({stands})", f"result {fails}"])
+                    f"[net] the game asks: nifm, how the connection went ({stands})", *["said"] * fails, f"result {fails}"])
 
     def test_only_with_the_switch(self):
-        self.assertEqual(self.said("submit 0", "wait 0", "result 0"), ["result 1"])
+        # (the log's switch, that is: what a console's system would show is said on screen in any case, or Online ends without a word)
+        self.assertEqual(self.said("submit 0", "wait 0", "result 0"), ["said", "result 1"])
 
     def test_not_in_every_frame(self):
         line = "[net] the game asks: nifm, a connection (offline, no lobby is set)"
