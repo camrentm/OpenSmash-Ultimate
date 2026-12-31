@@ -370,7 +370,8 @@ class Tool(unittest.TestCase):
         # (each hash with an index of the table's in the bits above it, as the game has them)
         table = b''.join(struct.pack('<4Q', *(h | (i + 5) << 40 for h in parts(p))) for i, p in enumerate(files))
         by_hash = {arc.hash40(p): (0, 1, len(data), True) for p, data in files.items()}
-        data_arc = mock.Mock(get=files.get, locate=by_hash.get, t=b'before' + table, tab={'paths': (6, 32, len(files))})
+        by_name = files | {arc.hash40(p): data for p, data in files.items()}
+        data_arc = mock.Mock(get=by_name.get, locate=by_hash.get, t=b'before' + table, tab={'paths': (6, 32, len(files))})
         with mock.patch.object(nca, 'RomfsImage', lambda cfg: None), \
                 mock.patch.object(nca, 'romfs_entries', lambda image: [('data.arc', 64, 1)]), \
                 mock.patch.object(arc, 'Arc', lambda read: data_arc):

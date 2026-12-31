@@ -6,6 +6,7 @@ Usage:
   main_menu_probe.py <layout.arc | file.lc>... [--full]      extracted files (a mod's too)
   main_menu_probe.py [--romfs-cfg <romfs.cfg>] --scenes      which other menu screens and scripts there are, and their sizes
   main_menu_probe.py [--romfs-cfg <romfs.cfg>] --scene <name>... [--full]      the same told of other screens
+  main_menu_probe.py [--romfs-cfg <romfs.cfg>] --find <word>... [--program <main>]      who names a thing of the menus
 
 For planning changes to the main menu (tools/menu_button.py makes its shop button OpenSmash's own). Prints:
   - the layout: each screen's size and its panes (kind, place, size, the layout a part uses) under the menu's
@@ -32,6 +33,10 @@ them: the scripts of the menus' folders, all of them (a file whose name is not k
 archives (the names known here, the others by hash). --scene tells of some as of the main menu, which is then left out: a
 group (GROUPS: replays, option, online, sidebar, news, games; all: every group) or one screen or script by its name
 (option_top). A script's string that is not a plain name is told there by its length alone.
+
+--find looks for a word (pallet, say: the side bar) in the names of every compiled script the data has, whatever its folder, and
+tells which functions have it, with those names and what they call; and in the names the game's program has (dump/exefs/main),
+with the places in its code that ask for each. So it shows whether a screen is run by a script or by the program itself.
 
 It only reads. No picture, text or instruction is printed: names, counts, places and sizes. The scripts have no debug
 names, so a call's name is followed through the registers: argN is a function's Nth argument, upN a local of an outer
@@ -844,6 +849,70 @@ def tell_scenes(arc, out):
     out.packed([f"{h:#012x} {size(h)}" for h in rest], "  ")
 
 
+def tell_found(arc, words, out):
+    """Every compiled script with one of `words` in a name of its (--find). -> how many could not be read"""
+    from arc import LOW40, hash40
+    known = {hash40(f"{d}/{n}.lc"): f"{d}/{n}.lc" for d, names in SCRIPT_FOLDERS.items() for n in names.split()}
+    known.update({hash40(p): p for p in SCRIPTS + MORE_SCRIPTS})
+    at, each, count = arc.tab["paths"]
+    scripts = sorted({e[0] & LOW40 for e in struct.iter_unpack("<4Q", arc.t[at:at + each * count]) if e[1] & LOW40 == hash40("lc")})
+    unread = hits = 0
+    for h in scripts:
+        try:
+            data = arc.get(known.get(h, h))
+            if data is None or data[:4] != b"\x1bLua":
+                raise Error("no compiled script")
+            main = read_script(data)
+            found = [(n, title, f, [c for c in dict.fromkeys(f.constants) if isinstance(c, Str) and NAME.fullmatch(c) and any(w in c.lower() for w in words)])
+                     for n, _parent, title, f in functions(main)]
+        except (Error, struct.error, ValueError, IndexError):
+            unread += 1
+            continue
+        found = [t for t in found if t[3]]
+        if not found:
+            continue
+        hits += 1
+        names_alone(main)
+        out.section(f"{known.get(h, f'{h:#012x}')}: {len(found)} functions name it", 200)
+        for n, title, f, names in found:
+            out.packed([f"f{n} {title or '(no name)'}: {names[0]}"] + names[1:], "  ")
+            if f.calls:
+                out.packed(["calls: " + times(f.calls)[0]] + times(f.calls)[1:], "      ")
+    out.section(f"{', '.join(words)}: in {hits} of {len(scripts)} compiled scripts, {unread} of them not read")
+    return unread
+
+
+def tell_program(path, words, out):
+    """The names in the game's program with one of `words`, and where its code makes the address of each (adrp and add, close together)."""
+    from array import array
+    from nso import Module
+    m, names = Module(path), {}
+    text = bytes(m.image[m.rodata.mem:m.data.end])
+    for found in re.finditer(rb"[A-Za-z_][\w./:%-]{3,99}(?=\0)", text):
+        if any(w.encode() in found[0].lower() for w in words):
+            names[m.rodata.mem + found.start()] = (found[0].decode(), [])
+    code = array("I", bytes(m.image[m.text.mem:m.text.mem + m.text.size // 4 * 4]))
+    if sys.byteorder == "big":
+        code.byteswap()
+    pages = {a >> 12 for a in names}
+    for i, w in enumerate(code):
+        if w & 0x9F000000 != 0x90000000:
+            continue
+        by = (w >> 5 & 0x7FFFF) << 2 | w >> 29 & 3
+        page = (m.text.mem + 4 * i >> 12) + by - (by >> 20 << 21)
+        if page not in pages:
+            continue
+        for k in range(i + 1, min(i + 9, len(code))):   # (add xd, xn, #low, of the register the page went to)
+            if code[k] & 0xFFC00000 == 0x91000000 and code[k] >> 5 & 31 == w & 31:
+                at = (page << 12) + (code[k] >> 10 & 0xFFF)
+                if at in names:
+                    names[at][1].append(m.text.mem + 4 * k)
+                break
+    out.section(f"the game's program: {len(names)} names with {', '.join(words)} (address, name: the code that asks for it)", 400)
+    for at, (name, users) in sorted(names.items()):
+        out.packed([f"{at:#x} {name}: " + (f"{users[0]:#x}" if users else "nowhere by itself (a table's, or part of a longer name)")] + [f"{u:#x}" for u in users[1:12]], "  ")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("files", nargs="*", help="layout.arc and .lc files; none: the game's own, out of its data")
@@ -852,6 +921,8 @@ def main(argv=None):
     ap.add_argument("--scenes", action="store_true", help="which menu screens and scripts there are, with their sizes")
     ap.add_argument("--scene", action="append", default=[], metavar="NAME",
                     help=f"tell of this screen in the main menu's place: {', '.join(GROUPS)}, all, or a screen's own name; more than one can be given")
+    ap.add_argument("--find", action="append", default=[], metavar="WORD", help="which scripts of the game's, and where in its program, name this; more than one can be given")
+    ap.add_argument("--program", help="the game's program for --find (default: dump/exefs/main, when there is one)")
     args = ap.parse_args(argv)
     todo = []
     for path in args.files:
@@ -861,12 +932,20 @@ def main(argv=None):
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     romfs_cfg = args.romfs_cfg or os.path.join(root, "dump", "modules", "romfs.cfg")
     others = len(todo)   # (from here on in `todo`: other screens)
+    if args.find:
+        words = [w.lower() for w in args.find]
+        with_arc(romfs_cfg, lambda arc: tell_found(arc, words, out))
+        program = args.program or os.path.join(root, "dump", "exefs", "main")
+        if args.program or os.path.isfile(program):
+            tell_program(program, words, out)
+        else:
+            out.section("the game's program: no dump/exefs/main here (--program <file>)")
     if args.scenes or args.scene:
         if args.scenes:
             with_arc(romfs_cfg, lambda arc: tell_scenes(arc, out))
         if args.scene:
             todo += scenes_asked(romfs_cfg, args.scene)
-    elif args.romfs_cfg or not args.files:
+    elif not args.find and (args.romfs_cfg or not args.files):
         todo += game_files(romfs_cfg, (LAYOUT,) + SCRIPTS + (MORE_SCRIPTS if args.full else ()))
         others = len(todo)
     for i, (name, data) in enumerate(todo):
