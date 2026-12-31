@@ -255,7 +255,7 @@ static class InGameChecks
         Check(((System.Collections.ICollection)p.Get("_asked")).Count == 0 && p.Get("_askedLast") == null, "and nothing of the question fades over this window's"); Later(.02); Check(p.Get("_askedLast") == null, "nor in its first frame"); p.Shot("restart-window");
         Later(1); Check(p.S.StartingGame && !Cancels(), "no Cancel while the old game closes"); var stops = new List<string>(); p.S.ActionRequested += stops.Add; p.S.Activate("play:stop"); p.Press(PhysicalKey.Escape); Check(stops.Count == 0 && !p.S.StartStopping, "and Esc does not stop it either", string.Join(",", stops));
         p.S.GameRunning = false; p.S.StartingGame = false; p.S.CoverGame(); Later(1); Check(!Cancels(), "nor between the two games");
-        p.S.StartingGame = true; Later(1); Check(Cancels(), "Cancel is there once the next start runs");
+        p.S.StartingGame = true; Later(1); Check(!Cancels(), "nor while the next one starts: this window stands in the game's place, and a game has no Cancel");
         p.S.StartingGame = false; On("_endAsked", false); On("_goingOn", false); On("_pages", null); pages.Dispose();
     }
 
