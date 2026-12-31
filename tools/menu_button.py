@@ -573,8 +573,9 @@ SIGN = _mark_block()
 # while a beaten challenger waits for another fight, so the level's other eight are what a player sees as a rule:
 #   1 Classic Mode, 2 amiibo, 4 Stage Builder, 5 Home-Run Contest, 6 Mii Fighter, 7 Mob Smash, 8 Training, 9 VR.
 # OpenSmash's own row (tools/menu_level.py) has pictures of its own with ROW_SIGN + n, n = 1..7, which nothing else shows; its
-# button in Online > Smash has 18, the one in Vault > Replays 17, the two in Options 21 (settings) and 19 (controls), and the shortcut that
-# takes their place 20 (menu_level.py ONLINE_SIGN, VAULT_SIGN, OPTION_BUTTONS, OPTIONS_SIGN; runtime/hle_door.h).
+# button in Online > Smash has 18, the one in Vault > Replays 17, the two in Options 21 (settings) and 19 (controls), the shortcut that
+# takes their place 20, the letter in the side bar 22, and the open side bar itself 23 (menu_level.py ONLINE_SIGN, VAULT_SIGN, OPTION_BUTTONS,
+# OPTIONS_SIGN, BAR_SIGN, BAR_OPEN_SIGN; runtime/hle_door.h).
 LEVEL_PREVIEWS = tuple(f"other_top_preview_{n}^u" for n in ("standard", "amiibo", "challengers", "edit_stage", "homerun",
                                                             "make_miifighter", "sparring", "training", "vr"))
 
@@ -717,6 +718,32 @@ def picture_like(bntx, like, number, large=False, draw=None, rim=False, key=Fals
 # of every place that holds an address, by which the game turns them into pointers as it loads the file. All three are made
 # again for new pictures. Formats: public layout tools' documentation; what is read of the player's own file is checked on
 # it first (each name found by its dictionary, each address in the table), and a file that differs is refused.
+def clear_sign(bntx, like, number):
+    """The bytes of a clear BC7 picture with the sign `number`, of the size of the BC4 picture `like` in pixels and in bytes: a small one, whose
+    lines both formats fill up to the same length. For a layout with no picture of 16 bytes a block to make one after (the side bar's); in_colour
+    then says what it is."""
+    w, h, bh, _at, size, _block = _one_level(bntx, like)
+    row, rows = (w + 3) // 4 * 16, (h + 3) // 4
+    if _level(row, rows, bh)[1] != size:
+        raise Error(f"the picture {like} is too large to make a sign after ({w} x {h})")
+    return to_block_linear(sign(number) + sign(0) * ((w + 3) // 4 * rows - 1), row, rows, bh)
+
+
+def in_colour(bntx, names):
+    """`bntx` with the pictures `names` said to be BC7, each channel read as itself (public BNTX tools' documentation: the format at 0x1C of
+    an entry, where its red, green, blue and alpha come from at 0x58, 2 to 5 being the picture's own four)."""
+    out, left = bytearray(bntx), set(names)
+    count, table = struct.unpack_from("<I", out, 0x24)[0], struct.unpack_from("<q", out, 0x28)[0]
+    for name, at in zip(textures(out), struct.unpack_from(f"<{count}q", out, table)):
+        if name in left:
+            left.remove(name)
+            struct.pack_into("<I", out, at + 0x1C, BC7_SRGB)
+            out[at + 0x58:at + 0x5C] = bytes((2, 3, 4, 5))
+    if left:
+        raise Error("no picture " + ", ".join(sorted(left)))
+    return bytes(out)
+
+
 PAGE = 0x1000                                   # (the pictures' memory is given to the GPU by pages)
 
 

@@ -238,7 +238,7 @@ class Signs(unittest.TestCase):
             hid = f.read()
         head = head[head.index('#define DOOR_SIGNS'):head.index('u64 texture_3d_size(')]
         hid = hid[hid.index('const unsigned char door_sign[16]'):]
-        blocks = ', '.join('{' + ', '.join(map(str, mb.sign(n))) + '}' for n in range(24))
+        blocks = ', '.join('{' + ', '.join(map(str, mb.sign(n))) + '}' for n in range(26))
         source = f'''
 #include <assert.h>
 #include <stdint.h>
@@ -262,11 +262,11 @@ static u64 frame(const u64 *drawn, u64 buttons) {{
     return buttons;
 }}
 int main(void) {{
-    static const u8 blocks[24][16] = {{{blocks}}};
+    static const u8 blocks[26][16] = {{{blocks}}};
     assert(DOOR_COUNT == DOOR_SIGNS);
-    for (int n = 0; n < 22; n++) assert(door_sign_number(blocks[n]) == n);
+    for (int n = 0; n < 24; n++) assert(door_sign_number(blocks[n]) == n);
     u8 other[16]; memcpy(other, blocks[3], 16); other[12] = 1;
-    assert(door_sign_number(blocks[22]) == -1 && door_sign_number(other) == -1);
+    assert(door_sign_number(blocks[24]) == -1 && door_sign_number(other) == -1);
     texture_door_used(0); assert(!gfx_door_seen[0]);
     texture_door_read(0x1000, 0); assert(gfx_door_signs == 1);
     if (!getenv("SSBU_MENU_LEVEL")) {{   /* (as ever: the press is ours while the button is the picked one) */
@@ -326,6 +326,17 @@ int main(void) {{
     assert(frame((u64[]){{0}}, 1) == 0 && opened == 7);                  /* (on to a button of the game's with A held: not its press) */
     frame((u64[]){{0}}, 0);
     assert(frame((u64[]){{0}}, 1) == 1 && opened == 7);
+    /* the side bar: its letter only while the bar is open too, and nothing else of ours then, whatever is still drawn behind it */
+    texture_door_read(0xB000, 22); texture_door_read(0xC000, 23);
+    frame((u64[]){{0xB000, 0}}, 0);
+    assert(frame((u64[]){{0xB000, 0}}, 1) == 1 && opened == 7);          /* (picked, but the bar is closed) */
+    frame((u64[]){{0xC000, 0x4000, 0x6000, 0x8000, 0}}, 0);
+    assert(frame((u64[]){{0xC000, 0x4000, 0x6000, 0x8000, 0}}, 1) == 1 && opened == 7);   /* (another button of the bar's) */
+    frame((u64[]){{0xC000, 0xA000, 0}}, 0);
+    assert(frame((u64[]){{0xC000, 0xA000, 0}}, 4) == 4 && opened == 7);
+    frame((u64[]){{0xB000, 0xC000, 0x1000, 0x4000, 0}}, 0);
+    assert(frame((u64[]){{0xB000, 0xC000, 0x1000, 0x4000, 0}}, 3) == 2 && opened == 8 && at == PAGES_AT_ENTRY + 7);
+    frame((u64[]){{0}}, 0);
     return 0;
 }}'''
         with tempfile.TemporaryDirectory() as d:
@@ -359,7 +370,10 @@ int main(void) {{
                        "[menu] OpenSmash's button in Options is no longer the picked one",
                        "[menu] OpenSmash's button in Options is the picked one: A opens the page of entry 3",
                        "[menu] A on OpenSmash's button in Options: the page of entry 3 opens",
-                       "[menu] OpenSmash's button in Options is no longer the picked one"])
+                       "[menu] OpenSmash's button in Options is no longer the picked one",
+                       "[menu] OpenSmash's button in the side bar is the picked one: A opens the page of entry 7",
+                       "[menu] A on OpenSmash's button in the side bar: the page of entry 7 opens",
+                       "[menu] OpenSmash's button in the side bar is no longer the picked one"])
 
 
 class ModsUse(unittest.TestCase):

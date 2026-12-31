@@ -49,7 +49,7 @@
  *   show SECS      presents (menu_frame, then menu_draw) at 60 a second for that long: "show PRESENTS PICTURES"
  *   ask            the main menu's OpenSmash button pressed (menu_request_open; taken by the next present): "ok"
  *   sign N         the main menu's picture with sign N is the one drawn from now on (hle_door.h: 0 the button, 1..9 the game's row,
- *                  10..16 OpenSmash's row, 17 to 21 its places in the game's screens: door_places), at every present; "sign -": none: "ok"
+ *                  10..16 OpenSmash's row, 17 to 22 its places in the game's screens: door_places), at every present; "sign N M": both; "sign -": none: "ok"
  *   press A|B|X|Y  the pad read once with that button newly down, as hle_hid.c reads it, then a frame, then once with nothing
  *                  held: "press GIVEN" (1: the game got the press)
  *   shop           the game asks for the shop (hle_applet.c), then a frame: "ok"
@@ -85,10 +85,11 @@
 enum { B_A, B_B, B_X, B_Y };                         /* (hle_hid.c's) */
 #include "../../runtime/hle_door.h"
 u64 gfx_door_seen[DOOR_COUNT], gfx_stat_presented; /* (gpu_texture.c's, the renderer's) */
-static int signs = -1;
+static int signs = -1, sign_beside = -1;
 static void sign_drawn(void) {
     gfx_stat_presented += 4;                       /* (what was drawn before is out of sight) */
     if (signs >= 0 && signs < DOOR_COUNT) gfx_door_seen[signs] = gfx_stat_presented + 1;
+    if (sign_beside >= 0 && sign_beside < DOOR_COUNT) gfx_door_seen[sign_beside] = gfx_stat_presented + 1;
 }
 
 /* ---- what the menu and net_relay.c reach outside themselves ---------------------------------- */
@@ -567,7 +568,7 @@ int main(int argc, char **argv) {
             say("show %u %u", (unsigned)presents, seen.count - before);
         }
         else if (!strcmp(what, "ask")) { menu_request_open(); say("ok"); }
-        else if (!strcmp(what, "sign")) { signs = line[4] && line[5] != '-' ? atoi(line + 5) : -1; say("ok"); }
+        else if (!strcmp(what, "sign")) { signs = sign_beside = -1; sscanf(line + 4, "%d %d", &signs, &sign_beside); say("ok"); }
         else if (!strcmp(what, "press")) {
             static const char KEYS[] = "ABXY";   /* (in the order of B_A.. above) */
             const char *key = line[5] && line[6] ? strchr(KEYS, line[6]) : NULL;

@@ -11,13 +11,14 @@ Usage:
   menu_level.py vault <the replay window's layout.arc> <out.arc>
   menu_level.py join <option_top.lc> <out.lc>
   menu_level.py options <the Options screen's layout.arc> <out.arc> [--plate]
+  menu_level.py bar <the side bar's layout.arc> <out.arc>
 
 An experiment, only with SSBU_SHOP_MENU=1. SSBU_MENU_LEVEL is
   control   the menu's top script joined to ours, which changes nothing: whether the game takes a joined script at all;
   row       A on the OpenSmash button opens the game's own Games & More row, nothing in it changed;
   text      it opens OpenSmash's row, with the game's own pictures in it (no picture is added to the layout);
   1         OpenSmash's row, with its own pictures, and a button of ours in the game's Online > Smash and one in its
-            Vault > Replays, and two in its Options (below);
+            Vault > Replays, two in its Options and the letter in its side bar (below);
   plate     as 1, but with a shortcut, X, in Options in the place of the two buttons;
   alone     the row as with 1, without those.
 
@@ -180,6 +181,14 @@ alone, and its sub-screens are scenes with layouts of their own, so the plate go
 sign in the same corner, which is where this one's place is from. The X is drawn, not a letter of the game's font: which of its letters
 is that button is not known, only the names of the texts that have one.
 
+The side bar (pallet_menu) is no script's: the menu's scripts only ask the game's program to open it. So the program goes on picking and
+deciding its six buttons, and none is taken out: the cursor would still stop where it was. The one with the letter, the game's inbox, gets a
+copy of the bar's button (add_bar) with our name and a clear picture that is seen while the button is picked, the sign 22. Whether the
+bar forgets what was picked as it closes is not known, so a second clear picture is seen while the bar is open, the sign 23: the runtime takes A
+for the letter only while both are drawn, and opens the page of our News entry. While the second is drawn A is not taken for anything else of
+ours either: the picture of a button of our row may still be there beside the open bar. The two pictures come one frame after the
+animation that shows them has begun, so played backwards it ends without them.
+
 The player's PC has no Lua compiler, so our functions are put together here, instruction by instruction, and the
 player's script goes in between byte for byte: a function in our main function, the way luac's joined scripts hold theirs.
 One byte of it changes (in Options two names too, above). A main function finds the globals in the loader's hand (its one upvalue is marked "of the caller's
@@ -209,7 +218,7 @@ VAULT_SCRIPT = "ui/script/menu/main/main_menu_layer_replay.lc"
 VAULT_LAYOUT = "ui/layout/menu/colle_popup/colle_popup/layout.arc"
 LEVELS = ("control", "row", "text", "alone", "plate", "1")   # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
 ROWS = LEVELS[2:]                               # (those with a row of our own)
-VERSION = 9                                     # (tools/mods.py makes the files again when this changes)
+VERSION = 10                                    # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
 
 # OpenSmash's entries in the row, in their order: the button's name in the game's script (which slot it is), its pane there,
@@ -280,6 +289,13 @@ OPTION_NAMES = OPTION_IDS + (SELECTOR_CLASS, FOOTER_CLASS, "set_footer_message",
 # mnu_top_howto_play, no longer.
 OPTIONS_SIGN, OPTIONS_NAME = 20, "mnu_osm_option_key"
 OPTIONS_TEXTS = ((OPTIONS_NAME, "OpenSmash settings"),)
+
+# The letter in the side bar: the sign while it is picked, the one while the bar is open, the row's entry. Its name is that entry's, in the
+# place of mnu_pallet_inbox, no longer.
+BAR_LAYOUT = "ui/layout/menu/pallet_menu/pallet_menu/layout.arc"
+BAR_SIGN, BAR_OPEN_SIGN, BAR_ENTRY = 22, 23, 7
+BAR_NAME = f"mnu_osm_{ENTRIES[BAR_ENTRY - 1][4]}"
+BAR_TEXTS = ((BAR_NAME, ENTRIES[BAR_ENTRY - 1][5]),)
 
 
 # ---- reading a compiled script (the probe uses this too) ---------------------------------------------------------
@@ -1309,6 +1325,12 @@ def seen_as(name, seen):
     return bytearray(name.encode().ljust(28, b"\0") + struct.pack("<BBxxI", 1, 0, 36) + b"FLVI" + struct.pack("<B3xI", 1, 12) + key)
 
 
+def seen_once_begun(name):
+    """What an animation does to the pane `name` to have it seen from its second frame on: played backwards it ends with the pane not seen."""
+    key = struct.pack("<BBBBHHI", 0, 0, 1, 0, 2, 0, 12) + struct.pack("<fHHfHH", 0.0, 0, 0, 1.0, 1, 0)
+    return bytearray(name.encode().ljust(28, b"\0") + struct.pack("<BBxxI", 1, 0, 36) + b"FLVI" + struct.pack("<B3xI", 1, 12) + key)
+
+
 def anim_with(anim, more):
     """The animation with `more` (anim_contents, shown_as) too."""
     if not more:
@@ -2311,15 +2333,15 @@ def option_buttons(screen):
     return parts
 
 
-def plain_picture(button, name, picture):
-    """(a picture like the Options button's icon, named `name`, seen and in the colours it is drawn in; its material, for the picture number
+def plain_picture(button, name, picture, like=OPTIONS_ICON):
+    """(a picture like `like`, the Options button's icon, named `name`, seen and in the colours it is drawn in; its material, for the picture number
     `picture` of the layout it goes in)."""
-    icon, bodies = bytearray(button.secs[button.pane(OPTIONS_ICON)[0]]), button.materials()
+    icon, bodies = bytearray(button.secs[button.pane(like)[0]]), button.materials()
     number = struct.unpack_from("<H", icon, MATERIAL)[0] if icon[:4] == b"pic1" else len(bodies)
     body = bytearray(bodies[number]) if number < len(bodies) else None
     place = picture_place(body, button.version) if body else None
     if place is None:
-        raise Error(f"the picture {OPTIONS_ICON} is not as this knows it")
+        raise Error(f"the picture {like} is not as this knows it")
     scale = colours_scale(bodies, button.version)
     places, size = material_colours(body, button.version)
     for at, full in zip(places, (0, 1)):        # (the picture's black stays black and its white white, clear where it is clear)
@@ -2504,6 +2526,76 @@ def add_options(arc, tell=lambda text: None):
     return sarc_write(f.files)
 
 
+# ---- the side bar ----------------------------------------------------------------------------------------------------------
+BAR_SCREEN, BAR_BUTTON, BAR_PANE, BAR_INBOX = "pallet_menu", "pallet_menu_btn0_00", "set_parts_03", "mnu_pallet_inbox"
+BAR_OURS, BAR_PLAIN, BAR_MARK, BAR_OPEN = "osmash_btn_letter", "com_white16^s", "osmash_sign", "osmash_open"
+
+
+def moves_for(anim, layout, pane):
+    """Error: the animation `anim` of `layout` is for groups `pane` is in none of, or has no second frame."""
+    a, o = anim_parts(anim)
+    at = struct.unpack_from("<H", a, 6)[0]
+    if a[at:at + 4] != b"pat1" or struct.unpack_from("<H", a, o + 8)[0] < 2:
+        raise Error("an animation of the side bar's is not as this knows it")
+    many, groups = struct.unpack_from("<H", a, at + 10)[0], struct.unpack_from("<I", a, at + 16)[0]
+    named = [cstr(a[at + groups + 28 * k:at + groups + 28 * k + 28], 0) for k in range(many)]
+    if many and not any(pane in names for name, names in groups_of(layout) if name in named):
+        raise Error(f"the pane {pane} is not in the groups {' '.join(named)}")
+
+
+def mark(f, layout, like, name, sign_name, shows, hides, own, before=None):
+    """A clear picture `name` in the layout, after the picture `like` or before the pane `before`, that the animation `shows` has seen and
+    `hides` not: {the two: their bytes}. own: the layout's name, whose animations they are."""
+    names, bodies = layout.names(b"txl1"), layout.materials()
+    pane, body = plain_picture(layout, name, len(names), like)
+    pane[8] &= 0xFE                             # (not seen until the bar's own animation says so)
+    struct.pack_into("<3f", pane, 44, 0.0, 0.0, 0.0)
+    struct.pack_into("<4f", pane, 68, 1.0, 1.0, 16.0, 16.0)
+    struct.pack_into("<H", pane, MATERIAL, len(bodies))
+    layout.set_materials(bodies + [body])
+    layout.set_names(b"txl1", names + [sign_name])
+    at = layout.pane(before)[0] if before else layout.pane(like)[1]
+    layout.secs[at:at] = [pane]
+    layout.group_with(like, name)
+    out = {}
+    for anim, does in ((shows, seen_once_begun(name)), (hides, seen_as(name, False))):
+        was = f.anim(own, anim)
+        moves_for(was, layout, name)
+        out[anim] = anim_with(was, [does])
+    return out
+
+
+def add_bar(arc):
+    """The side bar's layout archive with our News in the place of the game's inbox, and our two signs. Every picture of the game's stays as it
+    is, and of its panes the letter's alone changes: which button's layout it uses, and its name. Error: what is not as this knows it."""
+    f = Files(arc)
+    textures = bytearray(f.get(mb.TEXTURES))
+    b, screen, anims = f.layout(BAR_BUTTON), f.layout(BAR_SCREEN), f.anims(BAR_BUTTON)
+    if not {"SelectOn", "SelectOff"} <= set(anims) or not {"plt_on", "plt_off"} <= set(f.anims(BAR_SCREEN)):
+        raise Error("the side bar does not have the animations that open it and pick a button")
+    signs = {number: f"osmash_sign_{number}^u" for number in (BAR_SIGN, BAR_OPEN_SIGN)}
+    b.rename(BAR_BUTTON, BAR_OURS)
+    b.hide("unread")                            # (how many letters of the game's are not read: this one no longer opens them)
+    looks = mark(f, b, "set_icn_00", BAR_MARK, signs[BAR_SIGN], "SelectOn", "SelectOff", BAR_BUTTON)
+    f.put(f"blyt/{BAR_OURS}.bflyt", b.write())
+    for anim in anims:
+        f.put(f"anim/{BAR_OURS}_{anim}.bflan", looks.get(anim) or f.anim(BAR_BUTTON, anim))
+    f.list_copy(BAR_BUTTON, BAR_OURS, anims)
+
+    ours = screen.secs[screen.pane(BAR_PANE)[0]]
+    title = given_to(ours).get("set_txt_title_00")
+    if not title or not struct.unpack_from("<I", ours, title + 0x80)[0] or cstr(ours, title + struct.unpack_from("<I", ours, title + 0x80)[0]) != BAR_INBOX:
+        raise Error(f"the pane {BAR_PANE} is not the inbox")
+    put_label(ours, title, "set_txt_title_00", BAR_NAME)
+    screen.set_part(BAR_PANE, BAR_BUTTON, BAR_OURS)
+    for anim, body in mark(f, screen, "pic_00", BAR_OPEN, signs[BAR_OPEN_SIGN], "plt_on", "plt_off", BAR_SCREEN, "all_anim").items():
+        f.put(f"anim/{BAR_SCREEN}_{anim}.bflan", body)
+    f.put(f"blyt/{BAR_SCREEN}.bflyt", screen.write())
+    made = mb.add_pictures(textures, [(name, BAR_PLAIN, mb.clear_sign(textures, BAR_PLAIN, number)) for number, name in signs.items()])
+    f.put(mb.TEXTURES, mb.in_colour(made, signs.values()))
+    return sarc_write(f.files)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -2528,6 +2620,9 @@ def main(argv=None):
     p.add_argument("script", metavar="layout")
     p.add_argument("out")
     p.add_argument("--plate", action="store_true", help="the shortcut there instead")
+    s = sub.add_parser("bar", help="our News in the side bar")
+    s.add_argument("script", metavar="layout")
+    s.add_argument("out")
     args = ap.parse_args(argv)
     with open(args.script, "rb") as f:
         data = f.read()
@@ -2539,6 +2634,8 @@ def main(argv=None):
         made = add_vault(data)
     elif args.cmd == "options":
         made = (add_options if args.plate else add_option_buttons)(data)
+    elif args.cmd == "bar":
+        made = add_bar(data)
     elif os.path.basename(args.script) == os.path.basename(OPTIONS_SCRIPT):
         made = join_options(data)
     elif os.path.basename(args.script) == os.path.basename(VAULT_SCRIPT):
