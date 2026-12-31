@@ -6,7 +6,8 @@
     and the place of a byte is the one runtime/gpu_texture.c reads it from (gob_offset there);
   - colour in 4x4 blocks (BC7's mode 6): flat and two-colour blocks within 1 whichever colour comes first, the
     mode's bit where the format has it; the preview clear outside its circle, with the mark's white and red;
-  - the mark: clear at the picture's edge, solid inside, the same at any size; its shadow clear where the mark is;
+  - the mark: the launcher's own outline (PlayScenes.cs), four pieces with a clear cross between them, in the middle,
+    clear at the picture's edge, the same at any size; its shadow clear where the mark is;
   - make_layout: the two pictures drawn again where they were, every other byte of the archive's files as it was;
     a picture of another format, or a missing one, is refused;
   - the text patch: the two labels, read by tools/msbt.py;
@@ -133,6 +134,12 @@ class ColourBlocks(unittest.TestCase):
         self.assertIn(bytes(mb.WHITE) + b'\xff', colours)
         self.assertIn(bytes(mb.RED) + b'\xff', colours)
         self.assertEqual(len(mb.bc7_encode(p, n, n)), (n // 4) ** 2 * 16)
+        # (white and red together in the middle of the circle, well inside it)
+        lit = [(i // 4 % n, i // 4 // n) for i in range(0, len(p), 4) if p[i] > 128]
+        for axis in (0, 1):
+            lo, hi = min(q[axis] for q in lit), max(q[axis] for q in lit)
+            self.assertLessEqual(abs(lo + hi + 1 - n), 2)
+        self.assertLess(max(((x + .5 - n / 2) ** 2 + (y + .5 - n / 2) ** 2) ** .5 for x, y in lit), n / 2 * 0.85)
 
 
 class Sign(unittest.TestCase):
@@ -183,6 +190,49 @@ class Mark(unittest.TestCase):
         self.assertEqual(max(edge), 0)
         solid = sum(v == 255 for v in m) / len(m)
         self.assertTrue(0.05 < solid < 0.30, solid)
+        # (what is covered is the outline's own area, by the shoelace formula)
+        area = sum(abs(sum(ax * by - bx * ay for (ax, ay), (bx, by) in zip(p, p[1:] + p[:1]))) / 2 for p in mb.OUTLINE)
+        scale = W * mb.PART / (mb.RIGHT - mb.LEFT)
+        self.assertAlmostEqual(sum(m) / 255 / (area * scale * scale), 1.0, delta=0.005)
+
+    def test_in_the_middle(self):
+        at = [i for i, v in enumerate(mb.mark(W, H)) if v]
+        for lo, hi in ((min(i % W for i in at), max(i % W for i in at)), (min(at) // W, max(at) // W)):
+            self.assertLessEqual(abs(lo + hi + 1 - W), 1)
+
+    def test_four_pieces(self):
+        # (the cross between them is clear all the way at the size the menu has it, and through the blocks too)
+        m = mb.mark(W, H)
+        for px in (m, mb.bc4_decode(mb.bc4_encode(m, W, H), W, H)):
+            left, sizes = {i for i, v in enumerate(px) if v > 32}, []
+            while left:
+                todo, size = [left.pop()], 0
+                while todo:
+                    i = todo.pop()
+                    size += 1
+                    for j in (i - 1, i + 1, i - W, i + W):
+                        if j in left:
+                            left.remove(j)
+                            todo.append(j)
+                sizes.append(size)
+            self.assertEqual(len(sizes), 4)
+            self.assertGreater(min(sizes), 300)
+
+    def test_the_launchers_outline(self):
+        import re
+        with open(os.path.join(ROOT, 'OpenSmash.Avalonia', 'Visuals', 'PlayScenes.cs'), encoding='utf-8') as f:
+            text = re.search(r'"vanilla" => \[\[(.*?)\]\],', f.read(), re.S).group(1)
+        theirs = []
+        for piece in re.split(r'\bE\(', text)[1:]:
+            points = []
+            for bend, point in re.findall(r'Bend\(([^)]*)\)|\(([\d., ]+)\)', piece):
+                v = [float(n) for n in (bend or point).split(',')]
+                points += mb._bend(*zip(v[::2], v[1::2])) if bend else [tuple(v)]
+            theirs.append(points)
+        self.assertEqual(theirs, [[tuple(p) for p in piece] for piece in mb.OUTLINE])
+        every = [p for piece in mb.OUTLINE for p in piece]
+        self.assertEqual((min(x for x, _y in every), min(y for _x, y in every), max(x for x, _y in every),
+                          max(y for _x, y in every)), (mb.LEFT, mb.TOP, mb.RIGHT, mb.BOTTOM))
 
     def test_same_at_any_size(self):
         small, big = mb.mark(70, 70), mb.mark(140, 140)
@@ -201,7 +251,11 @@ class Mark(unittest.TestCase):
 
 class Layout(unittest.TestCase):
     def test_two_pictures_only(self):
-        arc = layout_arc()
+        # (the preview at the game's own size: a small one has far more blocks where white, red and the ground meet,
+        #  which one line of colours cannot hold)
+        arc = layout_arc([('other^s', mb.BC4_UNORM, 64, 64, 1, 1), (mb.SHADOW, mb.BC4_UNORM, W, H, 1, 2),
+                          (mb.PICTURE, mb.BC4_UNORM, W, H, 1, 2), ('last^u', 0x2006, 32, 32, 1, 0),
+                          (mb.PREVIEW, mb.BC7_SRGB, 452, 452, 1, 4)])
         out = mb.make_layout(arc)
         before = {n: b for n, b, _a in css_layout.sarc_read(arc)}
         after = {n: b for n, b, _a in css_layout.sarc_read(out)}
@@ -224,9 +278,9 @@ class Layout(unittest.TestCase):
         _w, _h, sh = mb.read_picture(new, mb.SHADOW)
         self.assertLessEqual(max(abs(a - b) for a, b in zip(sh, mb.shadow(W, H))), 12)
         w, h, pv = mb.read_picture(new, mb.PREVIEW, mb.BC7_SRGB)
-        self.assertEqual((w, h), (100, 100))
-        want = mb.preview(100, 100)
-        self.assertLess(sum(abs(a - b) for a, b in zip(pv, want)) / len(want), 1.5)
+        self.assertEqual((w, h), (452, 452))
+        want = mb.preview(452, 452)
+        self.assertLess(sum(abs(a - b) for a, b in zip(pv, want)) / len(want), 0.5)
 
     def test_refused(self):
         two = [(mb.PICTURE, mb.BC4_UNORM, W, H, 1, 2), (mb.SHADOW, mb.BC4_UNORM, W, H, 1, 2)]
@@ -243,6 +297,8 @@ class Layout(unittest.TestCase):
 
     def test_text_patch(self):
         self.assertEqual(msbt.read_xmsbt(mb.text_patch()), [(mb.NAME_LABEL, 'OpenSmash'), (mb.HELP_LABEL, mb.HELP)])
+        self.assertLessEqual(len(mb.HELP), 40)   # (one line under the menu)
+        self.assertNotIn('\n', mb.HELP)
 
 
 class FakeTable:

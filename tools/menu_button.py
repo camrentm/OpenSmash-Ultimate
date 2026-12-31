@@ -12,12 +12,12 @@ OpenSmash's own menu when the game asks for the shop (runtime/hle_applet.c), and
   - its name (the text mnu_top_tip_eshop) and its help line (mnu_top_help_eshop), as a text patch;
   - its picture: the main menu's layout holds two for it, icon_main_menu_eshop_normal (the picture) and
     icon_main_menu_eshop_glow (a glow around it), each one channel of 4x4 blocks (BC4) in the console's block-linear
-    order. Both are drawn here (OpenSmash's mark, a slanted O crossed by two lines: mark()) at the size the player's
-    own layout has them and put in the place of the game's two, in a copy of that layout.
+    order. Both are drawn here (OpenSmash's mark, the one the launcher's own pages show: OUTLINE) at the size the
+    player's own layout has them and put in the place of the game's two, in a copy of that layout.
 
   - the round preview in the middle of the menu while the button is picked: one picture of that layout,
     main_menu_lct_center_image_tutorial (colour, 4x4 blocks of BC7), the shop's own art. It is drawn again too
-    (preview(): the mark, white with red lines, on a dark striped ground), every block in BC7's mode 6.
+    (preview(): the mark, white with a red shadow, on a dark striped ground), every block in BC7's mode 6.
 
     Its first block, in the clear corner, is a sign: the runtime knows the picture by it when the game draws it,
     which is how it knows the button is the picked one and opens the menu on A itself (runtime/hle_hid.c).
@@ -38,63 +38,64 @@ TEXTURES = "timg/__Combined.bntx"
 PICTURE, SHADOW = "icon_main_menu_eshop_normal^s", "icon_main_menu_eshop_glow^s"
 PREVIEW = "main_menu_lct_center_image_tutorial^u"
 NAME_LABEL, HELP_LABEL = "mnu_top_tip_eshop", "mnu_top_help_eshop"
-NAME, HELP = "OpenSmash", "Change OpenSmash settings"
+NAME, HELP = "OpenSmash", "Replays, mods, controls and more"
 BC4_UNORM = 0x1D01
 BC7_SRGB = 0x2006
 GLOW = 155                                      # the shadow's strongest value (the game's own reaches it)
-VERSION = 3                                     # (tools/mods.py makes the files again when this changes)
+VERSION = 4                                     # (tools/mods.py makes the files again when this changes)
 
 
 # ---- the picture -----------------------------------------------------------------------------------
-def _box(x, y, hw, hh, r):
-    """Distance from (x, y) to a rounded box around the origin (below 0 inside)."""
-    dx, dy = abs(x) - (hw - r), abs(y) - (hh - r)
-    return (max(dx, 0.0) ** 2 + max(dy, 0.0) ** 2) ** 0.5 + min(max(dx, dy), 0.0) - r
+def _bend(p0, p1, p2, p3, steps=16):
+    """A curve (cubic, from p0 to p3) as points, fine enough to stay round at the preview's size."""
+    out = []
+    for i in range(steps + 1):
+        t = i / steps
+        u = 1.0 - t
+        k = (u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t)
+        out.append(tuple(sum(f * p[c] for f, p in zip(k, (p0, p1, p2, p3))) for c in (0, 1)))
+    return out
 
 
-def _lines(x, y):
-    """Distance to the mark's two lines (below 0 on them): one down, widest at its top, one across, widest
-    at its right end."""
-    t = (y - 0.06) / 0.90
-    down = abs(x - (0.375 - 0.06 * t)) - 0.034 * (1.0 - t) if 0.0 <= t <= 1.0 else 1.0
-    t = (x - 0.03) / 0.94
-    across = abs(y - (0.515 - 0.03 * t)) - 0.050 * t if 0.0 <= t <= 1.0 else 1.0
-    return min(down, across)
-
-
-def _part(x, y):
-    """What (x, y) of the unit square (y down) is on OpenSmash's mark: 0 nothing, 1 the letter, 2 a line."""
-    cut = _lines(x, y)
-    if cut <= 0.0:
-        return 2
-    if cut < 0.028:   # (a gap between the lines and the letter)
-        return 0
-    u = x - 0.5 + 0.24 * (y - 0.5)   # (the letter leans to the right)
-    return int(_box(u, y - 0.5, 0.31, 0.39, 0.13) <= 0.0 < _box(u, y - 0.5, 0.125, 0.205, 0.05))
-
-
-def _inside(x, y):
-    return _part(x, y) != 0
-
-
+# OpenSmash's mark: a slanted O in four pieces, the gaps between them a cross. The same outline as the launcher's
+# (OpenSmash.Avalonia/Visuals/PlayScenes.cs, the mark "vanilla"), in its units: whoever changes one changes both.
+OUTLINE = (
+    [(207, 326), (92, 331)] + _bend((124, 172), (131, 133), (155, 97), (200, 78)),
+    [(275, 70), (672, 70), (622, 306), (458, 313), (484, 190)] + _bend((300, 190), (286, 190), (280, 204), (270, 222)),
+    [(75, 404), (210, 413), (217, 628), (28, 628)],
+    [(266, 509)] + _bend((398, 509), (413, 509), (417, 502), (419, 492)) + [(431, 431), (594, 443)]
+    + _bend((574, 536), (562, 594), (518, 628), (450, 628)) + [(264, 628)],
+)
+LEFT, TOP, RIGHT, BOTTOM = 28, 70, 672, 628      # (what the outline fills)
 PART = 0.66                                     # the mark's share of the picture (the game's own fills half of its)
 
 
-def mark(w, h, sub=4):
+def cover(w, h, part, shift=0.0, sub=8):
+    """How much of each pixel of a `w` x `h` picture the mark covers (0.0 .. 1.0, rows from the top): the mark in the
+    middle, as wide as `part` of the shorter side, moved right and down by `shift` of its width. Each row is cut into
+    `sub` lines, and a line covers a pixel by the length it really has there: smooth edges without many samples."""
+    scale = min(w, h) * part / (RIGHT - LEFT)
+    move = min(w, h) * part * shift
+    x0 = w / 2.0 - (LEFT + RIGHT) / 2.0 * scale + move
+    y0 = h / 2.0 - (TOP + BOTTOM) / 2.0 * scale + move
+    pieces = [[(x0 + x * scale, y0 + y * scale) for x, y in piece] for piece in OUTLINE]
+    out = [0.0] * (w * h)
+    for line in range(h * sub):
+        y = (line + 0.5) / sub
+        row = line // sub * w
+        for piece in pieces:
+            cuts = sorted(ax + (y - ay) * (bx - ax) / (by - ay)
+                          for (ax, ay), (bx, by) in zip(piece, piece[1:] + piece[:1]) if (ay <= y) != (by <= y))
+            for a, b in zip(cuts[::2], cuts[1::2]):
+                a, b = max(a, 0.0), min(b, float(w))
+                for px in range(int(a), min(w, int(b) + 1)):
+                    out[row + px] += max(0.0, min(b, px + 1.0) - max(a, px)) / sub
+    return out
+
+
+def mark(w, h):
     """OpenSmash's mark, `w` x `h` bytes (0 clear .. 255 solid), in the middle of the picture."""
-    side = min(w, h) * PART
-    x0, y0 = (w - side) / 2.0, (h - side) / 2.0
-    out = bytearray(w * h)
-    for py in range(h):
-        ys = [(py - y0 + (j + 0.5) / sub) / side for j in range(sub)]
-        for px in range(w):
-            n = 0
-            for i in range(sub):
-                x = (px - x0 + (i + 0.5) / sub) / side
-                for y in ys:
-                    n += _inside(x, y)
-            out[py * w + px] = n * 255 // (sub * sub)
-    return bytes(out)
+    return bytes(min(255, round(v * 255)) for v in cover(w, h, PART))
 
 
 def soften(pixels, w, h, radius, passes=3):
@@ -205,37 +206,29 @@ def from_block_linear(data, row, rows, block_height):
 # ---- the preview: colour ---------------------------------------------------------------------------------
 GROUND, STRIPE, WHITE, RED = (22, 22, 26), (34, 34, 40), (255, 255, 255), (230, 0, 18)
 PREVIEW_PART = 0.56
+FALL = 0.045                                    # how far the shadow falls (a share of the mark's width)
 
 
-def preview(w, h, sub=3):
-    """The round preview, `w` x `h` RGBA bytes: the mark, its letter white and its lines red, on a dark ground with
-    slanted stripes; clear outside the circle the picture fills (the menu's ring covers its edge)."""
-    side = min(w, h) * PREVIEW_PART
-    x0, y0 = (w - side) / 2.0, (h - side) / 2.0
+def preview(w, h):
+    """The round preview, `w` x `h` RGBA bytes: the mark as at the head of the launcher's pages, white on dark, with
+    the hard shadow its large one has there, in OpenSmash's red (a dark one would be lost on this ground). Slanted
+    stripes behind it; clear outside the circle the picture fills (the menu's ring covers its edge)."""
+    white = cover(w, h, PREVIEW_PART, -FALL / 2)   # (the two together are in the middle)
+    red = cover(w, h, PREVIEW_PART, FALL / 2)
     r2 = (min(w, h) / 2.0 - 1.0) ** 2
     period = max(8, min(w, h) // 12)
     out = bytearray(w * h * 4)
-    n = sub * sub
     for py in range(h):
-        ys = [(py - y0 + (j + 0.5) / sub) / side for j in range(sub)]
         for px in range(w):
             if (px + 0.5 - w / 2.0) ** 2 + (py + 0.5 - h / 2.0) ** 2 > r2:
                 continue
-            white = red = 0
-            xs = (px - x0) / side
-            if -0.05 < xs < 1.05 and -0.05 < ys[0] < 1.05:
-                for i in range(sub):
-                    x = (px - x0 + (i + 0.5) / sub) / side
-                    for y in ys:
-                        part = _part(x, y)
-                        white += part == 1
-                        red += part == 2
+            i = py * w + px
+            over = min(1.0, white[i])
+            under = min(1.0, red[i]) * (1.0 - over)
             ground = STRIPE if (px + py) % period < period // 3 else GROUND
-            rest = n - white - red
-            at = (py * w + px) * 4
             for c in range(3):
-                out[at + c] = (WHITE[c] * white + RED[c] * red + ground[c] * rest) // n
-            out[at + 3] = 255
+                out[i * 4 + c] = round(WHITE[c] * over + RED[c] * under + ground[c] * (1.0 - over - under))
+            out[i * 4 + 3] = 255
     return bytes(out)
 
 
