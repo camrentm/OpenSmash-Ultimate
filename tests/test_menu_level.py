@@ -295,12 +295,12 @@ int main(void) {{
     assert(frame((u64[]){{0x5000, 0}}, 1) == 0 && opened == 2 && at == PAGES_AT_ENTRY + 5 && door_asked() == PAGES_AT_ENTRY + 5);
     frame((u64[]){{0x2000, 0}}, 0);
     assert(frame((u64[]){{0x2000, 0}}, 1) == 1 && opened == 2);          /* (the game's own row) */
-    /* OpenSmash's button in Online > Smash: sign 18, the page of entry 5; the signs kept for other places do nothing */
+    /* OpenSmash's button in Online > Smash: sign 18, the page of entry 5 */
     texture_door_read(0x6000, 18); texture_door_read(0x7000, 17); texture_door_read(0x8000, 21);
     texture_door_read(0x9000, 19); texture_door_read(0xA000, 20);
     frame((u64[]){{0}}, 0);
     gfx_stat_presented += 60;            /* (the row is long gone: door_asked looks back that far) */
-    assert(frame((u64[]){{0x9000, 0x8000, 0}}, 5) == 5 && opened == 2 && door_asked() == PAGES_AT_BUTTON);
+    assert(frame((u64[]){{0}}, 5) == 5 && opened == 2 && door_asked() == PAGES_AT_BUTTON);
     frame((u64[]){{0x6000, 0}}, 0);
     assert(frame((u64[]){{0x6000, 0}}, 2) == 2);
     assert(frame((u64[]){{0x6000, 0}}, 1) == 0 && opened == 3 && at == PAGES_AT_ENTRY + 5 && door_asked() == PAGES_AT_ENTRY + 5);
@@ -316,6 +316,16 @@ int main(void) {{
     assert(frame((u64[]){{0}}, 4) == 0 && opened == 5);                  /* (still the same press: not the next screen's either) */
     frame((u64[]){{0}}, 0);
     assert(frame((u64[]){{0}}, 4) == 4 && opened == 5);                  /* (a sub-screen, which has uses for X) */
+    frame((u64[]){{0}}, 0);              /* (our two buttons in Options, one after the other: A, and never X) */
+    frame((u64[]){{0x8000, 0}}, 0);
+    assert(frame((u64[]){{0x8000, 0}}, 4) == 4 && opened == 5);
+    assert(frame((u64[]){{0x8000, 0}}, 0xFFF) == 0xFFE && opened == 6 && at == PAGES_AT_ENTRY + 4);
+    frame((u64[]){{0x8000, 0}}, 0);
+    texture_door_used(0x8000); gfx_stat_presented++;                     /* (from the one to the other: the one drawn last) */
+    assert(frame((u64[]){{0x9000, 0}}, 1) == 0 && opened == 7 && at == PAGES_AT_ENTRY + 3);
+    assert(frame((u64[]){{0}}, 1) == 0 && opened == 7);                  /* (on to a button of the game's with A held: not its press) */
+    frame((u64[]){{0}}, 0);
+    assert(frame((u64[]){{0}}, 1) == 1 && opened == 7);
     return 0;
 }}'''
         with tempfile.TemporaryDirectory() as d:
@@ -326,7 +336,7 @@ int main(void) {{
             plain = subprocess.run([exe], env=env, capture_output=True, text=True, timeout=20)
             self.assertEqual(plain.returncode, 0, plain.stderr)
             self.assertNotIn('[menu]', plain.stderr)
-            for level in ('1', 'alone', 'control', 'row', 'text'):
+            for level in ('1', 'alone', 'plate', 'control', 'row', 'text'):
                 done = subprocess.run([exe], env=env | {'SSBU_MENU_LEVEL': level}, capture_output=True, text=True, timeout=20)
                 self.assertEqual(done.returncode, 0, done.stderr)
                 said = done.stderr.splitlines()[1:]
@@ -343,7 +353,13 @@ int main(void) {{
                        "[menu] OpenSmash's button in Vault > Replays is no longer the picked one",
                        "[menu] OpenSmash's shortcut in Options is on the screen: X opens the page of entry 4",
                        "[menu] X on OpenSmash's shortcut in Options: the page of entry 4 opens",
-                       "[menu] OpenSmash's shortcut in Options is no longer on the screen"])
+                       "[menu] OpenSmash's shortcut in Options is no longer on the screen",
+                       "[menu] OpenSmash's button in Options is the picked one: A opens the page of entry 4",
+                       "[menu] A on OpenSmash's button in Options: the page of entry 4 opens",
+                       "[menu] OpenSmash's button in Options is no longer the picked one",
+                       "[menu] OpenSmash's button in Options is the picked one: A opens the page of entry 3",
+                       "[menu] A on OpenSmash's button in Options: the page of entry 3 opens",
+                       "[menu] OpenSmash's button in Options is no longer the picked one"])
 
 
 class ModsUse(unittest.TestCase):
@@ -352,7 +368,7 @@ class ModsUse(unittest.TestCase):
                           ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': '0'}, ''), ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': '1'}, '1'),
                           ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': 'control'}, 'control'),
                           ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': 'row'}, 'row'), ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': 'text'}, 'text'),
-                          ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': 'alone'}, 'alone'),
+                          ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': 'alone'}, 'alone'), ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': 'plate'}, 'plate'),
                           ({'SSBU_SHOP_MENU': '0', 'SSBU_MENU_LEVEL': 'control'}, '')):
             self.assertEqual(mods.menu_level_wanted(env), want, env)
 

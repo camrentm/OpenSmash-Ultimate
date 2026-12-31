@@ -41,8 +41,8 @@ void texture_read(const TextureDesc *d, u64 guest, u32 layer, u32 level, u8 *out
  * there (texture_door_used, at its texture lookup), so hle_door.h knows that the main menu's OpenSmash button is the
  * picked one whichever renderer draws.
  * SSBU_MENU_LEVEL: the pictures of the Games & More level have the same sign with a number, 1 to 9, in its byte 9
- * (menu_button.py put_signs), those of OpenSmash's own row 10 to 16 (tools/menu_level.py), 17, 18 and 20 those of
- * its places in the game's other screens, 19 and 21 are kept for more (hle_door.h door_places); the button's own is number 0. Each number is
+ * (menu_button.py put_signs), those of OpenSmash's own row 10 to 16 (tools/menu_level.py), 17 to 21 those of
+ * its places in the game's other screens (hle_door.h door_places); the button's own is number 0. Each number is
  * kept by itself: two are drawn at once while one picture fades into the next. gfx_door_signs is 1 or less until a numbered one was read, so that a draw compares
  * one address as before. */
 #define DOOR_SIGNS 22                       /* (hle_door.h DOOR_COUNT) */

@@ -780,7 +780,7 @@ class Languages(unittest.TestCase):
         self.assertEqual((self.words('eu_fr')['mnu_osm_way'], self.words('eu_fr')['mnu_osm_controls']), ('Façon\nde jouer', 'Commandes'))
 
     def test_no_word_of_the_table_is_left_over(self):
-        self.assertLessEqual(set(mb.WORDS), {mb.HELP, *(t for _l, t in ml.TEXTS + ml.ONLINE_TEXTS + ml.VAULT_TEXTS + ml.OPTIONS_TEXTS)})
+        self.assertLessEqual(set(mb.WORDS), {mb.HELP, *(t for _l, t in ml.TEXTS + ml.ONLINE_TEXTS + ml.VAULT_TEXTS + ml.OPTION_TEXTS + ml.OPTIONS_TEXTS)})
 
     def test_without_the_catalogs(self):
         with mock.patch.object(mb, 'LOCALES', os.path.join(ROOT, 'no such folder')):
