@@ -49,7 +49,7 @@
  *   show SECS      presents (menu_frame, then menu_draw) at 60 a second for that long: "show PRESENTS PICTURES"
  *   ask            the main menu's OpenSmash button pressed (menu_request_open; taken by the next present): "ok"
  *   sign N         the main menu's picture with sign N is the one drawn from now on (hle_door.h: 0 the button, 1..9 the game's row,
- *                  10..16 OpenSmash's row, 17 to 22 its places in the game's screens: door_places), at every present; "sign N M": both; "sign -": none: "ok"
+ *                  10..16 OpenSmash's row, 17 to 24 its places in the game's screens: door_places), at every present; "sign N M": both; "sign -": none: "ok"
  *   press A|B|X|Y  the pad read once with that button newly down, as hle_hid.c reads it, then a frame, then once with nothing
  *                  held: "press GIVEN" (1: the game got the press)
  *   shop           the game asks for the shop (hle_applet.c), then a frame: "ok"

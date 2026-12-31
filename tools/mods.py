@@ -2792,7 +2792,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
     would win); kept there and made again when what it is made from changes. Only under SSBU_SHOP_MENU=1: else
     nothing is made and the folder goes. A layout the tool does not know (a mod's with other pictures) is left
     as it is, the button too. SSBU_MENU_LEVEL adds scripts, signs, the button's own row, a button in Online > Smash, one
-    in Vault > Replays, two in Options, our News in the side bar and in the running text (tools/menu_level.py), the last ones in layouts and
+    in Vault > Replays, three in Options, our News in the side bar and in the running text (tools/menu_level.py), the last ones in layouts and
     a script of their own; each of these places is made by itself, and one that can't be is left out, said why; Options then has a
     shortcut instead, never both. Without the row the button opens the pages, and without the button there are still the other files' places. [(data.arc path, file)] of the files made."""
     import menu_button as mb
@@ -2826,7 +2826,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
         except errors as e:
             no_window = str(e) or type(e).__name__
     options, no_screen = None, ""               # (the Options screen's layout)
-    option_script, no_option_script = None, ""  # (its joined script, or why there is none: its two buttons need both, its shortcut the layout alone)
+    option_script, no_option_script = None, ""  # (its joined script, or why there is none: its three buttons need both, its shortcut the layout alone)
     if everywhere:
         try:
             options, _own = menu_layout(tree, on, table, ml.OPTIONS_LAYOUT)
@@ -3007,7 +3007,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
         no_eight = no_option_script or no_eight
         log(f"the game's Options: nothing of OpenSmash's there, the screen stays as it is (SSBU_MENU_LEVEL: {no_options})" if no_options else
             f"the game's Options: the shortcut \"X OpenSmash settings\" is made {place}, and no buttons (SSBU_MENU_LEVEL: {no_eight})" if no_eight else
-            f"the game's Options: OpenSmash's buttons \"OpenSmash settings\" and \"OpenSmash controls\" are made, {place} (SSBU_MENU_LEVEL=1)")
+            f"the game's Options: OpenSmash's buttons \"Controllers\", \"Connection\" and \"Display\" are made, Display in the place of the game's Brightness, {place} (SSBU_MENU_LEVEL=1)")
         no_bar = no_bar or unmade_bar
         log(f"the side bar: the letter stays the game's inbox (SSBU_MENU_LEVEL: {no_bar})" if no_bar else
             f"the side bar: the letter is OpenSmash's \"News\" (SSBU_MENU_LEVEL={level})")

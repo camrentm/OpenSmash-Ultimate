@@ -14,9 +14,10 @@
  * preview, 1 to 9 the pictures of the game's own Games & More row, 10 to 16 those of OpenSmash's row, one for each of its
  * entries. The last seven are in no picture of the game's, so one of them drawn says that the row is ours and which entry is
  * picked, whoever opened what before: then A is taken as on the button, and opens the launcher's page for that entry
- * (gpu_pages.h PAGES_AT_ENTRY). 17 to 20 are for places of ours in screens of the game's (door_places): each
- * opens the page of an entry of the row, so the launcher need not know from where. 17, 18, 19 and 21 are buttons, there while they are
- * the picked one; 20 is a shortcut in Options, made where the two buttons there can't be: it is there for as long as that screen is, so X is
+ * (gpu_pages.h PAGES_AT_ENTRY). 17 to 22 and 24 are for places of ours in screens of the game's (door_places): each
+ * opens the page of an entry of the row, so the launcher need not know from where, or, from Options, one of three pages that no entry of
+ * the row has. 17, 18, 19, 21 and 24 are buttons, there while they are
+ * the picked one; 20 is a shortcut in Options, made where the three buttons there can't be: it is there for as long as that screen is, so X is
  * taken for it and A stays the game's, whose own buttons are picked with it. 22 is the letter in the side bar, which the game's program runs:
  * whether it stays drawn as picked once the bar is closed is not known, so it counts only beside 23, drawn while the bar is open. Then
  * nothing else of ours counts, as the menu behind the bar is still drawn, the picture of its last picked button too. B, and everything
@@ -24,17 +25,18 @@
  * call for the shop opens the pages. */
 #pragma once
 const unsigned char door_sign[16] = {0xC0, 0xE7, 0xB4, 0x1D, 0x9E, 0xA3, 0x01};   /* (tools/menu_button.py SIGN) */
-extern u64 gfx_door_seen[24];      /* gpu_texture.c, by sign: frames shown + 1 when its picture was last used for a draw; 0 never */
+extern u64 gfx_door_seen[25];      /* gpu_texture.c, by sign: frames shown + 1 when its picture was last used for a draw; 0 never */
 extern u64 gfx_stat_presented;
 void menu_request_open_at(int at); /* gpu_menu.c */
 enum { DOOR_ENTRY = 9, DOOR_ENTRIES = 7,     /* (the sign of entry n is DOOR_ENTRY + n: tools/menu_button.py ROW_SIGN) */
        DOOR_BAR_LETTER = 22, DOOR_BAR = 23,  /* (tools/menu_level.py BAR_SIGN, BAR_OPEN_SIGN) */
-       DOOR_COUNT = 24 };                    /* (gpu_texture.h DOOR_SIGNS) */
-/* The places in the game's own screens: sign, the row's entry whose page it opens, the button of the pad that does, the place's name for
+       DOOR_COUNT = 25 };                    /* (gpu_texture.h DOOR_SIGNS) */
+/* The places in the game's own screens: sign, the entry whose page it opens (1 to 7 the row's, 8 Display, 9 Controllers, 10 Connection), the button of the pad that does, the place's name for
  * the log (tools/menu_level.py VAULT_SIGN, ONLINE_SIGN, OPTION_BUTTONS, OPTIONS_SIGN, BAR_SIGN). The Options screen has no use for X: its script asks for
  * A, B, the directions and the key of the help sign, which says Y. */
 static const struct { u8 sign, entry, key; const char *where; } door_places[] = {
-    {17, 1, B_A, "Vault > Replays"}, {18, 5, B_A, "Online > Smash"}, {19, 3, B_A, "Options"}, {20, 4, B_X, "Options"}, {21, 4, B_A, "Options"},
+    {17, 1, B_A, "Vault > Replays"}, {18, 5, B_A, "Online > Smash"}, {19, 9, B_A, "Options (controllers)"}, {20, 4, B_X, "Options"},
+    {21, 8, B_A, "Options (display)"}, {24, 10, B_A, "Options (connection)"},
     {DOOR_BAR_LETTER, 7, B_A, "the side bar"}};
 enum { DOOR_PLACES = sizeof door_places / sizeof *door_places };
 
@@ -56,7 +58,7 @@ static u32 door_key(u32 sign) {
 }
 
 /* The sign of the button of ours that is picked, in OpenSmash's row or in a screen of the game's; 0: none is. *entry: whose page it
- * opens, 1 to 7, or 0. Of two (one has just followed the other) the one drawn last; none while the button's own preview is there,
+ * opens, 1 to 10, or 0. Of two (one has just followed the other) the one drawn last; none while the button's own preview is there,
  * as the row comes or goes. With the side bar open: its letter or none. */
 static u32 door_picked(u64 frames, int *entry) {
     u32 at = 0;

@@ -238,7 +238,7 @@ class Signs(unittest.TestCase):
             hid = f.read()
         head = head[head.index('#define DOOR_SIGNS'):head.index('u64 texture_3d_size(')]
         hid = hid[hid.index('const unsigned char door_sign[16]'):]
-        blocks = ', '.join('{' + ', '.join(map(str, mb.sign(n))) + '}' for n in range(26))
+        blocks = ', '.join('{' + ', '.join(map(str, mb.sign(n))) + '}' for n in range(27))
         source = f'''
 #include <assert.h>
 #include <stdint.h>
@@ -262,11 +262,11 @@ static u64 frame(const u64 *drawn, u64 buttons) {{
     return buttons;
 }}
 int main(void) {{
-    static const u8 blocks[26][16] = {{{blocks}}};
+    static const u8 blocks[27][16] = {{{blocks}}};
     assert(DOOR_COUNT == DOOR_SIGNS);
-    for (int n = 0; n < 24; n++) assert(door_sign_number(blocks[n]) == n);
+    for (int n = 0; n < 25; n++) assert(door_sign_number(blocks[n]) == n);
     u8 other[16]; memcpy(other, blocks[3], 16); other[12] = 1;
-    assert(door_sign_number(blocks[24]) == -1 && door_sign_number(other) == -1);
+    assert(door_sign_number(blocks[25]) == -1 && door_sign_number(other) == -1);
     texture_door_used(0); assert(!gfx_door_seen[0]);
     texture_door_read(0x1000, 0); assert(gfx_door_signs == 1);
     if (!getenv("SSBU_MENU_LEVEL")) {{   /* (as ever: the press is ours while the button is the picked one) */
@@ -297,7 +297,7 @@ int main(void) {{
     assert(frame((u64[]){{0x2000, 0}}, 1) == 1 && opened == 2);          /* (the game's own row) */
     /* OpenSmash's button in Online > Smash: sign 18, the page of entry 5 */
     texture_door_read(0x6000, 18); texture_door_read(0x7000, 17); texture_door_read(0x8000, 21);
-    texture_door_read(0x9000, 19); texture_door_read(0xA000, 20);
+    texture_door_read(0x9000, 19); texture_door_read(0xA000, 20); texture_door_read(0xD000, 24);
     frame((u64[]){{0}}, 0);
     gfx_stat_presented += 60;            /* (the row is long gone: door_asked looks back that far) */
     assert(frame((u64[]){{0}}, 5) == 5 && opened == 2 && door_asked() == PAGES_AT_BUTTON);
@@ -316,13 +316,15 @@ int main(void) {{
     assert(frame((u64[]){{0}}, 4) == 0 && opened == 5);                  /* (still the same press: not the next screen's either) */
     frame((u64[]){{0}}, 0);
     assert(frame((u64[]){{0}}, 4) == 4 && opened == 5);                  /* (a sub-screen, which has uses for X) */
-    frame((u64[]){{0}}, 0);              /* (our two buttons in Options, one after the other: A, and never X) */
+    frame((u64[]){{0}}, 0);              /* (our three buttons in Options, one after the other: A, and never X) */
     frame((u64[]){{0x8000, 0}}, 0);
     assert(frame((u64[]){{0x8000, 0}}, 4) == 4 && opened == 5);
-    assert(frame((u64[]){{0x8000, 0}}, 0xFFF) == 0xFFE && opened == 6 && at == PAGES_AT_ENTRY + 4);
+    assert(frame((u64[]){{0x8000, 0}}, 0xFFF) == 0xFFE && opened == 6 && at == PAGES_AT_ENTRY + 8);
     frame((u64[]){{0x8000, 0}}, 0);
     texture_door_used(0x8000); gfx_stat_presented++;                     /* (from the one to the other: the one drawn last) */
-    assert(frame((u64[]){{0x9000, 0}}, 1) == 0 && opened == 7 && at == PAGES_AT_ENTRY + 3);
+    assert(frame((u64[]){{0x9000, 0}}, 1) == 0 && opened == 7 && at == PAGES_AT_ENTRY + 9);
+    frame((u64[]){{0xD000, 0}}, 0);
+    assert(frame((u64[]){{0xD000, 0}}, 1) == 0 && opened == 8 && at == PAGES_AT_ENTRY + 10); opened = 7;
     assert(frame((u64[]){{0}}, 1) == 0 && opened == 7);                  /* (on to a button of the game's with A held: not its press) */
     frame((u64[]){{0}}, 0);
     assert(frame((u64[]){{0}}, 1) == 1 && opened == 7);
@@ -330,8 +332,8 @@ int main(void) {{
     texture_door_read(0xB000, 22); texture_door_read(0xC000, 23);
     frame((u64[]){{0xB000, 0}}, 0);
     assert(frame((u64[]){{0xB000, 0}}, 1) == 1 && opened == 7);          /* (picked, but the bar is closed) */
-    frame((u64[]){{0xC000, 0x4000, 0x6000, 0x8000, 0}}, 0);
-    assert(frame((u64[]){{0xC000, 0x4000, 0x6000, 0x8000, 0}}, 1) == 1 && opened == 7);   /* (another button of the bar's) */
+    frame((u64[]){{0xC000, 0x4000, 0x6000, 0x8000, 0xD000, 0}}, 0);
+    assert(frame((u64[]){{0xC000, 0x4000, 0x6000, 0x8000, 0xD000, 0}}, 1) == 1 && opened == 7);   /* (another button of the bar's) */
     frame((u64[]){{0xC000, 0xA000, 0}}, 0);
     assert(frame((u64[]){{0xC000, 0xA000, 0}}, 4) == 4 && opened == 7);
     frame((u64[]){{0xB000, 0xC000, 0x1000, 0x4000, 0}}, 0);
@@ -365,12 +367,10 @@ int main(void) {{
                        "[menu] OpenSmash's shortcut in Options is on the screen: X opens the page of entry 4",
                        "[menu] X on OpenSmash's shortcut in Options: the page of entry 4 opens",
                        "[menu] OpenSmash's shortcut in Options is no longer on the screen",
-                       "[menu] OpenSmash's button in Options is the picked one: A opens the page of entry 4",
-                       "[menu] A on OpenSmash's button in Options: the page of entry 4 opens",
-                       "[menu] OpenSmash's button in Options is no longer the picked one",
-                       "[menu] OpenSmash's button in Options is the picked one: A opens the page of entry 3",
-                       "[menu] A on OpenSmash's button in Options: the page of entry 3 opens",
-                       "[menu] OpenSmash's button in Options is no longer the picked one",
+                       *(line for name, entry in (('display', 8), ('controllers', 9), ('connection', 10)) for line in (
+                           f"[menu] OpenSmash's button in Options ({name}) is the picked one: A opens the page of entry {entry}",
+                           f"[menu] A on OpenSmash's button in Options ({name}): the page of entry {entry} opens",
+                           f"[menu] OpenSmash's button in Options ({name}) is no longer the picked one")),
                        "[menu] OpenSmash's button in the side bar is the picked one: A opens the page of entry 7",
                        "[menu] A on OpenSmash's button in the side bar: the page of entry 7 opens",
                        "[menu] OpenSmash's button in the side bar is no longer the picked one"])

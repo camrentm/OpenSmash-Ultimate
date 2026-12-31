@@ -153,7 +153,8 @@ def _person(cx, top, size):
                                                                                             (cx - 23 * size, y + 34 * size)]]]
 
 
-# (each in a square of 100, as pieces for fill(): replays, mods, controls, settings, online, way to play, news)
+# (each in a square of 100, as pieces for fill(): replays, mods, controls, settings, online, way to play, news; then what is in no row: display,
+# controllers, connection, by the numbers of their pages (menu_level.py OPTION_BUTTONS))
 ICONS = (
     [[_arc(50, 50, 45, -35, 265) + _arc(50, 50, 34, 265, -35)], [[(44, -3), (66, 10), (46, 24)]], [[(41, 33), (69, 50), (41, 67)]]],
     [[[(10, 32), (33, 32)] + _arc(42, 21, 13, 130, 410) + [(51, 32), (74, 32), (74, 54)] + _arc(83, 63, 12, 220, 500)
@@ -169,7 +170,9 @@ ICONS = (
     _person(25, 20, 0.95) + _person(75, 20, 0.95),
     [[[(22, 10), (88, 50), (22, 90)]]],
     [[[(6, 20), (94, 20), (50, 54)]], [[(4, 28), (50, 64), (96, 28), (96, 80), (4, 80)]]],
+    [[[(3, 13), (97, 13), (97, 73), (3, 73)], [(12, 22), (88, 22), (88, 64), (12, 64)]], [[(42, 73), (58, 73), (60, 81), (76, 81), (76, 89), (24, 89), (24, 81), (40, 81)]]],
 )
+ICONS += (ICONS[2], [[_arc(20, 71, 18, 0, 360)], [_arc(80, 29, 18, 0, 360)], [[(30, 57), (63, 34), (70, 43), (37, 66)]]])
 
 
 def _placed(pieces, cx, cy, size):
@@ -180,7 +183,7 @@ ICON_PART = 0.72                                # an icon's square, as a share o
 
 
 def icon(number, w, h, part=ICON_PART):
-    """Entry `number`'s icon (1..7; 0: OpenSmash's mark, for the row's header), `w` x `h` bytes, 0 clear .. 255 solid."""
+    """Entry `number`'s icon (1..10; 0: OpenSmash's mark, for the row's header), `w` x `h` bytes, 0 clear .. 255 solid."""
     if not number:
         got = cover(w, h, 0.9)
     else:
@@ -573,8 +576,8 @@ SIGN = _mark_block()
 # while a beaten challenger waits for another fight, so the level's other eight are what a player sees as a rule:
 #   1 Classic Mode, 2 amiibo, 4 Stage Builder, 5 Home-Run Contest, 6 Mii Fighter, 7 Mob Smash, 8 Training, 9 VR.
 # OpenSmash's own row (tools/menu_level.py) has pictures of its own with ROW_SIGN + n, n = 1..7, which nothing else shows; its
-# button in Online > Smash has 18, the one in Vault > Replays 17, the two in Options 21 (settings) and 19 (controls), the shortcut that
-# takes their place 20, the letter in the side bar 22, and the open side bar itself 23 (menu_level.py ONLINE_SIGN, VAULT_SIGN, OPTION_BUTTONS,
+# button in Online > Smash has 18, the one in Vault > Replays 17, the three in Options 21 (display), 19 (controllers) and 24 (connection), the
+# shortcut that takes their place 20, the letter in the side bar 22, and the open side bar itself 23 (menu_level.py ONLINE_SIGN, VAULT_SIGN, OPTION_BUTTONS,
 # OPTIONS_SIGN, BAR_SIGN, BAR_OPEN_SIGN; runtime/hle_door.h).
 LEVEL_PREVIEWS = tuple(f"other_top_preview_{n}^u" for n in ("standard", "amiibo", "challengers", "edit_stage", "homerun",
                                                             "make_miifighter", "sparring", "training", "vr"))
@@ -977,13 +980,16 @@ WORDS = {
     "OpenSmash settings": {
         "de": "OpenSmash-Einstellungen", "es": "Ajustes de OpenSmash", "fr": "Paramètres OpenSmash", "ja": "OpenSmash設定",
         "ko": "OpenSmash 설정", "zh-CN": "OpenSmash设置"},
-    # (its two buttons there: each name on two lines)
-    "OpenSmash\nsettings": {
-        "de": "OpenSmash-\nEinstellungen", "es": "Ajustes de\nOpenSmash", "fr": "Paramètres\nOpenSmash", "ja": "OpenSmash\n設定",
-        "ko": "OpenSmash\n설정", "zh-CN": "OpenSmash\n设置"},
-    "OpenSmash\ncontrols": {
-        "de": "OpenSmash-\nSteuerung", "es": "Controles de\nOpenSmash", "fr": "Commandes\nOpenSmash", "ja": "OpenSmash\n操作",
-        "ko": "OpenSmash\n조작", "zh-CN": "OpenSmash\n操作"},
+    # (its three buttons there have the launcher's names; the Japanese one is a letter shorter, or it would not fit)
+    "Controllers": {"ja": "コントローラ"},
+    "Choose how you connect and what you see online.": {
+        "de": "Verbindung und Online-Anzeigen einstellen.", "es": "Elige cómo te conectas y qué ves en línea.",
+        "fr": "Choisir la connexion et ce qui s'affiche en ligne.", "ja": "接続方法とオンライン中の表示を選びます。",
+        "ko": "연결 방법과 온라인 중 표시할 내용을 고릅니다.", "zh-CN": "选择连接方式和联机时显示的内容。"},
+    "Change the window, picture and frame rate.": {
+        "de": "Fenster, Bild und Bildrate ändern.", "es": "Cambia la ventana, la imagen y los fotogramas.",
+        "fr": "Modifier la fenêtre, l'image et la fréquence d'images.", "ja": "ウィンドウ、画質、フレームレートを変更します。",
+        "ko": "창, 화질, 프레임 속도를 바꿉니다.", "zh-CN": "更改窗口、画面和帧率。"},
 }
 
 

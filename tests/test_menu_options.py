@@ -1,10 +1,10 @@
-"""OpenSmash's two buttons in the game's Options screen, and the shortcut that takes their place (SSBU_MENU_LEVEL=1, plate): tools/menu_level.py
+"""OpenSmash's three buttons in the game's Options screen, Brightness gone from it, and the shortcut that takes their place (SSBU_MENU_LEVEL=1, plate): tools/menu_level.py
 add_option_buttons, join_options and add_options, their pictures (tools/menu_button.py) and tools/mods.py's use of them. Made-up scripts,
 layouts and pictures of the game's formats, no game data; names as long as their place allows (test_menu_row.py LONG).
-  - the buttons' layout: two parts more in the selector's group with copies of the screen's button, our labels, icons and a sign seen only in
-    the picked look; the arrangement of eight; every pane, picture and animation of the game's as it was; what is not as known is said;
-  - the script, where lua5.3 and luac5.3 are installed: the six and all calls as they were, ours two more that can be picked and never told as
-    decided, the help lines; nothing changed over a layout without them, or with a number of ours taken; an error in ours leaves the six;
+  - the buttons' layout: three parts more in the selector's group with copies of the screen's button, our labels, icons and a sign seen only in
+    the picked look; the arrangement of eight, each in the design's place, and Brightness hidden by it alone; every pane, picture and animation of the game's as it was; what is not as known is said;
+  - the script, where lua5.3 and luac5.3 are installed: all calls as they were but for Brightness, which the selector is never given, ours three
+    more that can be picked and never told as decided, the help lines; nothing changed over a layout without them, or with a number of ours taken; an error in ours leaves the game's;
   - the shortcut: one plate more, in no group, clear of the picked button's frame; the X with its sign in a clear corner;
   - the words of each region;
   - whole starts on both routes: buttons or plate, never both; each place alone when the others can't be made; a mod's own screen and script.
@@ -38,6 +38,7 @@ from test_menu_vault import hidden, linear, sized  # noqa: E402
 SCREEN, BUTTON, HELP = 'blyt/option_top.bflyt', 'blyt/option_top_btn0_00.bflyt', 'blyt/com_btn_keyhelp_04.bflyt'
 PLACES = [(-440.0, 260.0), (-440.0, 20.0), (-440.0, -220.0), (300.0, 260.0), (300.0, 20.0), (300.0, -220.0)]
 BUTTONS = [f'set_btn_0{k}' for k in range(6)]
+OURS = [f'set_btn_osmash_{k}' for k in range(3)]
 GREY = (90, 90, 90, 255)
 
 
@@ -117,7 +118,7 @@ def moved(places):
 
 
 class Eight(unittest.TestCase):
-    """The two buttons."""
+    """The three buttons."""
     @classmethod
     def setUpClass(cls):
         cls.game, cls.said = options(), []
@@ -129,14 +130,14 @@ class Eight(unittest.TestCase):
     def test_the_games_own_stay(self):
         self.assertEqual({n for n in self.before if self.after[n] != self.before[n]}, {SCREEN, 'info/layout.info', mb.TEXTURES})
         self.assertEqual({n for n in self.after if n not in self.before}, {'anim/option_top_os.bflan'}
-                         | {f'blyt/osmash_btn_opt{k}.bflyt' for k in (0, 1)} | {f'anim/osmash_btn_opt{k}_{a}.bflan' for k in (0, 1) for a in ANIMS})
+                         | {f'blyt/osmash_btn_opt{k}.bflyt' for k in (0, 1, 2)} | {f'anim/osmash_btn_opt{k}_{a}.bflan' for k in (0, 1, 2) for a in ANIMS})
         a, b = (ml.Layout(f[SCREEN]) for f in (self.before, self.after))
         at, changed = b.pane('set_btn_osmash_0')[0], {b'grp1', b'txl1', b'mat1'}
-        self.assertEqual([ml.pane_name(s) for s in b.secs[at - 1:at + 3]], ['set_btn_05', 'set_btn_osmash_0', 'set_btn_osmash_1', 'btn_cursor'])
-        self.assertEqual([s for i, s in enumerate(b.secs) if i not in (at, at + 1) and bytes(s[:4]) not in changed], [s for s in a.secs if bytes(s[:4]) not in changed])
+        self.assertEqual([ml.pane_name(s) for s in b.secs[at - 1:at + 4]], ['set_btn_05', *OURS, 'btn_cursor'])
+        self.assertEqual([s for i, s in enumerate(b.secs) if i not in (at, at + 1, at + 2) and bytes(s[:4]) not in changed], [s for s in a.secs if bytes(s[:4]) not in changed])
         self.assertEqual((b.names(b'txl1')[:2], b.materials()[:3]), (a.names(b'txl1'), a.materials()))
         old, new = (mb.textures(f[mb.TEXTURES]) for f in (self.before, self.after))
-        self.assertEqual(sorted(list(new)[len(old):]), ['osmash_icon_option_3^s', 'osmash_icon_option_4^s', 'osmash_sign_19^t', 'osmash_sign_21^t'])
+        self.assertEqual(sorted(list(new)[len(old):]), ['osmash_icon_option_10^s', 'osmash_icon_option_8^s', 'osmash_icon_option_9^s', 'osmash_sign_19^t', 'osmash_sign_21^t', 'osmash_sign_24^t'])
         for name, (*form, at, size) in old.items():
             self.assertEqual((list(new[name][:5]), self.after[mb.TEXTURES][new[name][5]:][:size]), (form, self.before[mb.TEXTURES][at:at + size]))
         for i, name in enumerate(new):
@@ -145,8 +146,8 @@ class Eight(unittest.TestCase):
 
     def test_the_screen(self):
         b, told = ml.Layout(self.after[SCREEN]), self.told(self.after, 'option_top')['told']
-        self.assertIn('group selector: btn_cursor ' + ' '.join(BUTTONS) + ' set_btn_osmash_0 set_btn_osmash_1', told)
-        for k, (label, entry) in enumerate((('settings', 4), ('controls', 3))):
+        self.assertIn('group selector: btn_cursor ' + ' '.join(BUTTONS + OURS), told)
+        for k, (label, entry) in enumerate((('pads', 9), ('connect', 10), ('display', 8))):
             name = f'set_btn_osmash_{k}'
             sec = b.secs[b.pane(name)[0]]
             self.assertEqual((sec[8] & 1, sec[10]), (0, 255))              # (only our arrangement shows it)
@@ -154,13 +155,16 @@ class Eight(unittest.TestCase):
             self.assertIn(f'osmash_btn_opt{k}', self.after[SCREEN].decode('latin-1'))
             self.assertIn(f'{name} sets set_txt_off_melee: text mnu_osm_opt_{label}', told)
             self.assertIn(f'{name} sets icon_off_melee: = osmash_icon_option_{entry}^s', told)
+            _w, _h, drawn = mb.read_picture(self.after[mb.TEXTURES], f'osmash_icon_option_{entry}^s')
+            self.assertLess(max(abs(p - q) for p, q in zip(drawn, mb.icon(entry, 136, 136))), 40)
+        self.assertTrue(b.secs[b.pane('set_btn_04')[0]][8] & 1)            # (Brightness is hidden by our arrangement alone, which goes with our script)
         self.assertIn('set_btn_05 sets set_txt_off_melee: text mnu_opt_top_language', told)
         self.assertIn('set_btn_05 sets icon_off_melee: = option_top_icon_05^s', told)
 
     def test_the_buttons(self):
         was = self.told(self.before, 'option_top_btn0_00')
         screen = ml.Layout(self.after[SCREEN])
-        for k, sign in enumerate((21, 19)):
+        for k, sign in enumerate((19, 24, 21)):
             now = self.told(self.after, f'osmash_btn_opt{k}')
             self.assertEqual([p[2] for p in now['panes'] if p[2] != 'osmash_sign'], [p[2] for p in was['panes']])
             mark, = (p for p in now['panes'] if p[2] == 'osmash_sign')
@@ -170,14 +174,13 @@ class Eight(unittest.TestCase):
             b = ml.Layout(self.after[f'blyt/osmash_btn_opt{k}.bflyt'])
             given = screen.secs[screen.pane(f'set_btn_osmash_{k}')[0]]
             for sec, at in ((b.secs[b.pane('set_txt_off_melee')[0]], 0), (given, ml.given_to(given)['set_txt_off_melee'])):
-                share = 0.98 * 170 / (2 * 136)  # (two lines in the height of the text, whichever of the two texts counts)
-                wide, tall = struct.unpack_from('<2f', sec, at + 0x70)
-                self.assertAlmostEqual(wide, 76 * share, 3)
-                self.assertAlmostEqual(tall, 136 * share, 3)
-                self.assertEqual((sec[at + 0x5D], struct.unpack_from('<H', sec, at + 0x54)[0]), (2, 128))
+                wide, tall = struct.unpack_from('<2f', sec, at + 0x70)     # (whichever of the two texts counts)
+                self.assertAlmostEqual(wide, 76 * 0.88, 3)
+                self.assertAlmostEqual(tall, 136 * 0.88, 3)
+                self.assertEqual((sec[at + 0x5D], struct.unpack_from('<H', sec, at + 0x54)[0]), (0, 128))
 
     def test_the_sign_is_seen_only_while_picked(self):
-        for k in (0, 1):
+        for k in (0, 1, 2):
             for a in ANIMS:
                 got, theirs = self.after[f'anim/osmash_btn_opt{k}_{a}.bflan'], self.before[f'anim/option_top_btn0_00_{a}.bflan']
                 if a.startswith('Blink'):
@@ -187,7 +190,7 @@ class Eight(unittest.TestCase):
                     self.assertEqual([x for x in keys if x[0] != 'osmash_sign'], probe.animation_keys(theirs)[0])
                 else:
                     self.assertEqual(got, theirs)
-        for number in (19, 21):
+        for number in (19, 21, 24):
             w, h, got = linear(self.after[mb.TEXTURES], f'osmash_sign_{number}^t', 16)
             self.assertEqual((w, h, got[:16], set(got[16:])), (48, 192, mb.sign(number), {0}))
             self.assertEqual(set(mb.bc4_values(got[8:16])), {0})           # (clear all over)
@@ -201,30 +204,30 @@ class Eight(unittest.TestCase):
         for name, kind, what, found in keys:
             self.assertEqual((len(found), found[0][0]), (1, 0.0))
             got.setdefault(name, {})[kind, what] = found[0][1]
-        ours = ['set_btn_osmash_0', 'set_btn_osmash_1']
-        self.assertEqual(sorted(got), sorted(BUTTONS + ours))
-        self.assertEqual({n for n, v in got.items() if v.get(('VI', 0)) == 1}, set(ours))
+        self.assertEqual(sorted(got), sorted(BUTTONS + OURS))
+        self.assertEqual({n for n, v in got.items() if v.get(('VI', 0)) == 1}, set(OURS))
+        self.assertEqual(got.pop('set_btn_04'), {('VI', 0): 0})            # (Brightness: not seen, and nothing else)
         scale = got['set_btn_00']['PA', 6]
         self.assertEqual({v['PA', t] for v in got.values() for t in (6, 7)}, {scale})
-        columns = [BUTTONS[:3] + ours[:1], BUTTONS[3:] + ours[1:]]
+        # Smash, Controls, Online, Display; Sound, Controllers, Connection, Language
+        columns = [['set_btn_00', 'set_btn_03', 'set_btn_02', 'set_btn_osmash_2'], ['set_btn_01', 'set_btn_osmash_0', 'set_btn_osmash_1', 'set_btn_05']]
         frame = 250 * 1.05
         for column, was in zip(columns, (-440, 300)):
             self.assertEqual(len({got[n]['PA', 0] for n in column}), 1)
             self.assertAlmostEqual(got[column[0]]['PA', 0], -70 + (was + 70) * scale, 0)   # (closer around the same middle)
             ys = [got[n]['PA', 1] for n in column]
-            self.assertEqual(ys, sorted(ys, reverse=True))                 # (the game's in their order, ours last)
+            self.assertEqual(ys, sorted(ys, reverse=True))
             self.assertAlmostEqual(ys[0] + frame / 2 * scale, 260 + frame / 2, 0)
             self.assertAlmostEqual(ys[3] - frame / 2 * scale, -220 - frame / 2, 0)
             for a, b in zip(ys, ys[1:]):
                 self.assertGreaterEqual(a - b + 0.2, (frame + 200) / 2 * scale)            # (the picked one's frame ends where the next begins)
-        self.assertEqual(self.said, ['four rows in the height of three, 0.78 of their size, at 289, 110, -70, -249, the columns at -357 and 217, our letters 0.61 of the game\'s'])
+        self.assertEqual(self.said, ['four rows in the height of three, 0.78 of their size, at 289, 110, -70, -249, the columns at -357 and 217'])
 
     def test_places(self):
         """By the numbers of one player's screen, which are not quite even."""
         six = {'a': (-436, 264), 'b': (-436, 20), 'c': (-435, -224), 'd': (304, 264), 'e': (304, 20), 'f': (304, -225)}
-        got, ours, scale = ml.option_places(six, 252 * 1.05, 200)
-        self.assertEqual((round(scale, 2), [got[n] for n in 'abcdef'], ours),
-                         (0.78, [(-355.5, 292.7), (-355.5, 110.7), (-355.5, -71.2), (223.9, 292.7), (223.9, 110.7), (223.9, -71.2)], [(-355.5, -253.2), (223.9, -253.2)]))
+        got, scale = ml.option_places(six, 252 * 1.05, 200)
+        self.assertEqual((round(scale, 2), got), (0.78, [[(-355.5, y), (223.9, y)] for y in (292.7, 110.7, -71.2, -253.2)]))
         for name, at in (('a', (-400, 264)), ('a', (-436, 240)), ('f', (304, 200)), ('d', (-436, -400))):
             with self.assertRaises(ml.Error) as e:
                 ml.option_places(six | {name: at}, 264.6, 200)
@@ -233,7 +236,7 @@ class Eight(unittest.TestCase):
     def test_the_list(self):
         was, now = (f['info/layout.info'].split(b'\0') for f in (self.before, self.after))
         self.assertEqual(now[:5], [b'option_top.bflyt', b'in', b'out', b'os', b''])
-        for k in (0, 1):
+        for k in (0, 1, 2):
             at = now.index(b'osmash_btn_opt%d' % k)
             self.assertEqual(now[at:at + len(ANIMS) + 2], [b'osmash_btn_opt%d' % k, *(a.encode() for a in ANIMS), b''])
             del now[at:at + len(ANIMS) + 2]
@@ -261,7 +264,8 @@ class Eight(unittest.TestCase):
                              (other(BUTTON, b'btn_blink\0', b'btn_blank\0'), 'btn_blink'), (other(SCREEN, b'icon_off_melee\0', b'icon_of_nobody\0'), 'is not given icon_off_melee'),
                              (other(SCREEN, b'mnu_opt_top_language\0', b'mnu_short\0\0\0\0\0\0\0\0\0\0\0\0'), 'no room for the name'),
                              (moved([(x, y / 3) for x, y in PLACES]), 'no room for a fourth button'), (moved([(100 * k, 0) for k in range(6)]), 'three high'),
-                             (other(BUTTON, struct.pack('<2f', 76, 136), struct.pack('<2f', 76, 336)), 'no room for two lines'),
+                             (other(SCREEN, b'mnu_opt_top_video\0', b'mnu_opt_top_light\0'), 'set_btn_04 is not Brightness'),
+                             (other(SCREEN, b'set_btn_03', b'set_btn_33'), 'six buttons are not'),
                              (lambda f: f.update({BUTTON: f[BUTTON][:8] + struct.pack('<I', 0x08000000) + f[BUTTON][12:]}), 'one version')):
             with self.subTest(word=word), self.assertRaises(ml.Error) as e:
                 ml.add_option_buttons(options(change))
@@ -422,23 +426,22 @@ class Words(unittest.TestCase):
     def test_the_label_fits_and_is_its_own(self):
         self.assertLessEqual(len(ml.OPTIONS_NAME), len('mnu_top_howto_play'))
         self.assertNotIn(ml.OPTIONS_NAME, dict(ml.TEXTS + ml.ONLINE_TEXTS + ml.VAULT_TEXTS))
-        for name, _text in ml.OPTION_TEXTS[:2]:
+        for name, _text in ml.OPTION_TEXTS[:3]:
             self.assertLessEqual(len(name), len(WORDS[5]))
             self.assertNotIn(name, dict(ml.TEXTS + ml.ONLINE_TEXTS + ml.VAULT_TEXTS + ml.OPTIONS_TEXTS))
-        self.assertLessEqual(set(ml.OPTION_TEXTS[2:]), set(ml.TEXTS))      # (the help lines are the row's)
+        self.assertEqual(len(dict(ml.OPTION_TEXTS)), 6)
 
-    def test_the_two_names(self):
-        self.assertEqual([t for _l, t in msbt.read_xmsbt(mb.text_patch(ml.OPTION_TEXTS, 'us_en', False))],
-                         ['OpenSmash\nsettings', 'OpenSmash\ncontrols', 'Display, sound, online and more.', 'Set up controllers and the keyboard.'])
+    def test_the_three_names(self):
+        helps = ['Set up controllers and the keyboard.', 'Choose how you connect and what you see online.', 'Change the window, picture and frame rate.']
+        names = ['Controllers', 'Connection', 'Display']
+        self.assertEqual([t for _l, t in msbt.read_xmsbt(mb.text_patch(ml.OPTION_TEXTS, 'us_en', False))], names + helps)
         for region, language in mb.LANGUAGE_OF.items():
-            got = dict(msbt.read_xmsbt(mb.text_patch(ml.OPTION_TEXTS, region, False)))
-            for label, word in (('mnu_osm_opt_settings', 'Settings'), ('mnu_osm_opt_controls', 'Controls')):
-                name = got[label]
-                self.assertIn('OpenSmash', name)
-                self.assertIn(mb.catalog(language)[word], name)            # (the launcher's own word for the page)
-                self.assertEqual(name.count('\n'), 1)
-                for line in name.split('\n'):  # (in the text's width, 413, at the size two lines have there)
-                    self.assertLessEqual(sum(0.6 if ord(c) < 0x2E80 else 1 for c in line) * 76.8 * 0.62, 413)
+            got = [t for _l, t in msbt.read_xmsbt(mb.text_patch(ml.OPTION_TEXTS, region, False))]
+            for name, word in zip(got, names):  # (the launcher's own word for the page, the Japanese one without its last stroke)
+                self.assertEqual(name, mb.catalog(language)[word][:6] if (language, word) == ('ja', 'Controllers') else mb.catalog(language)[word])
+                self.assertLessEqual(sum(0.55 if ord(c) < 0x2E80 else 1 for c in name) * 76.8 * ml.OPTION_LETTERS, 413, name)
+            for line, english in zip(got[3:], helps):
+                self.assertNotEqual(line, english)
 
 
 # ---- the script, run -------------------------------------------------------------------------------------------------------------
@@ -506,7 +509,7 @@ BUTTON_ID_NONE = -1
 for i, n in ipairs({'MELEE', 'SOUND', 'ONLINE', 'BUTTON', 'VIDEO', 'LANGUAGE'}) do _G['BUTTON_ID_' .. n] = i - 1 end
 if mode == 'taken' then BUTTON_ID_NONE = 72 end
 if mode == 'no pcall' then pcall = nil end
-BUTTON_ID_INIT, SCENE_EXIT_CODE_CANCEL = 1, 'cancel'
+BUTTON_ID_INIT, SCENE_EXIT_CODE_CANCEL = mode == 'opens on it' and 4 or 1, 'cancel'
 ComFrameActor = {set_footer_message = function(...) tell('footer', ...) end, press_cancel = function() tell('press_cancel') end}
 LayoutButtonSelectorConfig = {new = function() return 'config' end}
 -- (as strict as an object of the program's: each call only with the selector itself)
@@ -531,7 +534,8 @@ LayoutButtonSelector = {new = function(class, ...)
     if what == 'B' then cancelled = true
     elseif what == 'A' then if not undecidable[picked] then decided = picked end
     elseif what == 'FORCE' then decided = picked
-    else picked = assert(tonumber(what)) assert(buttons[picked]) end
+    elseif what == 'FORCE4' then decided = 4
+    else picked = assert(tonumber(what)) assert(buttons[picked], 'the selector does not know it') decided = BUTTON_ID_NONE end
   end
   real = setmetatable({}, {__index = function(_, name) return function(s, ...)
     assert(rawequal(s, real), name .. ' is called on something else')
@@ -562,39 +566,54 @@ class Script(unittest.TestCase):
         cls.game = onl.compiled(SOURCE)
         cls.joined = ml.join_options(cls.game)
 
-    def flow(self, data, steps='', mode=''):
+    def flow(self, data, steps='', mode='', known=True):
         with tempfile.TemporaryDirectory() as d:
             Path(d, 'a.lc').write_bytes(data)
             Path(d, 'flow.lua').write_text(FLOW)
             done = subprocess.run(['lua5.3', 'flow.lua', 'a.lc', mode, steps], cwd=d, capture_output=True, text=True, timeout=20)
+            if not known:
+                return 'not known' if done.returncode and 'the selector does not know it' in done.stderr else done.stdout
             self.assertEqual(done.returncode, 0, done.stderr)
             return done.stdout.splitlines()
 
-    OURS = ['play root os float 1.0', 'setup_button 71 integer set_btn_osmash_0', 'decidable 71 false', 'setup_button 72 integer set_btn_osmash_1', 'decidable 72 false']
+    OURS = ['play root os float 1.0'] + [line for k in range(3) for line in (f'setup_button {71 + k} integer set_btn_osmash_{k}', f'decidable {71 + k} false')]
+    GONE = 'setup_button 4 integer set_btn_04'
 
-    def test_two_more_buttons(self):
-        """Every line of the original in its order; the eight in their places a frame before the selector is made, ours after the six."""
+    def test_three_more_buttons(self):
+        """Every line of the original in its order but the one that gives Brightness to the selector; the eight in their places a frame before the selector is made, ours after the game's."""
         for mode in ('', 'no pcall'):
             before, after = self.flow(self.game, '2 5 A', mode), self.flow(self.joined, '2 5 A', mode)
             self.assertEqual([line for line in after if line not in before], self.OURS)
-            self.assertEqual([line for line in after if line not in self.OURS], before)
+            self.assertEqual([line for line in after if line not in self.OURS], [line for line in before if line != self.GONE])
+            self.assertIn(self.GONE, before)
             self.assertLess(after.index(self.OURS[0]), after.index('the first frame'))
             self.assertEqual(after.index(self.OURS[1]), after.index('setup_button 5 integer set_btn_05') + 2)   # (the Online button's help sign between)
-            self.assertEqual(after.index('focus true'), after.index(self.OURS[4]) + 1)
+            self.assertEqual(after.index('focus true'), after.index(self.OURS[6]) + 1)
             self.assertEqual(after[-1], 'dead result 5')
 
     def test_ours_picked(self):
         """Their help lines, and those of the game's again after them; A does nothing, and B leaves as from any other."""
-        got = self.flow(self.joined, '71 A 72 A 3 B')
-        self.assertEqual(got[got.index('step 71'):], ['step 71', 'footer mnu_osm_help_settings', 'step A', 'step 72', 'footer mnu_osm_help_controls', 'step A',
+        got = self.flow(self.joined, '71 A 72 A 73 A 3 B')
+        self.assertEqual(got[got.index('step 71'):], ['step 71', 'footer mnu_osm_help_pads', 'step A', 'step 72', 'footer mnu_osm_help_connect', 'step A',
+                                                      'step 73', 'footer mnu_osm_help_display', 'step A',
                                                       'step 3', 'footer help_BUTTON', 'step B', 'press_cancel', 'input false', 'fade_out true', 'dead result cancel'])
 
     def test_a_number_of_ours_is_never_told(self):
         """Even from a selector that decides ours all the same: the screen goes on, and the next button is decided as ever."""
-        for number in ('71', '72'):
+        for number in ('71', '72', '73'):
             got = self.flow(self.joined, f'{number} FORCE')
             self.assertEqual(got[-1], 'suspended result 0')
-            self.assertEqual(self.flow(self.joined, f'{number} FORCE 4 A')[-1], 'dead result 4')
+            self.assertEqual(self.flow(self.joined, f'{number} FORCE 5 A')[-1], 'dead result 5')
+
+    def test_brightness_is_nobodys(self):
+        """The selector does not know it, even one that decides it all the same comes to nothing, and a screen that is to open on it opens on the
+        first button."""
+        self.assertEqual(self.flow(self.joined, '4', known=False), 'not known')
+        self.assertEqual(self.flow(self.joined, 'FORCE4')[-1], 'suspended result 0')
+        self.assertEqual(self.flow(self.joined, 'FORCE4 3 A')[-1], 'dead result 3')
+        for mode, there in (('opens on it', '0'), ('', '1')):
+            self.assertEqual([line for line in self.flow(self.joined, '', mode) if line.startswith('select ')], [f'select {there} true'])
+        self.assertIn('select 4 true', self.flow(self.game, '', 'opens on it'))
 
     def test_the_games_alone(self):
         """A layout without ours, and a number of ours that stands for something: nothing is changed."""
@@ -603,8 +622,8 @@ class Script(unittest.TestCase):
             self.assertEqual(self.flow(self.joined, '2 B', mode), self.flow(self.game, '2 B', mode))
 
     def test_an_error_in_ours(self):
-        got = self.flow(self.joined, '2 4 A', 'fails')
-        self.assertEqual([line for line in got if line != self.OURS[0]], self.flow(self.game, '2 4 A', 'fails'))
+        got = self.flow(self.joined, '2 5 A', 'fails')
+        self.assertEqual([line for line in got if line != self.OURS[0]], [line for line in self.flow(self.game, '2 5 A', 'fails') if line != self.GONE])
 
     def test_the_players_script(self):
         """All of it is in ours, but for the two names and the place its globals are from; the other uses of those names stay."""
@@ -669,7 +688,7 @@ class Starts(tmb.StartsCase):
         theirs, got = screen or self.files_[ml.OPTIONS_LAYOUT], self.gives(arcropolis, ml.OPTIONS_LAYOUT)
         if made:
             self.assertEqual(contents(got), contents({'buttons': ml.add_option_buttons, 'plate': ml.add_options}[made](theirs)))
-            self.assertEqual((b'osmash_btn_opt0' in got, b'osmash_btn_options' in got), (made == 'buttons', made == 'plate'))
+            self.assertEqual((b'osmash_btn_opt2' in got, b'osmash_btn_options' in got), (made == 'buttons', made == 'plate'))
         else:
             self.assertEqual(got, None if arcropolis else theirs)
         game = script or self.files_[ml.OPTIONS_SCRIPT]
@@ -677,14 +696,13 @@ class Starts(tmb.StartsCase):
         if arcropolis:
             patch = self.gives(True, mb.TEXT)
             labels = dict(msbt.read_xmsbt(patch) if patch else ())
-            self.assertEqual((ml.OPTIONS_NAME in labels, 'mnu_osm_opt_settings' in labels, 'mnu_osm_opt_controls' in labels),
-                             (made == 'plate', made == 'buttons', made == 'buttons'))
+            self.assertEqual([ml.OPTIONS_NAME in labels] + [b[5] in labels for b in ml.OPTION_BUTTONS], [made == 'plate'] + [made == 'buttons'] * 3)
         else:
-            for text_, there in (('OpenSmash settings', 'plate'), ('OpenSmash\nsettings', 'buttons'), ('OpenSmash\ncontrols', 'buttons')):
+            for text_, there in (('OpenSmash settings', 'plate'), ('Controllers', 'buttons'), ('Connection', 'buttons'), ('what you see online.', 'buttons')):
                 self.assertEqual(text_.encode('utf-16-le') in self.reads(tmb.MSG), made == there, text_)
         said = [line for line in self.said if "the game's Options:" in line]
         self.assertEqual(len(said), 1, self.said)
-        self.assertIn({'buttons': '"OpenSmash settings" and "OpenSmash controls" are made, four rows in the height of three, 0.78 of their size',
+        self.assertIn({'buttons': '"Controllers", "Connection" and "Display" are made, Display in the place of the game\'s Brightness, four rows in the height of three, 0.78 of their size',
                        'plate': '"X OpenSmash settings" is made over the right column, at '}.get(made, 'stays as it is (SSBU_MENU_LEVEL: '), said[0])
         return said[0]
 
