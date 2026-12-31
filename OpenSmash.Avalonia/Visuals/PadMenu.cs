@@ -157,8 +157,38 @@ public sealed partial class ClassicSurface
 
     static bool IsGameCube(PadDevice pad) => pad.Type.Equals("gamecube", StringComparison.OrdinalIgnoreCase) || pad.Name.Contains("gamecube", StringComparison.OrdinalIgnoreCase);
     // The control that confirms and the one that goes back: where this kind of pad has its A and B (a PlayStation's cross and circle).
-    static (string Yes, string Back) PadConfirm(PadDevice pad) => IsGameCube(pad) ? ("south", "west")
-        : pad.Type.StartsWith("switch", StringComparison.OrdinalIgnoreCase) || pad.Type.StartsWith("joycon", StringComparison.OrdinalIgnoreCase) ? ("east", "south") : ("south", "east");
+    // Inside the game it is where the game has its A and B for this pad (GameButtons), so one button confirms in its menus and in ours.
+    static (string Yes, string Back) PadConfirm(PadDevice pad) => GameConfirm(pad) ?? (IsGameCube(pad) ? ("south", "west")
+        : pad.Type.StartsWith("switch", StringComparison.OrdinalIgnoreCase) || pad.Type.StartsWith("joycon", StringComparison.OrdinalIgnoreCase) ? ("east", "south") : ("south", "east"));
+
+    /// <summary>the game's controllers.ini while the pages are shown inside the game; null in the launcher's own window</summary>
+    internal static string? GameButtons;
+    static (string Path, DateTime Written, long Looked, string Text) _gameButtons;
+    static readonly Dictionary<PadDevice, (string, string)?> _gameConfirm = [];
+    // The file is looked at twice a second: the game reads it again when it changes, and so do the pages. A button that is
+    // held while it changes keeps what it was pressed as, since only a fresh press is given a meaning.
+    static (string Yes, string Back)? GameConfirm(PadDevice pad)
+    {
+        if (GameButtons is not { } path) return null;
+        long now = Environment.TickCount64;
+        if (_gameButtons.Path != path || now - _gameButtons.Looked > 500)
+        {
+            DateTime written = default; string text = _gameButtons.Path == path ? _gameButtons.Text : "";
+            try { written = File.GetLastWriteTimeUtc(path); if (_gameButtons.Path != path || written != _gameButtons.Written) text = File.Exists(path) ? File.ReadAllText(path) : ""; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { written = _gameButtons.Written; }   // (being written: the next look has it)
+            if (_gameButtons.Path != path || text != _gameButtons.Text) _gameConfirm.Clear();
+            _gameButtons = (path, written, now, text);
+        }
+        if (_gameConfirm.TryGetValue(pad, out var known)) return known;
+        return _gameConfirm[pad] = GameConfirm(_gameButtons.Text, pad);
+    }
+    /// <summary>where controllers.ini has the game's A and B for this pad; null when either has no button of its own (the kind's own then)</summary>
+    internal static (string Yes, string Back)? GameConfirm(string ini, PadDevice pad)
+    {
+        var layout = new PadLayout(ini, pad);
+        string yes = layout.Controls("A").FirstOrDefault(c => c != "none") ?? "", back = layout.Controls("B").FirstOrDefault(c => c != "none" && c != yes) ?? "";
+        return yes == "" || back == "" ? null : (yes, back);
+    }
     static Key? PadMeaning(PadDevice pad, string control)
     {
         var (yes, back) = PadConfirm(pad);

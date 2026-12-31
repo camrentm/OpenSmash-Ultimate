@@ -27,6 +27,7 @@ public sealed partial class ClassicSurface
         if (InGame || IsInstaller) return;
         // (its pictures lie on a card that draws nothing for a hidden window: here the processor paints them)
         _cardBefore = WindowFrame.OnCard; if (_cardBefore) WindowFrame.UseCard(false);
+        GameButtons = Project?.ConfigFile("controllers.ini");   // (confirm and back as the game has them: PadMenu.cs)
         InGame = true; (_gameW, _gameH) = GamePages.Fits(w, h); _gamePainted = -9; _keyTaken = false;
         if (_scenes.Count > 0) DropPictures();   // (made for pages under the top bar, which begin elsewhere)
         (_shutBefore, _behindGame, _startOn, _startAt) = (_behindGame, false, false, -9);
@@ -48,6 +49,7 @@ public sealed partial class ClassicSurface
         if (!InGame) return;
         CommitEdit(); LeaveRemap() /* (or Controls went on reading the pads under the game) */; DropSliders(); _board = null; _openDropdownKey = null; _keysHeld.Clear(); _pressed = _hover = "";
         DropGameLevels();   // (GameValues.cs)
+        GameButtons = null;
         InGame = _fromRow = false; DropMenuPads(); _gamePads = null; GameWants.Clear(); LeaveOptions();   // (OptionsPages.cs)
         (_behindGame, _startOn, _startAt) = (_shutBefore, _shutBefore, -9);
         if (_cardBefore) WindowFrame.UseCard(true); if (_scenes.Count > 0) DropPictures();

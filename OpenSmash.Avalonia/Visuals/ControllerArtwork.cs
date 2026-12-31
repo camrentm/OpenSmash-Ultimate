@@ -82,6 +82,7 @@ internal sealed class PadLayout
     public PadKind Kind => GameCube ? PadKind.Cube : type.StartsWith("xbox") ? PadKind.Xbox : type == "ps5" ? PadKind.Sony : type.StartsWith("ps") ? PadKind.SonyBlack : PadKind.Pro;
     public bool Itself => !GameCube && (Kind != PadKind.Pro || type == "switchpro");   // (the drawing is of this very controller)
     public bool Has(string button, string control) => buttons[button].Controls.Contains(control);
+    public string[] Controls(string button) => buttons[button].Controls;
     public bool Changed(string button) => buttons[button].Own;
     public string From(string button) => buttons[button].From;
     public bool Pressed(string button, ISet<string> held) => buttons[button].Controls.Any(held.Contains);

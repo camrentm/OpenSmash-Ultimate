@@ -176,11 +176,12 @@ static class InGameChecks
             p.S.CloseInGame(); Check(p.S.CurrentView == "play", "the launcher's own window never shows the menu", p.S.CurrentView);
             p.S.OpenInGame(W, H, 0, pages.PadSource); Check(p.S.CurrentView == "hub", "Esc opens the menu where that was open last", p.S.CurrentView); p.S.Activate("home:pad"); p.S.CloseInGame(); p.S.OpenInGame(W, H, 0, pages.PadSource); Frame(); Check(p.S.CurrentView == "settings", "and a page where a page was", p.S.CurrentView); Key(27); Check(p.S.CurrentView == "hub" && Chosen() == "home:pad", "from which back leads to the menu", p.S.CurrentView); p.S.CloseInGame();
         }
-        // a controller, as the game hands it over: right, A and B
+        // a controller, as the game hands it over: right, A and B. They are the game's own: its A is the right button (1) and its B the
+        // lower one (0) while controllers.ini says nothing else, on an Xbox pad as well.
         memory.WriteArray(GamePages.PadsAt, "Pad"u8.ToArray(), 0, 3); memory.WriteArray(GamePages.PadsAt + 96, "xbox360"u8.ToArray(), 0, 7); memory.Write(GamePages.PadsAt + 160, 1);
         (W, H) = (1920, 1080); void Pad(int bit) { memory.Write(GamePages.PadsAt + 164, 0u); Frame(); memory.Write(GamePages.PadsAt + 164, 1u << bit); Frame(); memory.Write(GamePages.PadsAt + 164, 0u); Frame(); }
-        p.Set("_hubWas", ""); p.S.OpenInGame(W, H, 1, pages.PadSource); Frame(); Frame(); Pad(14); Check(Chosen() == "home:mods", "right on the controller goes to Mods", Chosen()); Pad(0); Check(p.S.CurrentView == "mods_home", "A opens it", p.S.CurrentView);
-        Pad(1); Check(p.S.CurrentView == "hub" && Chosen() == "home:mods", "B comes back to it", p.S.CurrentView); Shot(memory, "hub-pad", W, H); asked.Clear(); Pad(1); Check(asked.SequenceEqual(["game:back"]), "and B again goes to the game", string.Join(",", asked)); p.S.CloseInGame();
+        p.Set("_hubWas", ""); p.S.OpenInGame(W, H, 1, pages.PadSource); Frame(); Frame(); Pad(14); Check(Chosen() == "home:mods", "right on the controller goes to Mods", Chosen()); Pad(1); Check(p.S.CurrentView == "mods_home", "A opens it", p.S.CurrentView);
+        Pad(0); Check(p.S.CurrentView == "hub" && Chosen() == "home:mods", "B comes back to it", p.S.CurrentView); Shot(memory, "hub-pad", W, H); asked.Clear(); Pad(0); Check(asked.SequenceEqual(["game:back"]), "and B again goes to the game", string.Join(",", asked)); p.S.CloseInGame();
         p.S.GameRunning = false; p.S.Navigate("settings"); p.Frame(); Check(Hits().Any(h => h.Id == "nav:play") && Hits().Any(h => h.Id == "close"), "the launcher's window has its top bar"); p.Press(PhysicalKey.Escape); Check(p.S.CurrentView == "play", "and goes back to Play", p.S.CurrentView);
         void Click(string id)
         {
@@ -231,7 +232,7 @@ static class InGameChecks
         string Chosen() => Choices()[(int)p.Get("_sel")]; string Held() => (string?)p.Get("_editRow") ?? "";
         void Pad(int bit) { memory.Write(GamePages.PadsAt + 164, 0u); Frame(); memory.Write(GamePages.PadsAt + 164, 1u << bit); Frame(); memory.Write(GamePages.PadsAt + 164, 0u); Frame(); }
         memory.WriteArray(GamePages.PadsAt, "Pad"u8.ToArray(), 0, 3); memory.WriteArray(GamePages.PadsAt + 96, "xbox360"u8.ToArray(), 0, 7); memory.Write(GamePages.PadsAt + 160, 1);
-        const int A = 0, B = 1, Up = 11, Down = 12, Left = 13, Right = 14; bool Says(string value) => p.Text("launcher.ini").Contains("in_game = " + value);
+        const int A = 1, B = 0, Up = 11, Down = 12, Left = 13, Right = 14; bool Says(string value) => p.Text("launcher.ini").Contains("in_game = " + value);
         p.S.Navigate("play"); p.Frame(); Check(!Choices().Contains(Row) && Hits().All(h => h.Id != Row), "the launcher's own window has no such row on Play");
         p.S.GameRunning = true; p.S.GameBegins();
         foreach (var (w, h) in new[] { (1920, 1080), (1280, 720), (1280, 960) })
@@ -340,7 +341,7 @@ static class InGameChecks
                 To(page); Check(Hits().Any(h => h.Id == button), button + " is on its page", string.Join(",", Hits().Select(h => h.Id)));
                 foreach (var (how, ask, no) in new (string, Action, Action)[]
                 {
-                    ("Enter on Cancel", () => Key(Enter), () => Key(Enter)), ("Esc", () => Key(Enter), () => Key(Esc)), ("A on Cancel", () => Pad(0), () => Pad(0)), ("B", () => Pad(0), () => Pad(1)),
+                    ("Enter on Cancel", () => Key(Enter), () => Key(Enter)), ("Esc", () => Key(Enter), () => Key(Esc)), ("A on Cancel", () => Pad(1), () => Pad(1)), ("B", () => Pad(1), () => Pad(0)),
                     ("a click on Cancel", () => Mouse(button, 0, 1, 2), () => Mouse("modal:no", 0, 1, 2)), ("the mouse's back button", () => Mouse(button, 0, 1, 2), () => Mouse("modal:no", 0, 3)),
                 })
                 {
@@ -523,19 +524,19 @@ static class InGameChecks
         // a controller there: A, a direction, A, and B out of it; with a pad connected its own pages can be opened
         memory.WriteArray(GamePages.PadsAt, "Pad"u8.ToArray(), 0, 3); memory.WriteArray(GamePages.PadsAt + 96, "xbox360"u8.ToArray(), 0, 7); memory.Write(GamePages.PadsAt + 160, 1);
         void Pad(int bit) { memory.Write(GamePages.PadsAt + 164, 0u); Frame(); memory.Write(GamePages.PadsAt + 164, 1u << bit); Frame(); memory.Write(GamePages.PadsAt + 164, 0u); Frame(); }
-        Open(8); Pad(12); Check(Chosen() == "window_size" || Chosen() == "aspect", "down on the controller goes on", Chosen()); Pad(11); Check(Chosen() == "window", "and up back", Chosen()); string mode0 = p["window"]; Pad(0); Pad(14); Pad(0); Check(p["window"] != mode0, "A, right and A change it", p["window"]); foreach (int bit in new[] { 9, 10 }) Pad(bit); Check(Page() == "Options/Display" && asked.All(a => a == "game:settings"), "the shoulders lead nowhere", Page());
-        for (int i = 0; i < 20 && Chosen() != "show_advanced"; i++) Pad(12); Check(Chosen() == "show_advanced", "the last row is reached", Chosen()); asked.Clear(); Pad(1); Check(asked.SequenceEqual(["game:back"]), "B leads to the game", string.Join(",", asked)); p.S.CloseInGame();
+        Open(8); Pad(12); Check(Chosen() == "window_size" || Chosen() == "aspect", "down on the controller goes on", Chosen()); Pad(11); Check(Chosen() == "window", "and up back", Chosen()); string mode0 = p["window"]; Pad(1); Pad(14); Pad(1); Check(p["window"] != mode0, "A, right and A change it", p["window"]); foreach (int bit in new[] { 9, 10 }) Pad(bit); Check(Page() == "Options/Display" && asked.All(a => a == "game:settings"), "the shoulders lead nowhere", Page());
+        for (int i = 0; i < 20 && Chosen() != "show_advanced"; i++) Pad(12); Check(Chosen() == "show_advanced", "the last row is reached", Chosen()); asked.Clear(); Pad(0); Check(asked.SequenceEqual(["game:back"]), "B leads to the game", string.Join(",", asked)); p.S.CloseInGame();
         foreach (int entry in new[] { 8, 9, 10 })
         {   // (every row there is, one after the other, and round to the first again)
             Open(entry); var all = Enumerable.Range(0, Rows().Length).Where(i => (bool)p.Call("SettingOn", Visible()[i])!).Select(i => Rows()[i]).ToArray(); var seen = new List<string> { Chosen() }; for (int i = 1; i < all.Length; i++) { Pad(12); seen.Add(Chosen()); }
             Check(seen.SequenceEqual(all) && (entry != 9 || all.SequenceEqual(controls)), $"down on the controller goes through every row ({Page()})", string.Join(",", seen)); for (int i = 1; i < all.Length; i++) Pad(11); Check(Chosen() == all[0], "and up back to the first", Chosen());
             seen = [Chosen()]; for (int i = 1; i < all.Length; i++) { Key(Down); seen.Add(Chosen()); } Check(seen.SequenceEqual(all), "and so do the keys", string.Join(",", seen)); p.S.CloseInGame();
         }
-        Open(9); Pad(12); Check(Chosen() == "page:layout", "with a controller connected its rows can be used", Chosen()); Shot(memory, "options-controls-pad", W, H); Pad(0); Check(p.S.OnPadPage && !p.S.OnKeyboard && Page() == "Options/Button layout" && Hits().Any(h => h.Id == "remap:set:A") && Hits().Any(h => h.Id == "sticks:open") && Alone(), "A on Button layout opens the controller's drawing", Page() + string.Join(",", Hits().Select(h => h.Id).Distinct().Take(12))); Shot(memory, "options-layout", W, H);
-        p.S.Activate("sticks:open"); Frame(); Key(Esc); Check(asked.Count == 0 && Hits().Any(h => h.Id == "sticks:open"), "back from the sticks there is the drawing"); Pad(1); Check(asked.Count == 0 && !p.S.OnPadPage && Chosen() == "page:layout", "and B from there the row", Page() + string.Join(",", asked));
-        Pad(12); Pad(0); Check(Page() == "Options/Calibrate sticks" && Hits().Any(h => h.Id == "sticks:dz:0") && Alone(), "A on Calibrate sticks opens them at once", Page() + string.Join(",", Hits().Select(h => h.Id).Distinct().Take(12))); Shot(memory, "options-sticks", W, H); Pad(1); Check(asked.Count == 0 && Chosen() == "page:sticks" && !p.S.OnPadPage, "and B leads straight back to the row", Page());
-        Pad(0); p.S.Activate("sticks:done"); Frame(); Check(Chosen() == "page:sticks" && !p.S.OnPadPage, "as Done does", Page()); Pad(1); Check(asked.SequenceEqual(["game:back"]), "and from there the game", string.Join(",", asked)); p.S.CloseInGame();
-        Open(9); Pad(12); Pad(0); memory.Write(GamePages.PadsAt + 160, 0); Frame(); for (int i = 0; i < 400 && p.S.OnPadPage; i++) { Thread.Sleep(10); p.Call("PollPads"); } Frame(); Check(!p.S.OnPadPage && Page() == "Options/Controls", "the controller unplugged, its page makes way for the rows", Page()); memory.Write(GamePages.PadsAt + 160, 1); p.S.CloseInGame();
+        Open(9); Pad(12); Check(Chosen() == "page:layout", "with a controller connected its rows can be used", Chosen()); Shot(memory, "options-controls-pad", W, H); Pad(1); Check(p.S.OnPadPage && !p.S.OnKeyboard && Page() == "Options/Button layout" && Hits().Any(h => h.Id == "remap:set:A") && Hits().Any(h => h.Id == "sticks:open") && Alone(), "A on Button layout opens the controller's drawing", Page() + string.Join(",", Hits().Select(h => h.Id).Distinct().Take(12))); Shot(memory, "options-layout", W, H);
+        p.S.Activate("sticks:open"); Frame(); Key(Esc); Check(asked.Count == 0 && Hits().Any(h => h.Id == "sticks:open"), "back from the sticks there is the drawing"); Pad(0); Check(asked.Count == 0 && !p.S.OnPadPage && Chosen() == "page:layout", "and B from there the row", Page() + string.Join(",", asked));
+        Pad(12); Pad(1); Check(Page() == "Options/Calibrate sticks" && Hits().Any(h => h.Id == "sticks:dz:0") && Alone(), "A on Calibrate sticks opens them at once", Page() + string.Join(",", Hits().Select(h => h.Id).Distinct().Take(12))); Shot(memory, "options-sticks", W, H); Pad(0); Check(asked.Count == 0 && Chosen() == "page:sticks" && !p.S.OnPadPage, "and B leads straight back to the row", Page());
+        Pad(1); p.S.Activate("sticks:done"); Frame(); Check(Chosen() == "page:sticks" && !p.S.OnPadPage, "as Done does", Page()); Pad(0); Check(asked.SequenceEqual(["game:back"]), "and from there the game", string.Join(",", asked)); p.S.CloseInGame();
+        Open(9); Pad(12); Pad(1); memory.Write(GamePages.PadsAt + 160, 0); Frame(); for (int i = 0; i < 400 && p.S.OnPadPage; i++) { Thread.Sleep(10); p.Call("PollPads"); } Frame(); Check(!p.S.OnPadPage && Page() == "Options/Controls", "the controller unplugged, its page makes way for the rows", Page()); memory.Write(GamePages.PadsAt + 160, 1); p.S.CloseInGame();
 
         // how long a picture takes, against the pages Settings has already: said, as a number that fails would depend on the PC
         double Took(int entry) { Open(entry); var took = new List<double>(); for (int i = 0; i < 40; i++) { p.S.FrozenTime += 1 / 60.0; p.S.InvalidateVisual(); p.S.FrameInGame(W, H, pages); took.Add(p.S.GamePaintTook); } p.S.CloseInGame(); took.Sort(); return took[20]; }

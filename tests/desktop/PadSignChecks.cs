@@ -37,6 +37,24 @@ static class PadSignChecks
             if (ClassicSurface.ControlFor(pad, key) is { Length: > 0 } control && control != "cstick") { asked++; if (means.Invoke(null, [pad, control]) is not Key does || does != key) throw new Exception($"FAIL signs: {pad.Name}: {control} is shown for {key}, but does {means.Invoke(null, [pad, control])}"); }
         Check(asked > 60, $"every sign is that of the button that does it ({asked} on {Kinds.Length} kinds of controller)");
 
+        // Inside the game: confirm and back are where the game has its A and B for the pad (controllers.ini), whatever kind it is.
+        (string, string)? In(string ini, PadDevice pad) => ClassicSurface.GameConfirm(ini, pad);
+        Check(In("", X360) == ("east", "south") && In("[device default]\nlayout = positional\n", One) == ("east", "south"), "in the game an Xbox pad confirms with its right button, as the game's menus do");
+        Check(In("[device default]\nlayout = labels\n", X360) == ("south", "east") && In("[device default]\nlayout = labels\n", Five) == ("east", "south"), "with layout = labels its A confirms, and a PlayStation pad stays as it was");
+        Check(In("[device XInput Controller #1]\nA = south\nB = east\n", X360) == ("south", "east") && In("[device x360]\nA = north, south\n", X360) == ("north", "south"), "a pad's own A and B are followed, the first control of each");
+        Check(In("", Cube) == ("south", "west") && In("", Pro) == ("east", "south"), "a GameCube and a Nintendo pad are as before");
+        Check(In("[device x360]\nA = none\n", X360) == null && In("[device x360]\nA = south\n", X360) == null, "an A or B without a button of its own leaves the kind's own");
+        string inGame = Path.Combine(temporary, "sign-checks-controllers.ini"); File.WriteAllText(inGame, "[device default]\nlayout = positional\n");
+        try
+        {
+            ClassicSurface.GameButtons = inGame;
+            Check(ClassicSurface.ControlFor(X360, Key.Enter) == "east" && means.Invoke(null, [X360, "east"]) is Key.Enter && means.Invoke(null, [X360, "south"]) is Key.Escape && ClassicSurface.SignOn(X360, ClassicSurface.ControlFor(X360, Key.Enter)).Text == "B", "the pages inside the game take it, and the sign names that button");
+            File.WriteAllText(inGame, "[device default]\nlayout = labels\n"); File.SetLastWriteTimeUtc(inGame, DateTime.UtcNow.AddSeconds(5)); System.Threading.Thread.Sleep(600);
+            Check(ClassicSurface.ControlFor(X360, Key.Enter) == "south" && means.Invoke(null, [X360, "east"]) is Key.Escape, "a changed controllers.ini is followed, as the game reads it again");
+        }
+        finally { ClassicSurface.GameButtons = null; }
+        Check(ClassicSurface.ControlFor(X360, Key.Enter) == "south", "outside the game the launcher's own window is as before");
+
         string root = Path.Combine(temporary, "sign-checks");
         foreach (string d in new[] { "tools", "runtime", "build", "mods" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
