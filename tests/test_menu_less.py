@@ -343,7 +343,7 @@ def program():
     image = bytearray(0x4000)
     struct.pack_into('<3I', image, 0, 0x90000000 | (2 & 3) << 29 | (2 >> 2) << 5 | 3, 0xD503201F, 0x91000000 | 0x10 << 10 | 3 << 5)
     image[0x2010:0x201C], image[0x2020:0x202C] = b'pallet_menu\0', b'pallet_none\0'
-    return SimpleNamespace(image=image, text=nso.Segment('text', 0, 0x1000), rodata=nso.Segment('rodata', 0x2000, 0x1000), data=nso.Segment('data', 0x3000, 0x1000))
+    return SimpleNamespace(image=image, text=nso.Segment('text', 0, 0x1000), rodata=nso.Segment('rodata', 0x2000, 0x1000), data=nso.Segment('data', 0x3000, 0x1000), relocs=[])
 
 
 for _name in [n for n in dir(tprobe.Tool) if n.startswith('test_')]:
