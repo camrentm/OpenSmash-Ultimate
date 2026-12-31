@@ -6,7 +6,7 @@ and the numbered signs: made-up scripts and layouts, no game data.
   - where lua5.3 is installed the joined script is run (and where luac5.3 is, scripts it compiled, stripped or not): what the
     original returns comes back with the shop's entry changed, nothing else is; the control changes nothing; globals and
     arguments reach the original; a table that is not as expected is left alone;
-  - whole starts on both routes, the switch off, 1, control and off again;
+  - whole starts on both routes, the switch off, row, control and off again (1 and text: tests/test_menu_row.py);
   - the signs in the layout's pictures, and the runtime's own functions for them compiled and run (where a compiler is)."""
 import os
 import shutil
@@ -102,9 +102,9 @@ class Join(unittest.TestCase):
                 data = script(LAYER, number, names)
                 start = 4 + 2 + 6 + 5 + 2 * number + 1
                 for change in (True, False):
-                    joined = ml.join(data, change)
+                    joined = ml.join(data, 'row' if change else 'control')
                     self.assertEqual(joined[:start], data[:start])
-                    self.assertEqual(joined, ml.join(data, change))
+                    self.assertEqual(joined, ml.join(data, 'row' if change else 'control'))
                     main = ml.read_script(joined)
                     theirs, ours = main.functions
                     end = theirs.at + len(data) - start
@@ -113,7 +113,7 @@ class Join(unittest.TestCase):
                     self.assertEqual((main.upvalues, theirs.upvalues, ours.upvalues), ([(1, 0)], [(0, 0)], [(1, 1), (0, 0)]))
                     self.assertEqual((main.params, main.vararg, ours.params, ours.vararg), (0, 1, 1, 1))
                     self.assertEqual('set_parts_btn_eshop' in ours.constants, change)
-                self.assertNotEqual(ml.join(data, True), ml.join(data, False))
+                self.assertNotEqual(ml.join(data, 'row'), ml.join(data, 'control'))
 
     def test_registers_stay_in_the_stack(self):
         for f in (ml.read_script(ml.join(script(LAYER))), ml.read_script(ml.join(script(LAYER))).functions[1]):
@@ -140,10 +140,10 @@ class Join(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             a, b = os.path.join(d, 'a.lc'), os.path.join(d, 'b.lc')
             Path(a).write_bytes(script(LAYER))
-            ml.main(['join', a, b])
+            ml.main(['join', a, b, '--row'])
             self.assertEqual(Path(b).read_bytes(), ml.join(script(LAYER)))
             ml.main(['join', a, b, '--control'])
-            self.assertEqual(Path(b).read_bytes(), ml.join(script(LAYER), False))
+            self.assertEqual(Path(b).read_bytes(), ml.join(script(LAYER), 'control'))
 
 
 @unittest.skipUnless(shutil.which('lua5.3'), 'lua5.3 is not installed')
@@ -157,7 +157,7 @@ class Run(unittest.TestCase):
             return done.stdout.splitlines()
 
     def check(self, data):
-        before, control, after = self.run_it(data), self.run_it(ml.join(data, False)), self.run_it(ml.join(data))
+        before, control, after = self.run_it(data), self.run_it(ml.join(data, 'control')), self.run_it(ml.join(data))
         self.assertEqual(control, before)
         self.assertIn('ESHOP {func_decide=', next(line for line in before if line.startswith('ESHOP')))
         self.assertEqual(after, ['ESHOP {parts=set_parts_btn_eshop state=0}' if line.startswith('ESHOP') else line for line in before])
@@ -234,11 +234,11 @@ class Signs(unittest.TestCase):
             self.skipTest('no C compiler here')
         with open(os.path.join(ROOT, 'runtime', 'gpu_texture.h'), encoding='utf-8') as f:
             head = f.read()
-        with open(os.path.join(ROOT, 'runtime', 'hle_hid.c'), encoding='utf-8') as f:
+        with open(os.path.join(ROOT, 'runtime', 'hle_door.h'), encoding='utf-8') as f:
             hid = f.read()
         head = head[head.index('#define DOOR_SIGNS'):head.index('u64 texture_3d_size(')]
-        hid = hid[hid.index('const unsigned char door_sign[16]'):hid.index('static void npad_state(')]
-        blocks = ', '.join('{' + ', '.join(map(str, mb.sign(n))) + '}' for n in range(11))
+        hid = hid[hid.index('const unsigned char door_sign[16]'):]
+        blocks = ', '.join('{' + ', '.join(map(str, mb.sign(n))) + '}' for n in range(18))
         source = f'''
 #include <assert.h>
 #include <stdint.h>
@@ -246,13 +246,13 @@ class Signs(unittest.TestCase):
 #include <stdlib.h>
 #include <string.h>
 typedef uint64_t u64; typedef uint32_t u32; typedef uint8_t u8;
-enum {{ B_A = 0 }};
+enum {{ B_A = 0, PAGES_AT_BUTTON = 1, PAGES_AT_ENTRY = 16 }};
 {head}
 {hid}
 u64 gfx_door_guest[DOOR_SIGNS], gfx_door_seen[DOOR_SIGNS], gfx_stat_presented;
 u32 gfx_door_signs;
-static int opened;
-void menu_request_open(void) {{ opened++; }}
+static int opened, at;
+void menu_request_open_at(int what) {{ opened++; at = what; }}
 static u64 frame(const u64 *drawn, u64 buttons) {{
     for (; *drawn; drawn++) texture_door_used(*drawn);
     gfx_stat_presented += 4;   /* (a sign counts for 3 frames: here each step stands alone) */
@@ -262,14 +262,14 @@ static u64 frame(const u64 *drawn, u64 buttons) {{
     return buttons;
 }}
 int main(void) {{
-    static const u8 blocks[11][16] = {{{blocks}}};
-    for (int n = 0; n < 10; n++) assert(door_sign_number(blocks[n]) == n);
+    static const u8 blocks[18][16] = {{{blocks}}};
+    for (int n = 0; n < 17; n++) assert(door_sign_number(blocks[n]) == n);
     u8 other[16]; memcpy(other, blocks[3], 16); other[12] = 1;
-    assert(door_sign_number(blocks[10]) == -1 && door_sign_number(other) == -1);
+    assert(door_sign_number(blocks[17]) == -1 && door_sign_number(other) == -1);
     texture_door_used(0); assert(!gfx_door_seen[0]);
     texture_door_read(0x1000, 0); assert(gfx_door_signs == 1);
     if (!getenv("SSBU_MENU_LEVEL")) {{   /* (as ever: the press is ours while the button is the picked one) */
-        assert(frame((u64[]){{0x1000, 0}}, 1) == 0 && opened == 1);
+        assert(frame((u64[]){{0x1000, 0}}, 1) == 0 && opened == 1 && at == PAGES_AT_BUTTON && door_asked() == PAGES_AT_BUTTON);
         assert(frame((u64[]){{0x1000, 0}}, 0) == 0);
         assert(frame((u64[]){{0}}, 1) == 1 && opened == 1);
         return 0;
@@ -281,6 +281,19 @@ int main(void) {{
     texture_door_read(0x3000, -1);       /* (another picture where the fifth was) */
     texture_door_read(0x2000, 7);        /* (another sign where the first was) */
     frame((u64[]){{0x2000, 0x3000, 0}}, 0);
+    /* OpenSmash's row: A is ours there, while the button's own preview is gone, and says which entry */
+    texture_door_read(0x4000, 10); texture_door_read(0x5000, 14);
+    assert(frame((u64[]){{0x1000, 0x4000, 0}}, 1) == 1 && !opened);      /* (it opens: the button's preview is still there) */
+    frame((u64[]){{0x4000, 0}}, 1); assert(!opened);                     /* (the same press, held) */
+    frame((u64[]){{0x4000, 0}}, 0);
+    assert(frame((u64[]){{0x4000, 0}}, 1) == 0 && opened == 1 && at == PAGES_AT_ENTRY + 1);
+    assert(frame((u64[]){{0x4000, 0}}, 3) == 2 && opened == 1);          /* (held on: not again, and the rest is the game's) */
+    frame((u64[]){{0x5000, 0}}, 0);
+    assert(frame((u64[]){{0x5000, 0}}, 2) == 2);
+    texture_door_used(0x4000); gfx_stat_presented++;                     /* (from one entry to the next: the one drawn last) */
+    assert(frame((u64[]){{0x5000, 0}}, 1) == 0 && opened == 2 && at == PAGES_AT_ENTRY + 5 && door_asked() == PAGES_AT_ENTRY + 5);
+    frame((u64[]){{0x2000, 0}}, 0);
+    assert(frame((u64[]){{0x2000, 0}}, 1) == 1 && opened == 2);          /* (the game's own row) */
     return 0;
 }}'''
         with tempfile.TemporaryDirectory() as d:
@@ -291,11 +304,14 @@ int main(void) {{
             plain = subprocess.run([exe], env=env, capture_output=True, text=True, timeout=20)
             self.assertEqual(plain.returncode, 0, plain.stderr)
             self.assertNotIn('[menu]', plain.stderr)
-            for level in ('1', 'control'):
+            for level in ('1', 'control', 'row', 'text'):
                 done = subprocess.run([exe], env=env | {'SSBU_MENU_LEVEL': level}, capture_output=True, text=True, timeout=20)
                 self.assertEqual(done.returncode, 0, done.stderr)
-                self.assertEqual(done.stderr.splitlines()[1:], [f'[menu] sign {s}' for s in (
-                    '0 seen', '0 gone', '1 seen', '5 seen', '5 gone', '1 gone', '7 seen')])
+                said = done.stderr.splitlines()[1:]
+                self.assertEqual(said[:7], [f'[menu] sign {s}' for s in ('0 seen', '0 gone', '1 seen', '5 seen', '5 gone', '1 gone', '7 seen')])
+                self.assertEqual([line for line in said if ' sign ' not in line], [
+                    "[menu] OpenSmash's row is open: A opens the page of its picked entry", "[menu] A on entry 1 of OpenSmash's row: its page opens",
+                    "[menu] A on entry 5 of OpenSmash's row: its page opens", "[menu] OpenSmash's row is no longer open"])
 
 
 class ModsUse(unittest.TestCase):
@@ -303,6 +319,7 @@ class ModsUse(unittest.TestCase):
         for env, want in (({}, ''), ({'SSBU_MENU_LEVEL': '1'}, ''), ({'SSBU_SHOP_MENU': '1'}, ''),
                           ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': '0'}, ''), ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': '1'}, '1'),
                           ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': 'control'}, 'control'),
+                          ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': 'row'}, 'row'), ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': 'text'}, 'text'),
                           ({'SSBU_SHOP_MENU': '0', 'SSBU_MENU_LEVEL': 'control'}, '')):
             self.assertEqual(mods.menu_level_wanted(env), want, env)
 
@@ -321,7 +338,7 @@ class Starts(tmb.StartsCase):
         """What the game gets under `level` ('': the button alone)."""
         want = {mb.LAYOUT: mb.make_layout(level_layout(), bool(level)), mb.TEXT: mb.text_patch()}
         if level:
-            want[ml.SCRIPT] = ml.join(self.script, level != 'control')
+            want[ml.SCRIPT] = ml.join(self.script, level)
         self.assertEqual(self.made(), set(want) | {'made.txt'})
         if arcropolis:
             top = self.root / 'mods' / mods.MENU_BUTTON
@@ -332,35 +349,35 @@ class Starts(tmb.StartsCase):
             self.assertEqual(self.reads(mb.LAYOUT), want[mb.LAYOUT])
             self.assertEqual(self.reads(ml.SCRIPT), want.get(ml.SCRIPT, self.script))
 
-    def test_off_1_control_off(self):
+    def test_off_row_control_off(self):
         for arcropolis in (False, True):
             if arcropolis:
                 self.arcropolis()
             for command in ('vanilla', 'apply'):
-                for level in (None, '1', '1', 'control', '1', '0'):
+                for level in (None, 'row', 'row', 'control', 'row', '0'):
                     with self.subTest(arcropolis=arcropolis, command=command, level=level):
                         self.start(command, True, level)
                         self.assert_level(arcropolis, '' if level == '0' else level or '')
-                self.start(command, True, '1')
+                self.start(command, True, 'row')
                 self.start(command, False, '1')   # (never without SSBU_SHOP_MENU)
                 self.assert_nothing_left()
 
     def test_kept_while_nothing_changes(self):
-        self.start('vanilla', True, '1')
+        self.start('vanilla', True, 'row')
         stamp = self.root / 'dump/mods/menu_button/made.txt'
         first, when = stamp.read_text(), os.stat(self.root / 'dump/mods/menu_button' / ml.SCRIPT).st_mtime_ns
-        self.start('vanilla', True, '1')
+        self.start('vanilla', True, 'row')
         self.assertEqual((stamp.read_text(), os.stat(self.root / 'dump/mods/menu_button' / ml.SCRIPT).st_mtime_ns), (first, when))
         self.start('vanilla', True, 'control')
         self.assertNotEqual(stamp.read_text(), first)
 
     def test_a_mods_own_script_is_left_alone(self):
         self.mod('Theme', {ml.SCRIPT: b'a script of its own'})
-        self.start('apply', True, '1')
+        self.start('apply', True, 'row')
         self.assertEqual(self.reads(ml.SCRIPT), b'a script of its own')
         self.assertEqual(self.made(), {mb.LAYOUT, mb.TEXT, 'made.txt'})
         self.assertTrue(any('Theme has a script of its own' in line for line in self.said), self.said)
-        self.start('vanilla', True, '1')   # (no mod there: joined)
+        self.start('vanilla', True, 'row')   # (no mod there: joined)
         self.assertEqual(self.reads(ml.SCRIPT), ml.join(self.script))
 
 
@@ -371,7 +388,7 @@ class OddScript(tmb.StartsCase):
         return {mb.LAYOUT: level_layout(), tmb.MSG: tmb.GAME_TEXT, ml.SCRIPT: self.odd}
 
     def test_the_button_stays_as_it_is_without_this(self):
-        self.start('vanilla', True, '1')
+        self.start('vanilla', True, 'row')
         self.assertTrue(any("left as it is" in line and "Lua 5.4" in line for line in self.said), self.said)
         self.assertEqual(self.reads(ml.SCRIPT), self.odd)
         self.assertEqual(self.reads(mb.LAYOUT), mb.make_layout(level_layout(), True))

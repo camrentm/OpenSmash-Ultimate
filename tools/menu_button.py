@@ -20,11 +20,12 @@ OpenSmash's own menu when the game asks for the shop (runtime/hle_applet.c), and
     (preview(): the mark, white with a red shadow, on a dark striped ground), every block in BC7's mode 6.
 
     Its first block, in the clear corner, is a sign: the runtime knows the picture by it when the game draws it,
-    which is how it knows the button is the picked one and opens the menu on A itself (runtime/hle_hid.c).
+    which is how it knows the button is the picked one and opens the menu on A itself (runtime/hle_door.h).
 
 Nothing of the game is in this file: the layout is made from the player's own copy of it, and the picture is drawn
 by the code below."""
 import argparse
+import math
 import os
 import struct
 import sys
@@ -40,7 +41,7 @@ PREVIEW = "main_menu_lct_center_image_tutorial^u"
 NAME_LABEL, HELP_LABEL = "mnu_top_tip_eshop", "mnu_top_help_eshop"
 NAME, HELP = "OpenSmash", "Replays, mods, controls and more"
 BC4_UNORM = 0x1D01
-BC7_SRGB = 0x2006
+BC5_UNORM, BC7_SRGB = 0x1E01, 0x2006
 GLOW = 155                                      # the shadow's strongest value (the game's own reaches it)
 VERSION = 4                                     # (tools/mods.py makes the files again when this changes)
 
@@ -70,27 +71,32 @@ LEFT, TOP, RIGHT, BOTTOM = 28, 70, 672, 628      # (what the outline fills)
 PART = 0.66                                     # the mark's share of the picture (the game's own fills half of its)
 
 
-def cover(w, h, part, shift=0.0, sub=8):
-    """How much of each pixel of a `w` x `h` picture the mark covers (0.0 .. 1.0, rows from the top): the mark in the
-    middle, as wide as `part` of the shorter side, moved right and down by `shift` of its width. Each row is cut into
-    `sub` lines, and a line covers a pixel by the length it really has there: smooth edges without many samples."""
-    scale = min(w, h) * part / (RIGHT - LEFT)
-    move = min(w, h) * part * shift
-    x0 = w / 2.0 - (LEFT + RIGHT) / 2.0 * scale + move
-    y0 = h / 2.0 - (TOP + BOTTOM) / 2.0 * scale + move
-    pieces = [[(x0 + x * scale, y0 + y * scale) for x, y in piece] for piece in OUTLINE]
+def fill(w, h, pieces, sub=8):
+    """How much of each pixel of a `w` x `h` picture the pieces cover (0.0 .. 1.0, rows from the top). A piece is one or
+    more closed lines of points; what an even number of its lines goes round is a hole. Each row is cut into `sub` lines,
+    and a line covers a pixel by the length it really has there: smooth edges without many samples."""
     out = [0.0] * (w * h)
+    edges = [[e for line in piece for e in zip(line, line[1:] + line[:1])] for piece in pieces]
     for line in range(h * sub):
         y = (line + 0.5) / sub
         row = line // sub * w
-        for piece in pieces:
-            cuts = sorted(ax + (y - ay) * (bx - ax) / (by - ay)
-                          for (ax, ay), (bx, by) in zip(piece, piece[1:] + piece[:1]) if (ay <= y) != (by <= y))
+        for piece in edges:
+            cuts = sorted(ax + (y - ay) * (bx - ax) / (by - ay) for (ax, ay), (bx, by) in piece if (ay <= y) != (by <= y))
             for a, b in zip(cuts[::2], cuts[1::2]):
                 a, b = max(a, 0.0), min(b, float(w))
                 for px in range(int(a), min(w, int(b) + 1)):
                     out[row + px] += max(0.0, min(b, px + 1.0) - max(a, px)) / sub
     return out
+
+
+def cover(w, h, part, shift=0.0, sub=8):
+    """fill() of the mark: in the middle, as wide as `part` of the shorter side, moved right and down by `shift` of its
+    width."""
+    scale = min(w, h) * part / (RIGHT - LEFT)
+    move = min(w, h) * part * shift
+    x0 = w / 2.0 - (LEFT + RIGHT) / 2.0 * scale + move
+    y0 = h / 2.0 - (TOP + BOTTOM) / 2.0 * scale + move
+    return fill(w, h, [[[(x0 + x * scale, y0 + y * scale) for x, y in piece]] for piece in OUTLINE], sub)
 
 
 def mark(w, h):
@@ -117,6 +123,91 @@ def soften(pixels, w, h, radius, passes=3):
                         nxt[base + k * step] = acc // span
             cur = nxt
     return bytes(cur)
+
+
+# ---- the row's pictures: one for each of OpenSmash's entries (tools/menu_level.py) --------------------------------------
+def _arc(cx, cy, r, a, b, ry=None, steps=24):
+    """Points of a circle's arc from angle `a` to `b` (degrees, clockwise from the right as rows go down)."""
+    return [(cx + r * math.cos(math.radians(a + (b - a) * i / steps)),
+             cy + (ry or r) * math.sin(math.radians(a + (b - a) * i / steps))) for i in range(steps + 1)]
+
+
+def _gear(teeth=8):
+    out = []
+    for k in range(teeth):
+        for at, r in ((-13, 34), (-9, 46), (9, 46), (13, 34)):
+            a = math.radians(360 / teeth * k + at)
+            out.append((50 + r * math.cos(a), 50 + r * math.sin(a)))
+    return out
+
+
+def _person(cx, top, size):
+    """A head, and shoulders under it."""
+    r = 13 * size
+    y = top + 2 * r + 4
+    return [[_arc(cx, top + r, r, 0, 360)], [_arc(cx, y + 24 * size, 23 * size, 180, 360) + [(cx + 23 * size, y + 34 * size),
+                                                                                            (cx - 23 * size, y + 34 * size)]]]
+
+
+# (each in a square of 100, as pieces for fill(): replays, mods, controls, settings, online, way to play, news)
+ICONS = (
+    [[_arc(50, 50, 45, -35, 265) + _arc(50, 50, 34, 265, -35)], [[(44, -3), (66, 10), (46, 24)]], [[(41, 33), (69, 50), (41, 67)]]],
+    [[[(10, 32), (33, 32)] + _arc(42, 21, 13, 130, 410) + [(51, 32), (74, 32), (74, 54)] + _arc(83, 63, 12, 220, 500)
+      + [(74, 72), (74, 95), (51, 95)] + _arc(42, 87, 11, 40, -220) + [(33, 95), (10, 95), (10, 72)] + _arc(18, 63, 11, 130, -130)
+      + [(10, 54)]]],
+    [[_bend((22, 24), (34, 20), (38, 28), (50, 28)) + _bend((50, 28), (62, 28), (66, 20), (78, 24))
+      + _bend((78, 24), (92, 30), (99, 62), (96, 76)) + _bend((96, 76), (92, 88), (80, 82), (70, 66))
+      + _bend((70, 66), (62, 62), (38, 62), (30, 66)) + _bend((30, 66), (20, 82), (8, 88), (4, 76))
+      + _bend((4, 76), (1, 62), (8, 30), (22, 24)),
+      [(25, 36), (32, 36), (32, 42), (38, 42), (38, 49), (32, 49), (32, 55), (25, 55), (25, 49), (19, 49), (19, 42), (25, 42)],
+      _arc(68, 50, 5, 0, 360), _arc(78, 40, 5, 0, 360)]],
+    [[_gear(), _arc(50, 50, 16, 0, 360)]],
+    _person(25, 20, 0.95) + _person(75, 20, 0.95),
+    [[[(22, 10), (88, 50), (22, 90)]]],
+    [[[(6, 20), (94, 20), (50, 54)]], [[(4, 28), (50, 64), (96, 28), (96, 80), (4, 80)]]],
+)
+
+
+def _placed(pieces, cx, cy, size):
+    return [[[(cx + (x - 50) * size / 100, cy + (y - 50) * size / 100) for x, y in line] for line in piece] for piece in pieces]
+
+
+def icon(number, w, h):
+    """Entry `number`'s icon (1..7; 0: OpenSmash's mark, for the row's header), `w` x `h` bytes, 0 clear .. 255 solid."""
+    if not number:
+        got = cover(w, h, 0.9)
+    else:
+        got = fill(w, h, _placed(ICONS[number - 1], w / 2.0, h / 2.0, min(w, h) * 0.72))
+    return bytes(min(255, round(v * 255)) for v in got)
+
+
+def row_preview(number, w, h):
+    """The large picture at the left of the row while entry `number` is picked, `w` x `h` RGBA bytes: its icon as the mark
+    is in the button's round preview. 0: the ground alone, which lies under every one. The game's own of these are a
+    circle cut off at the left edge, clear outside it: the menu draws no edge over them, so ours have the same shape."""
+    r, size, fall = h * 0.4915, w * 0.6, w * 0.6 * FALL
+    cx, cy, x, y = w * 0.98 - r, h / 2.0, w * 0.45, h / 2.0
+    none = [0.0] * (w * h)
+    over = under = none
+    if number:
+        over = fill(w, h, _placed(ICONS[number - 1], x - fall / 2, y - fall / 2, size))
+        under = fill(w, h, _placed(ICONS[number - 1], x + fall / 2, y + fall / 2, size))
+    inside = fill(w, h, [[_arc(cx, cy, r, 0, 360, steps=180)]])
+    period = max(8, w // 14)
+    out = bytearray(w * h * 4)
+    for py in range(h):
+        for px in range(w):
+            i = py * w + px
+            a = inside[i]
+            if a <= 0.0:
+                continue
+            ground = STRIPE if (px + py) % period < period // 3 else GROUND
+            white = min(1.0, over[i])
+            red = min(1.0, under[i]) * (1.0 - white)
+            if white or red:
+                ground = [round(WHITE[c] * white + RED[c] * red + ground[c] * (1.0 - white - red)) for c in range(3)]
+            out[i * 4:i * 4 + 4] = bytes((*ground, min(255, round(a * 255))))
+    return bytes(out)
 
 
 # ---- one channel in 4x4 blocks (BC4), block linear ---------------------------------------------------
@@ -309,7 +400,7 @@ def bc7_values(block):
 def bc7_encode(rgba, w, h):
     """Rows of blocks ((w + 3) // 4 of 16 bytes each) for `w` x `h` RGBA pixels; past an edge the edge repeats."""
     out = bytearray()
-    flat = {}
+    seen = {}
     for by in range(0, h, 4):
         for bx in range(0, w, 4):
             px = []
@@ -318,12 +409,10 @@ def bc7_encode(rgba, w, h):
                 for i in range(4):
                     at = (row + min(bx + i, w - 1)) * 4
                     px.append(tuple(rgba[at:at + 4]))
-            if px.count(px[0]) == 16:   # (most of the picture: one colour a block)
-                if px[0] not in flat:
-                    flat[px[0]] = bc7_block(px)
-                out += flat[px[0]]
-            else:
-                out += bc7_block(px)
+            px = tuple(px)
+            if px not in seen:   # (most of the picture: one colour a block, or the same stripes again)
+                seen[px] = bc7_block(px)
+            out += seen[px]
     return bytes(out)
 
 
@@ -344,7 +433,7 @@ def bc7_decode(data, w, h):
 
 def _mark_block():
     """The preview's first block (its top left corner, clear): a sign the runtime knows the picture by as the game
-    draws it (runtime/hle_hid.c door_sign), so it can tell that the button is the picked one. Mode 6, both ends
+    draws it (runtime/hle_door.h door_sign), so it can tell that the button is the picked one. Mode 6, both ends
     clear, their colours the letters O S m a s h, every pick the first end."""
     bits, at = 1 << 6, 7
     for letter in b"OSmash":
@@ -358,9 +447,15 @@ SIGN = _mark_block()
 # The Games & More level's preview pictures, each with a sign of its own under SSBU_MENU_LEVEL (tools/menu_level.py): SIGN
 # with a number in its byte 9, where only picks lie (both ends are clear, so the block stays clear whatever they are).
 # Number 0 is SIGN itself, the button's. 1 is the picture two of that level's panes start with: it may be drawn beside any
-# other, so it says least about which button is picked.
+# other, so it says least about which button is picked. 3 is the challenger's: the menu's script shows that button only
+# while a beaten challenger waits for another fight, so the level's other eight are what a player sees as a rule:
+#   1 Classic Mode, 2 amiibo, 4 Stage Builder, 5 Home-Run Contest, 6 Mii Fighter, 7 Mob Smash, 8 Training, 9 VR.
+# OpenSmash's own row (tools/menu_level.py) has pictures of its own with ROW_SIGN + n, n = 1..7, which nothing else shows.
 LEVEL_PREVIEWS = tuple(f"other_top_preview_{n}^u" for n in ("standard", "amiibo", "challengers", "edit_stage", "homerun",
                                                             "make_miifighter", "sparring", "training", "vr"))
+
+
+ROW_SIGN = 9
 
 
 def sign(number):
@@ -430,6 +525,211 @@ def put_picture(bntx, name, draw, fmt=BC4_UNORM):
     bntx[at:at + size] = to_block_linear(blocks, (w + 3) // 4 * block, (h + 3) // 4, bh)
 
 
+def picture_like(bntx, like, number, large=False):
+    """The bytes of a new picture of the size and format of the picture `like`: entry `number`'s icon, or (large) its
+    row_preview with its sign. An icon is white with the drawing as its alpha: a BC4 one is its alpha alone, a BC5 one
+    white and alpha, as the menu's own icons of those formats are."""
+    found = textures(bntx).get(like)
+    fmt = found[0] if found else 0
+    if large and fmt != BC7_SRGB or fmt not in (BC4_UNORM, BC5_UNORM, BC7_SRGB):
+        raise Error(f"the picture {like} is " + (f"of another format ({fmt:#x})" if found else "not there"))
+    _name, w, h, levels, bh, _at, size = like, *found[1:]
+    block = 8 if fmt == BC4_UNORM else 16
+    row, rows = (w + 3) // 4 * block, (h + 3) // 4
+    if levels != 1 or w < 16 or h < 16 or size != _level(row, rows, bh)[1]:
+        raise Error(f"the picture {like} is not as the game's is ({w} x {h}, {levels} levels, {size} bytes)")
+    if large:
+        blocks = bc7_encode(row_preview(number, w, h), w, h)
+        blocks = (sign(ROW_SIGN + number) if number else blocks[:16]) + blocks[16:]
+    else:
+        alpha = icon(number, w, h)
+        if fmt == BC7_SRGB:
+            blocks = bc7_encode(b"".join(b"\xff\xff\xff" + bytes((a,)) for a in alpha), w, h)
+        else:
+            blocks = bc4_encode(alpha, w, h)
+            if fmt == BC5_UNORM:
+                white = bc4_block([255] * 16)
+                blocks = b"".join(white + blocks[i:i + 8] for i in range(0, len(blocks), 8))
+    return to_block_linear(blocks, row, rows, bh)
+
+
+# ---- new pictures in the layout's (BNTX) ----------------------------------------------------------------------------------
+# The file has a list of the pictures' entries, a dictionary of their names (a tree the game walks bit by bit) and a table
+# of every place that holds an address, by which the game turns them into pointers as it loads the file. All three are made
+# again for new pictures. Formats: public layout tools' documentation; what is read of the player's own file is checked on
+# it first (each name found by its dictionary, each address in the table), and a file that differs is refused.
+PAGE = 0x1000                                   # (the pictures' memory is given to the GPU by pages)
+
+
+def _bit(key, n):
+    """Bit `n` of a name, counted from its last letter's lowest."""
+    return key[-1 - (n >> 3)] >> (n & 7) & 1 if n >> 3 < len(key) else 0
+
+
+def dictionary_find(nodes, key):
+    """The number of the node the tree leads to for `key`; nodes: [(bit, left, right)], the first the root (bit -1)."""
+    at, to = 0, nodes[0][1]
+    for _ in range(len(nodes) + 1):
+        if nodes[at][0] >= nodes[to][0]:
+            return to
+        at, to = to, nodes[to][1 + _bit(key, nodes[to][0])]
+    raise Error("the pictures' dictionary goes round in a circle")
+
+
+def dictionary(keys):
+    """The nodes for `keys` (bytes), in their order after the root."""
+    nodes = [[-1, 0, 0]]
+    all_keys = [b""] + list(keys)
+    for i, key in enumerate(keys, 1):
+        near = all_keys[dictionary_find(nodes, key)]
+        bit = next((n for n in range(8 * max(len(key), len(near))) if _bit(key, n) != _bit(near, n)), None)
+        if bit is None:
+            raise Error(f"two pictures named {key.decode('latin-1')}")
+        at, side, to = 0, 1, nodes[0][1]
+        while nodes[at][0] < nodes[to][0] < bit:
+            at, side = to, 1 + _bit(key, nodes[to][0])
+            to = nodes[at][side]
+        node = [bit, to, to]
+        node[1 + _bit(key, bit)] = i
+        nodes.append(node)
+        nodes[at][side] = i
+    return [tuple(n) for n in nodes]
+
+
+def _address_table(bntx, at):
+    """[(start, size, [the places that hold an address in it])] of the table of addresses at `at`."""
+    if at + 16 > len(bntx) or bntx[at:at + 4] != b"_RLT" or struct.unpack_from("<I", bntx, at + 4)[0] != at:
+        raise Error("the layout's pictures have no table of addresses where it should be")
+    many = struct.unpack_from("<I", bntx, at + 8)[0]
+    first, out = at + 16 + 24 * many, []
+    if many < 2 or first > len(bntx):
+        raise Error("the table of addresses is not as this knows it")
+    for i in range(many):
+        _pointer, start, size, index, count = struct.unpack_from("<QIIII", bntx, at + 16 + 24 * i)
+        places = []
+        for k in range(index, index + count):
+            place, groups, each, gap = struct.unpack_from("<IHBB", bntx, first + 8 * k)
+            for _ in range(groups):
+                places += range(place, place + 8 * each, 8)
+                place += 8 * (each + gap)
+        if places and max(places) + 8 > at:
+            raise Error("the table of addresses names a place outside the file")
+        out.append((start, size, places))
+    return out
+
+
+def add_pictures(bntx, new):
+    """`bntx` with pictures added: new = [(name, the picture it is made after, its bytes)]. A new one is a copy of the
+    other's entry (size, format, how its channels are read) with a name and bytes of its own."""
+    def u32(at):
+        return struct.unpack_from("<I", bntx, at)[0]
+
+    def u64(at):
+        return struct.unpack_from("<Q", bntx, at)[0]
+
+    old = textures(bntx)
+    count, table_at = u32(0x24), u32(0x18)
+    list_at, data_at, dict_at = u64(0x28), u64(0x30), u64(0x38)
+    parts = _address_table(bntx, table_at)
+    entries = [u64(list_at + 8 * i) for i in range(count)]
+    names = [n.encode() for n in old]
+    if len(old) != count or u32(0x1C) != len(bntx) or bntx[data_at:data_at + 4] != b"BRTD" or bntx[dict_at:dict_at + 4] not in (b"_DIC", bytes(4)) \
+            or u32(dict_at + 4) != count or max(entries + [list_at, dict_at]) >= data_at or data_at >= table_at:
+        raise Error("the layout's pictures are not put together as this knows them")
+    nodes = [struct.unpack_from("<iHH", bntx, dict_at + 8 + 16 * i) for i in range(count + 1)]
+    if max(max(n[1:]) for n in nodes) > count or [dictionary_find(nodes, n) for n in names] != list(range(1, count + 1)):
+        raise Error("the pictures' dictionary is not read as the game reads it")
+    in_part = {place: i for i, (_s, _z, places) in enumerate(parts) for place in places}
+    needed = [0x28, 0x30, 0x38] + [list_at + 8 * i for i in range(count)] + [e + o for e in entries for o in (0x60, 0x70)]
+    if any(place not in in_part for place in needed) or any(z for _s, z, _p in parts[2:]) or parts[0][0] != 0 \
+            or not parts[0][1] <= parts[1][0] <= data_at + PAGE or parts[1][0] < data_at or sum(parts[1][:2]) > table_at:
+        raise Error("the pictures' table of addresses is not as this knows it")
+    starts = sorted({*entries, list_at, dict_at, data_at, *(u64(p) for p in (0x28, 0x30, 0x38))})
+    by_name = dict(zip(old, entries))
+
+    # what goes in before the pictures' bytes: names, entries, the list and the dictionary
+    more, places = bytearray(), {i: [] for i in range(len(parts))}
+
+    def here(align=8):
+        more.extend(bytes(-(data_at + len(more)) % align))
+        return data_at + len(more)
+    first_data = -(-table_at // PAGE) * PAGE    # (before the shift: all of them move by the same whole pages)
+    data, where_name, where_entry, later = bytearray(), [], [], []
+    for name, like, _bytes in new:
+        where_name.append(here())
+        more += struct.pack("<H", len(name)) + name.encode() + b"\0"
+    for (name, like, pixels), name_at in zip(new, where_name):
+        if like not in old or len(pixels) != old[like][6]:
+            raise Error(f"no picture {like} to make {name} after")
+        src = by_name[like]
+        levels_at = u64(src + 0x70)
+        size = -(-min(next(s for s in starts if s > src) - src, max(u32(src + 8), levels_at + 8 - src)) // 8) * 8
+        if not src < levels_at < src + size <= src + PAGE or levels_at not in in_part:
+            raise Error(f"the entry of the picture {like} is not as this knows it")
+        at = here(16)
+        more += bntx[src:src + size]
+        base = len(more) - size
+        struct.pack_into("<I", more, base + 4, 0)   # (the next block: ours are in no chain)
+        for place in range(src, src + size, 8):
+            if place not in in_part:
+                continue
+            value = u64(place)
+            if place == src + 0x60:
+                value = name_at
+            elif place == levels_at:
+                data += bytes(-len(data) % PAGE)
+                value = first_data + len(data)
+                data += pixels
+                later.append(base + place - src)
+            elif src <= value < src + size:
+                value += at - src
+            struct.pack_into("<Q", more, base + place - src, value)
+            places[in_part[place]].append(at + place - src)
+        where_entry.append(at)
+    new_list = here()
+    more += struct.pack(f"<{count + len(new)}Q", *entries, *where_entry)
+    places[in_part[list_at]] += [new_list + 8 * i for i in range(count + len(new))]
+    new_dict = here()
+    tree = dictionary(names + [n.encode() for n, _l, _b in new])
+    keys = [u64(dict_at + 16)] + [u64(e + 0x60) for e in entries] + where_name
+    more += bntx[dict_at:dict_at + 4] + struct.pack("<I", len(tree) - 1)
+    more += b"".join(struct.pack("<iHHQ", *node, key) for node, key in zip(tree, keys))
+    places[in_part[0x38]] += [new_dict + 16 + 16 * i for i in range(len(tree))]
+    more += bytes(-len(more) % PAGE)
+    data += bytes(-len(data) % PAGE)
+    shift, grow = len(more), len(data) + first_data - table_at
+    for at in later:   # (ours name places after the shift; the others are moved below)
+        struct.pack_into("<Q", more, at, struct.unpack_from("<Q", more, at)[0] + shift)
+
+    head, tail = bytearray(bntx[:data_at]), bytearray(bntx[data_at:table_at])
+    for place in in_part:
+        value = u64(place)
+        if value >= data_at:
+            part, base = (head, 0) if place < data_at else (tail, data_at)
+            struct.pack_into("<Q", part, place - base, value + shift)
+    struct.pack_into("<I", head, 0x24, count + len(new))
+    struct.pack_into("<Q", head, 0x28, new_list)
+    struct.pack_into("<Q", head, 0x38, new_dict)
+    for at in entries:   # (each tells how far the next block is: the last one, the pictures')
+        if u32(at + 4) and at + u32(at + 4) >= data_at:
+            struct.pack_into("<I", head, at + 4, u32(at + 4) + shift)
+    step, size = struct.unpack_from("<II", tail, 4)
+    struct.pack_into("<II", tail, 4, step + grow if step else 0, size + grow)
+    out = head + more + tail + bytes(first_data - table_at) + data
+    table = len(out)
+    lines, sections, index = b"", b"", 0
+    for i, (start, size, was) in enumerate(parts):
+        every = sorted([p if p < data_at else p + shift for p in was] + places[i])
+        start, size = (start, size + shift) if i == 0 else (start + shift, table - start - shift) if i == 1 else (start and table, 0)
+        sections += struct.pack("<QIIII", 0, start, size, index, len(every))
+        lines += b"".join(struct.pack("<IHBB", p, 1, 1, 0) for p in every)
+        index += len(every)
+    out += b"_RLT" + struct.pack("<III", table, len(parts), 0) + sections + lines
+    struct.pack_into("<I", out, 0x18, table)
+    struct.pack_into("<I", out, 0x1C, len(out))
+    return bytes(out)
+
+
 def shadow(w, h):
     """The mark's soft shadow: a glow around it, clear where the mark itself is (as the game's own is)."""
     m = mark(w, h)
@@ -454,17 +754,19 @@ def make_layout(arc, signs=False):
     return sarc_write(files)
 
 
-def text_patch():
-    """The two texts, as a patch of msg_menu.msbt (.xmsbt: tools/msbt.py, ARCropolis)."""
+def text_patch(more=()):
+    """The two texts, and `more` (label, text) of the row (tools/menu_level.py), as a patch of msg_menu.msbt (.xmsbt:
+    tools/msbt.py, ARCropolis)."""
     entries = "".join(f'\t<entry label="{label}">\n\t\t<text>{text}</text>\n\t</entry>\n'
-                      for label, text in ((NAME_LABEL, NAME), (HELP_LABEL, HELP)))
+                      for label, text in ((NAME_LABEL, NAME), (HELP_LABEL, HELP), *more))
     return ('<?xml version="1.0" encoding="utf-16"?>\n<xmsbt>\n' + entries + "</xmsbt>\n").encode("utf-16")
 
 
-def write_mod(folder, layout, level=False, script=None):
-    """The button's files into `folder`. level: with the signs of the Games & More level's pictures; script: (path, bytes)
-    of the menu's joined script (tools/menu_level.py), when there is one."""
-    made = [(LAYOUT, make_layout(layout, level)), (TEXT, text_patch())] + ([script] if script else [])
+def write_mod(folder, layout, level=False, scripts=(), row=None, texts=()):
+    """The button's files into `folder`. level: with the signs of the Games & More level's pictures; scripts: (path, bytes)
+    of the menu's joined scripts, row: what adds OpenSmash's own row to the layout, texts: its texts (tools/menu_level.py)."""
+    made_layout = make_layout(layout, level)
+    made = [(LAYOUT, row(made_layout) if row else made_layout), (TEXT, text_patch(texts)), *scripts]
     for path, data in made:
         out = os.path.join(folder, *path.split("/"))
         os.makedirs(os.path.dirname(out), exist_ok=True)

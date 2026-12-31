@@ -223,8 +223,9 @@ static void push(LONG v)
     InterlockedExchange(&q_head, h + 1);
 }
 
-static volatile LONG open_request;   /* (menu_request_open: taken at the next menu_frame) */
-void menu_request_open(void) { InterlockedExchange(&open_request, 1); }
+static volatile LONG open_request;   /* (menu_request_open: what opened it, PAGES_AT_*, taken at the next menu_frame) */
+void menu_request_open_at(int at) { InterlockedExchange(&open_request, at); }
+void menu_request_open(void) { menu_request_open_at(PAGES_AT_BUTTON); }
 static volatile LONG mouse_at;
 static int pages_pointer(int what);
 void menu_key(int key)
@@ -3752,9 +3753,9 @@ int menu_frame(int *overlay, int f3)
         combo_since = 0;
         combo_armed = 1;
     }
-    int at = PAGES_AT_MENU;
-    if (InterlockedExchange(&open_request, 0) && !open_ && !pages_up())
-        toggle = 1, at = PAGES_AT_BUTTON; /* (the game asked: opens as the Home button does, the press that asked not a press in it) */
+    int at = PAGES_AT_MENU, asked_at = (int)InterlockedExchange(&open_request, 0);
+    if (asked_at && !open_ && !pages_up())
+        toggle = 1, at = asked_at; /* (the game asked: opens as the Home button does, the press that asked not a press in it) */
     int shot = script_events() || (f3 && (open_ || pages_up()));
     if (pages_up() || pages_leaving())
         releasing = 2; /* (however they end, a launcher that dies too: the game gets input back once nothing is held) */

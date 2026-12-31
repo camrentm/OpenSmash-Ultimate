@@ -145,7 +145,7 @@ class ColourBlocks(unittest.TestCase):
 class Sign(unittest.TestCase):
     def test_runtime_knows_the_same_block(self):
         import re
-        with open(os.path.join(ROOT, 'runtime', 'hle_hid.c'), encoding='utf-8') as f:
+        with open(os.path.join(ROOT, 'runtime', 'hle_door.h'), encoding='utf-8') as f:
             m = re.search(r'door_sign\[16\] = \{([^}]*)\}', f.read())
         sign = bytes(int(v, 16) for v in m.group(1).split(','))
         self.assertEqual(sign + bytes(16 - len(sign)), mb.SIGN)

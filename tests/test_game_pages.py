@@ -329,6 +329,47 @@ class GamePages(unittest.TestCase):
         self.assertEqual(self.pages(m)[0], 0)
         self.assertEqual(m.osk_state()[0], 1)
 
+    def test_the_menus_own_row(self):
+        """A on an entry of OpenSmash's row in the main menu (hle_door.h): kept from the game, and the launcher is told which."""
+        l, m = self.start(SSBU_SHOP_MENU='1', SSBU_MENU_LEVEL='1')
+        for n in range(1, 8):
+            m.ok(f'sign {9 + n}')
+            self.assertEqual(m.ask('press B'), 'press 1')
+            self.assertEqual(self.pages(m)[0], 0)
+            self.assertEqual(m.ask('press A'), 'press 0')
+            self.assertEqual(self.pages(m)[0], 1)
+            self.assertEqual(l.said()[-1][::3], (OPEN, 16 + n))
+            l.picture(320, 180, (1, 2, 3, 255))
+            self.fade(m, 0.3)
+            l.order(CLOSE)
+            self.assertTrue(self.fade(m, 0.1)[-1][2])
+            self.assertEqual(self.fade(m, 0.3)[-1][1:5], (0, 0, 0, 0))   # (gone, and the game has its input again)
+        for sign in (0, 1, 9, '-'):   # (the button, the game's own row, nothing: the game's)
+            m.ok(f'sign {sign}')
+            self.assertEqual(m.ask('press A'), 'press 1')
+            self.assertEqual(self.pages(m)[0], 0)
+        m.ok('sign 12')   # (an A that came to the game all the same: its call for the shop opens the same page)
+        m.ok('shop')
+        self.assertEqual(l.said()[-1][3], 16 + 3)
+        l.order(CLOSE)
+        self.fade(m, 0.4)
+        m.ok('sign 0')   # (from the button itself: as ever)
+        m.ok('shop')
+        self.assertEqual(l.said()[-1][3], 1)
+
+    def test_the_menus_button_without_a_level(self):
+        l, m = self.start(SSBU_SHOP_MENU='1')
+        m.ok('sign 11')
+        self.assertEqual(m.ask('press A'), 'press 1')
+        m.ok('sign 0')
+        self.assertEqual(m.ask('press A'), 'press 0')
+        self.assertEqual(l.said()[-1][::3], (OPEN, 1))
+        m = Menu(self.exe, self.top, SSBU_SHOP_MENU='1', SSBU_MENU_LEVEL='1')   # (no launcher: the settings menu)
+        self.addCleanup(m.p.kill)
+        m.ok('sign 13')
+        self.assertEqual(m.ask('press A'), 'press 0')
+        self.assertEqual((self.pages(m)[0], self.menu(m)), (0, 1))
+
     def test_nothing_painted_or_nobody_there(self):
         l, m = self.start()
         m.key('ESC')

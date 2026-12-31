@@ -48,6 +48,11 @@
  * With SSBU_PAGES set, the launcher's pages (runtime/gpu_pages.h) in place of the menu:
  *   show SECS      presents (menu_frame, then menu_draw) at 60 a second for that long: "show PRESENTS PICTURES"
  *   ask            the main menu's OpenSmash button pressed (menu_request_open; taken by the next present): "ok"
+ *   sign N         the main menu's picture with sign N is the one drawn from now on (hle_door.h: 0 the button, 1..9 the game's row,
+ *                  10..16 OpenSmash's row), at every present; "sign -": none: "ok"
+ *   press A|B      the pad read once with that button newly down, as hle_hid.c reads it, then a frame, then once with nothing
+ *                  held: "press GIVEN" (1: the game got the press)
+ *   shop           the game asks for the shop (hle_applet.c), then a frame: "ok"
  *   fade SECS FPS  presents for that long, FPS a second by a clock of their own: "fade N", then N lines "MS UP BLOCKS DARK
  *                  ALPHA RISE": the time since the first, whether the pages are up, whether the game's input is held back, the
  *                  black over the game and the page's alpha (0..255), and how far above its place the page is (pixels of 1080)
@@ -75,6 +80,16 @@
 #else
 #include <time.h>
 #endif
+
+/* ---- the main menu's OpenSmash button and row (hle_hid.c's part of it) --------------------------- */
+enum { B_A, B_B };                                 /* (hle_hid.c's) */
+u64 gfx_door_seen[17], gfx_stat_presented;         /* (gpu_texture.c's, the renderer's) */
+#include "../../runtime/hle_door.h"
+static int signs = -1;
+static void sign_drawn(void) {
+    gfx_stat_presented += 4;                       /* (what was drawn before is out of sight) */
+    if (signs >= 0 && signs < 17) gfx_door_seen[signs] = gfx_stat_presented + 1;
+}
 
 /* ---- what the menu and net_relay.c reach outside themselves ---------------------------------- */
 static char build_text[41];
@@ -552,6 +567,17 @@ int main(int argc, char **argv) {
             say("show %u %u", (unsigned)presents, seen.count - before);
         }
         else if (!strcmp(what, "ask")) { menu_request_open(); say("ok"); }
+        else if (!strcmp(what, "sign")) { signs = line[4] && line[5] != '-' ? atoi(line + 5) : -1; say("ok"); }
+        else if (!strcmp(what, "press")) {
+            u64 b = 1ull << (line[5] && line[6] == 'B' ? B_B : B_A), was = b, none = 0;
+            sign_drawn();
+            if (menu_blocks_input()) b = 0;
+            door_press(0, &b);
+            frame();
+            door_press(0, &none);
+            say("press %d", b == was);
+        }
+        else if (!strcmp(what, "shop")) { sign_drawn(); menu_request_open_at(door_asked()); frame(); say("ok"); }
         else if (!strcmp(what, "fade")) {
             static struct { double ms; int up, blocks; unsigned dark, alpha; float rise; } f[1024];
             int fps = 60, k = 0;

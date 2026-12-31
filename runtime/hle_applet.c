@@ -15,7 +15,7 @@
 #include "hle_web_picks.h"
 
 void watchdog_pause(int on);   /* debug_watchdog.c */
-void menu_request_open(void);   /* gpu_menu.c */
+void menu_request_open_at(int at);   /* gpu_menu.c */
 int menu_run_open(void);   /* gpu_menu.c */
 int menu_osk_run(const char *title, const char *guide, const char *initial, int min_len, int max_len, char *out, size_t cap);   /* gpu_menu.c */
 
@@ -687,7 +687,9 @@ HLE(_ZN2nn5swkbd12ShowKeyboardEPNS0_6StringERKNS0_15ShowKeyboardArgE) {
  * for the console's shop: the menu then stands on the darkened picture the whole time. It was the trial's way for
  * an hour; black behind the menu read as a fault.
  * tools/menu_button.py gives the button OpenSmash's name and pictures under the same switch. The log line of each
- * call says which of the four it was. */
+ * call says which of the four it was. SSBU_MENU_LEVEL: a button of OpenSmash's own row asks too, where its A was not taken
+ * before (hle_door.h), and its page opens. */
+int door_asked(void);   /* hle_door.h, in hle_hid.c */
 static void shop(Cpu *c, const char *which) {
     static int on = -1, wait = 0;
     if (on < 0) {
@@ -704,7 +706,7 @@ static void shop(Cpu *c, const char *which) {
             watchdog_pause(0);
         }
         if (waited) fprintf(stderr, "[applet] the settings menu was closed: the game goes on\n");
-        else menu_request_open();
+        else menu_request_open_at(door_asked());
     }
     c->x[0] = R_CANCELED;
 }

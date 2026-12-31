@@ -15,6 +15,7 @@ A few hundred lines; --full prints every pane, animation, picture and function, 
   - the menu's other scripts too (MORE_SCRIPTS); for each function its calls with their arguments and the tables it builds,
     key by key (tN: the table made at instruction N);
   - the label of each text pane (never the text), what a screen sets in the parts it uses, the panes of each group;
+  - layout.info's names, in their order;
   - the pictures each select_ animation shows, and the keys (frame:value) of the two that open and close Games & More.
 
 It only reads. No picture, text or instruction is printed: names, counts, places and sizes. The scripts have no debug
@@ -372,6 +373,11 @@ def tell_layout(arc, out):
                     out.line(f"    . {who} shows " + " ".join(dict.fromkeys(str(v) for _f, v in found)))
                 elif KEYS_OF.match(name):
                     out.line(f"    . {who} {tag}{target} " + " ".join(f"{f:.5g}:{v:.5g}" for f, v in found))
+
+    if out.full and "info/layout.info" in files:   # (names alone: which layouts and animations the game is told of; | an empty one)
+        names = files["info/layout.info"].split(b"\0")
+        out.section(f"info/layout.info: {len(names)} names, in their order")
+        out.packed([n.decode("latin-1") if NAME.fullmatch(n.decode("latin-1")) else f"({len(n)} bytes)" if n else "|" for n in names], "  ")
 
     if TEXTURES in files:
         found = textures(files[TEXTURES])

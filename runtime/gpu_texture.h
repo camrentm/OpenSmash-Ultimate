@@ -38,15 +38,15 @@ u64 texture_layer_size(const TextureDesc *d);
 void texture_read(const TextureDesc *d, u64 guest, u32 layer, u32 level, u8 *out);
 /* SSBU_SHOP_MENU's preview picture (tools/menu_button.py writes door_sign as its first block): texture_read knows it
  * as a renderer reads it and keeps where it lies in guest memory, and each renderer says when a draw uses the picture
- * there (texture_door_used, at its texture lookup), so hle_hid.c knows that the main menu's OpenSmash button is the
+ * there (texture_door_used, at its texture lookup), so hle_door.h knows that the main menu's OpenSmash button is the
  * picked one whichever renderer draws.
  * SSBU_MENU_LEVEL: the pictures of the Games & More level have the same sign with a number, 1 to 9, in its byte 9
- * (menu_button.py put_signs); the button's own is number 0. Each number is kept by itself: two are drawn at once while
+ * (menu_button.py put_signs), those of OpenSmash's own row 10 to 16 (tools/menu_level.py); the button's own is number 0. Each number is kept by itself: two are drawn at once while
  * one picture fades into the next. gfx_door_signs is 1 or less until a numbered one was read, so that a draw compares
  * one address as before. */
-#define DOOR_SIGNS 10
+#define DOOR_SIGNS 17
 #define DOOR_NUMBER 9                       /* (the byte of the sign that holds its number) */
-extern const unsigned char door_sign[16];   /* hle_hid.c */
+extern const unsigned char door_sign[16];   /* hle_door.h, in hle_hid.c */
 extern u64 gfx_door_guest[DOOR_SIGNS];      /* where each sign's picture lies; 0 not read yet */
 extern u64 gfx_door_seen[DOOR_SIGNS];       /* frames shown + 1 at its last use for a draw; 0 never */
 extern u32 gfx_door_signs;                  /* the highest number read so far, + 1 */

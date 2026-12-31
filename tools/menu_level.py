@@ -1,13 +1,21 @@
 #!/usr/bin/env python3
-"""A second level of the game's main menu behind OpenSmash's button: our own few lines joined to the menu's script.
+"""OpenSmash's own row in the game's main menu, behind its button there: our few lines joined to the menu's scripts, and
+the row itself in the menu's layout.
 
 Usage:
-  menu_level.py join <main_menu_layer_top.lc> <out.lc> [--control]      what tools/mods.py does under SSBU_MENU_LEVEL
+  menu_level.py join <main_menu_layer_top.lc | main_menu_layer_other.lc> <out.lc> [--control | --row]
+  menu_level.py row <layout.arc> <out.arc> [--no-pictures]           what tools/mods.py does under SSBU_MENU_LEVEL
 
-An experiment (SSBU_MENU_LEVEL=1, only with SSBU_SHOP_MENU=1). The menu's top row is a compiled Lua 5.3 script that
-returns a table; its function `initialize` lists the row's buttons in self.button_table: five of them open a level of the
-menu (`state`), the shop's calls a function (`func_decide`). This makes a script that does the same and then gives the
-shop's button, OpenSmash's here, the state of Games & More, so that A on it opens that level. As Lua it would be:
+An experiment, only with SSBU_SHOP_MENU=1. SSBU_MENU_LEVEL is
+  control   the menu's top script joined to ours, which changes nothing: whether the game takes a joined script at all;
+  row       A on the OpenSmash button opens the game's own Games & More row, nothing in it changed;
+  text      it opens OpenSmash's row, with the game's own pictures in it (no picture is added to the layout);
+  1         OpenSmash's row, with its own pictures.
+
+The scripts. The menu's top row is a compiled Lua 5.3 script that returns a table; its function `initialize` lists the
+row's buttons in self.button_table: five of them open a level of the menu (`state`), the shop's calls a function
+(`func_decide`). This makes a script that does the same and then gives the shop's button, OpenSmash's here, the state of
+Games & More. As Lua it would be:
 
     local layer = (function(...) <the player's script, as it is> end)(...)
     local initialize = layer.initialize
@@ -18,33 +26,81 @@ shop's button, OpenSmash's here, the state of Games & More, so that A on it open
       if other and other.state then buttons[button.ESHOP] = {parts = "set_parts_btn_eshop", state = other.state} end
       return result
     end
+    local update_state_main = layer.update_state_main                    -- (text and 1 only)
+    layer.update_state_main = function(self, ...)
+      local result = update_state_main(self, ...)
+      button.osmash = self.selector_id == button.ESHOP                   -- (who opens the level, if one is opened now)
+      return result
+    end
     return layer
 
-The state is taken from the Games & More entry as the game runs, so no number of the game's is written here. With
---control (SSBU_MENU_LEVEL=control) the same script without the three lines in the middle: whether the game takes a
-joined script at all can then be told from whether the change is right.
+The state is taken from the Games & More entry as the game runs, so no number of the game's is written here.
+main_menu_layer_other.lc, the Games & More level, says all it is by fields of `self`: the names of its panes and
+animations, and tables by button. Ours keeps those and makes a second set (our_row), and puts one or the other in
+place each time the level is about to open:
 
-The player's PC has no Lua compiler, so the two functions are put together here, instruction by instruction, and the
+    layer.update_state_in = function(self, ...)
+      local set = button.osmash and self.osmash_ours or self.osmash_theirs
+      self.in_anim = set.in_anim  self.out_anim = set.out_anim  ...      -- (SWAPPED)
+      return update_state_in(self, ...)
+    end
+
+So the shared code of the menu (main_menu_common.lc) opens, moves in and closes our row as any other, and the game's own
+row is what it was, but for its fields being set to the values they have. A button of ours calls a function that asks for
+the shop, as the game's own one did: the runtime takes A before it comes to that (runtime/hle_door.h), and where it does
+not, the pages open by that call.
+
+The layout (add_row). OpenSmash's row is not the game's with other texts: it is copies of its parts under other names
+(osmash_...), beside the untouched originals, with our labels, icons and pictures. The VR and the challenger's buttons and
+the captions are left out of the copy, so the cursor has nowhere else to go. Everything is made from the player's own
+layout (a mod's too), and one that is not put together as this knows it is refused, and why is said: the button then opens
+the pages as without this.
+
+The player's PC has no Lua compiler, so our functions are put together here, instruction by instruction, and the
 player's script goes in between byte for byte: a function in our main function, the way luac's joined scripts hold theirs.
 One byte of it changes. A main function finds the globals in the loader's hand (its one upvalue is marked "of the caller's
 registers"); inside ours it takes them from ours ("of the caller's upvalues"). The header is the player's own, so the sizes
-of its numbers are too; a script of another form is refused, and the button then stays as it is without this.
+of its numbers are too; a script of another form is refused.
 
-Nothing of the game is in this file, only the names our function has to use. How the script is put together was read from
-one player's files (tools/dev/main_menu_probe.py). That button_table is a table by button.<NAME> is inferred from the order
-its names have there: when it isn't, nothing is changed and the button goes on asking for the shop.
+Nothing of the game is in this file, only the names our functions have to use. How the scripts and the layout are put
+together was read from one player's files (tools/dev/main_menu_probe.py --full).
 
-Formats: Lua 5.3's, from its published source (ldump.c, lundump.c, lopcodes.h), checked against luac5.3 and lua5.3."""
+Formats: Lua 5.3's, from its published source (ldump.c, lundump.c, lopcodes.h), checked against luac5.3 and lua5.3; the
+layout's (FLYT, FLAN) as tools/css_layout.py and the probe read them."""
 import argparse
 import os
 import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from css_layout import Error  # noqa: E402
+import menu_button as mb  # noqa: E402
+from css_layout import PANES, Error, pane_name, sarc_read, sarc_write, sections, set_name  # noqa: E402
 
 SCRIPT = "ui/script/menu/main/main_menu_layer_top.lc"
+OTHER_SCRIPT = "ui/script/menu/main/main_menu_layer_other.lc"
+LEVELS = ("control", "row", "text", "1")        # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
+VERSION = 1                                     # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
+
+# OpenSmash's entries in the row, in their order: the button's name in the game's script (which slot it is), its pane there,
+# the layout that pane uses, the game's preview for that slot (put_signs' names), our label, text and help line. The
+# runtime counts them the same way, 1 to 7 (runtime/gpu_pages.h PAGES_AT_ENTRY).
+ENTRIES = (
+    ("OTHER_STANDARD", "set_parts_btn_00", "other_top_btn3_00", "standard", "replays", "Replays", "Watch your matches again."),
+    ("OTHER_TRAINING", "set_parts_btn_01", "other_top_btn3_01", "training", "mods", "Mods", "Turn mods on and off, and find new ones."),
+    ("OTHER_KUMITE", "set_parts_btn_02", "other_top_btn3_02", "sparring", "controls", "Controls", "Set up controllers and the keyboard."),
+    ("OTHER_HOMERUN", "set_parts_btn_08", "p5_other_top_btn3_07", "homerun", "settings", "Settings", "Display, sound, online and more."),
+    ("OTHER_CHARAMAKE", "set_parts_btn_03", "other_top_btn3_03", "make_miifighter", "online", "Online", "Host or join a private room."),
+    ("OTHER_AMIIBO", "set_parts_btn_04", "other_top_btn3_04", "amiibo", "way", "Way to\nplay", "Vanilla, Modded or HDR."),
+    ("OTHER_STAGEMAKE", "set_parts_btn_06", "other_top_btn3_05", "edit_stage", "news", "News", "See what is new in OpenSmash."),
+)
+NOT_OURS = ("set_parts_btn_05", "set_parts_btn_07")   # (the challenger's button, VR)
+TITLE = "mnu_osm_title"
+TEXTS = ((TITLE, "OpenSmash"),) + tuple(t for e in ENTRIES for t in ((f"mnu_osm_{e[4]}", e[5]), (f"mnu_osm_help_{e[4]}", e[6])))
+SWAPPED = ("in_anim", "out_anim", "header", "selector_parts", "button_table", "footer_table", "preview_table", "howto_table",
+           "setup_selector")
+OTHER_NAMES = ("initialize", "update_state_in", "button", "layout_view", "get_parts", "parts", "label", "tag", "common") \
+    + SWAPPED + tuple(e[0] for e in ENTRIES)
 
 
 # ---- reading a compiled script (the probe uses this too) ---------------------------------------------------------
@@ -178,38 +234,185 @@ def jump(by):
     return wide(JMP, 0, by + 131071)
 
 
-def write_function(code, constants, upvalues, functions, params, stack, int_size, source=b"\0"):
-    """A function as Lua 5.3 dumps it, stripped (no lines, no names); `functions`: dumped ones. It takes `...`."""
+def write_function(code, constants, upvalues, functions, params, stack, sizes, source=b"\0"):
+    """A function as Lua 5.3 dumps it, stripped (no lines, no names); `functions`: dumped ones. It takes `...`. sizes: the
+    bytes of the player's script's counts and whole numbers."""
+    int_size, integer_size = sizes
+
     def count(n):
         return n.to_bytes(int_size, "little")
     out = [source, count(0), count(0), bytes((params, 1, stack)), count(len(code)), struct.pack(f"<{len(code)}I", *code)]
     out.append(count(len(constants)))
-    for text in constants:   # (names only, all of them short: a byte of length, its own end included)
-        raw = text.encode()
-        out += [b"\x04", bytes((len(raw) + 1,)), raw]
+    for value in constants:   # (names, all of them short: a byte of length, its own end included; and whole numbers)
+        if isinstance(value, int):
+            out += [b"\x13", value.to_bytes(integer_size, "little")]
+        else:
+            raw = value.encode()
+            out += [b"\x04", bytes((len(raw) + 1,)), raw]
     out += [count(len(upvalues))] + [bytes(u) for u in upvalues]
     out += [count(len(functions))] + list(functions) + [count(0)] * 3
     return b"".join(out)
 
 
-def our_initialize(change, int_size):
-    """The function put in the place of the layer's `initialize`. Upvalues: that one (register 1 of our main), globals."""
-    names = ["button_table", "button", "OTHER", "state", "parts", "set_parts_btn_eshop", "ESHOP"]
-    k = {n: K | i for i, n in enumerate(names)}
-    code = [ins(GETUPVAL, 1, 0), ins(MOVE, 2, 0), ins(VARARG, 3, MULTI), ins(CALL, 1, MULTI, 2)]
+class Writer:
+    """The instructions of a function of ours, and the constants they name."""
+
+    def __init__(self):
+        self.code, self.constants = [], []
+
+    def k(self, value):
+        if value not in self.constants:
+            self.constants.append(value)
+        return K | self.constants.index(value)
+
+    def __call__(self, op, a=0, b=0, c=0):
+        self.code.append(ins(op, a, b, c))
+
+    def dump(self, params, stack, sizes, upvalues, functions=()):
+        if len(self.constants) > 256:
+            raise Error("too many constants")
+        return write_function(self.code, self.constants, upvalues, list(functions), params, stack, sizes)
+
+    def call_theirs(self, at=1):
+        """The function ours stands in the place of (upvalue 0) called with what ours was given; its result in `at`."""
+        self(GETUPVAL, at, 0)
+        self(MOVE, at + 1, 0)
+        self(VARARG, at + 2, MULTI)
+        self(CALL, at, MULTI, 2)
+
+    def give(self, at=1):
+        self(RETURN, at, 2)
+        self(RETURN, 0, 1)
+
+
+# Each of these is put in the place of a function of the layer's, which our main function has in register `original`.
+def theirs_and_globals(original):
+    return [(1, original), (0, 0)]
+
+
+def our_initialize(change, original, sizes):
+    """The top layer's `initialize`."""
+    w = Writer()
+    w.call_theirs()
     if change:
-        code += [
-            ins(GETTABLE, 2, 0, k["button_table"]),
-            ins(GETTABUP, 3, 1, k["button"]),
-            ins(GETTABLE, 4, 3, k["OTHER"]), ins(GETTABLE, 4, 2, 4),
-            ins(TEST, 4, 0, 0), jump(8),                       # (no such entry: nothing is changed)
-            ins(GETTABLE, 4, 4, k["state"]),
-            ins(TEST, 4, 0, 0), jump(5),
-            ins(NEWTABLE, 5, 0, 2),
-            ins(SETTABLE, 5, k["parts"], k["set_parts_btn_eshop"]), ins(SETTABLE, 5, k["state"], 4),
-            ins(GETTABLE, 3, 3, k["ESHOP"]), ins(SETTABLE, 2, 3, 5)]
-    code += [ins(RETURN, 1, 2), ins(RETURN, 0, 1)]
-    return write_function(code, names if change else [], [(1, 1), (0, 0)], [], 1, 6, int_size)
+        w(GETTABLE, 2, 0, w.k("button_table"))
+        w(GETTABUP, 3, 1, w.k("button"))
+        w(GETTABLE, 4, 3, w.k("OTHER"))
+        w(GETTABLE, 4, 2, 4)
+        w(TEST, 4, 0, 0)                       # (no such entry: nothing is changed)
+        w.code.append(jump(8))
+        w(GETTABLE, 4, 4, w.k("state"))
+        w(TEST, 4, 0, 0)
+        w.code.append(jump(5))
+        w(NEWTABLE, 5, 0, 2)
+        w(SETTABLE, 5, w.k("parts"), w.k("set_parts_btn_eshop"))
+        w(SETTABLE, 5, w.k("state"), 4)
+        w(GETTABLE, 3, 3, w.k("ESHOP"))
+        w(SETTABLE, 2, 3, 5)
+    w.give()
+    return w.dump(1, 6, sizes, theirs_and_globals(original))
+
+
+def tell_who_opens(original, sizes):
+    """The top layer's `update_state_main`: button.osmash is whether OpenSmash's button is the picked one. The menu
+    changes levels between two calls of it, so what the last call left is who opened the level."""
+    w = Writer()
+    w.call_theirs()
+    w(GETTABUP, 2, 1, w.k("button"))
+    w(GETTABLE, 3, 0, w.k("selector_id"))
+    w(GETTABLE, 4, 2, w.k("ESHOP"))
+    w(EQ, 1, 3, 4)
+    w.code.append(jump(1))
+    w(LOADBOOL, 3, 0, 1)
+    w(LOADBOOL, 3, 1, 0)
+    w(SETTABLE, 2, w.k("osmash"), 3)
+    w.give()
+    return w.dump(1, 5, sizes, theirs_and_globals(original))
+
+
+def our_row(original, sizes):
+    """The Games & More layer's `initialize`: its fields kept in self.osmash_theirs, ours made in osmash_ours. Without
+    our header or preview in the layout there is no osmash_ours, and the level stays the game's."""
+    ask = Writer()                              # (function() common.wait(1) common.show_eshop() end: as the shop's button had)
+    ask(GETTABUP, 0, 0, ask.k("common"))
+    ask(GETTABLE, 1, 0, ask.k("wait"))
+    ask.code.append(wide(LOADK, 2, ask.k(1) & ~K))
+    ask(CALL, 1, 2, 1)
+    ask(GETTABLE, 1, 0, ask.k("show_eshop"))
+    ask(CALL, 1, 1, 1)
+    ask(RETURN, 0, 1)
+    nothing = Writer()
+    nothing(RETURN, 0, 1)
+
+    w = Writer()
+    w.call_theirs()
+    w(NEWTABLE, 2)
+    for name in SWAPPED:
+        w(GETTABLE, 3, 0, w.k(name))
+        w(SETTABLE, 2, w.k(name), 3)
+    w(SETTABLE, 0, w.k("osmash_theirs"), 2)
+    skips = []
+    for at, part in ((2, "set_header_osmash"), (3, "set_menu_preview_osmash")):
+        w(GETTABLE, 4, 0, w.k("layout_view"))
+        w(SELF, 4, 4, w.k("get_parts"))
+        w.code.append(wide(LOADK, 6, w.k(part) & ~K))
+        w(CALL, 4, 3, 2)
+        w(MOVE, at, 4)
+        w(TEST, at, 0, 0)
+        skips.append(len(w.code))
+        w.code.append(0)
+    w(NEWTABLE, 4)                              # (4: ours; 5: button; 6: a table of it; 7: the button's number; 8: its entry)
+    for name, value in (("in_anim", "appear_osmash"), ("out_anim", "disappear_osmash"), ("selector_parts", "set_menu_osmash")):
+        w(SETTABLE, 4, w.k(name), w.k(value))
+    w(NEWTABLE, 6)
+    w(SETTABLE, 6, w.k("layout_view"), 2)
+    w(SETTABLE, 4, w.k("header"), 6)
+    w(NEWTABLE, 6)                              # (no help pages: Training has none either)
+    w(SETTABLE, 4, w.k("howto_table"), 6)
+    w.code.append(wide(CLOSURE, 6, 1))
+    w(SETTABLE, 4, w.k("setup_selector"), 6)
+    w(GETTABUP, 5, 1, w.k("button"))
+    w.code.append(wide(CLOSURE, 9, 0))
+    for table in ("button_table", "footer_table", "preview_table"):
+        w(NEWTABLE, 6)
+        if table == "preview_table":
+            w(SETTABLE, 6, w.k("layout_view"), 3)
+        for n, (slot, pane, _part, _preview, label, _text, _help) in enumerate(ENTRIES, 1):
+            w(GETTABLE, 7, 5, w.k(slot))
+            w(NEWTABLE, 8)
+            if table == "button_table":
+                w(SETTABLE, 8, w.k("parts"), w.k(pane))
+                w(SETTABLE, 8, w.k("func_decide"), 9)
+            elif table == "footer_table":
+                w(SETTABLE, 8, w.k("label"), w.k(f"mnu_osm_help_{label}"))
+            else:
+                w(SETTABLE, 8, w.k("tag"), w.k(f"select_{n}"))
+            w(SETTABLE, 6, 7, 8)
+        w(SETTABLE, 4, w.k(table), 6)
+    w(SETTABLE, 0, w.k("osmash_ours"), 4)
+    for at in skips:
+        w.code[at] = jump(len(w.code) - at - 1)
+    w.give()
+    return w.dump(1, 10, sizes, theirs_and_globals(original), [ask.dump(0, 3, sizes, [(0, 1)]), nothing.dump(0, 2, sizes, [])])
+
+
+def pick_the_row(original, sizes):
+    """The Games & More layer's `update_state_in`: ours or theirs into self."""
+    w = Writer()
+    w(GETTABUP, 1, 1, w.k("button"))
+    w(GETTABLE, 1, 1, w.k("osmash"))
+    w(TEST, 1, 0, 0)
+    w.code.append(jump(3))
+    w(GETTABLE, 1, 0, w.k("osmash_ours"))
+    w(TEST, 1, 0, 1)
+    w.code.append(jump(1))
+    w(GETTABLE, 1, 0, w.k("osmash_theirs"))
+    for name in SWAPPED:
+        w(GETTABLE, 2, 1, w.k(name))
+        w(SETTABLE, 0, w.k(name), 2)
+    w.call_theirs()
+    w.give()
+    return w.dump(1, 4, sizes, theirs_and_globals(original))
 
 
 def every_name(f):
@@ -217,8 +420,9 @@ def every_name(f):
     return names.union(*map(every_name, f.functions))
 
 
-def join(data, change=True):
-    """The compiled script `data` with ours around it; change=False: ours changes nothing. Error: not one this knows."""
+def join_with(data, names, ours):
+    """The compiled script `data` with ours around it. ours: [(the function of its table, what makes ours in its place)].
+    Error: not a script this knows, or one without `names`."""
     b = Bytecode(data)
     b.header()
     header = data[:b.at]
@@ -229,17 +433,489 @@ def join(data, change=True):
         raise Error(f"{len(data) - b.at} bytes after the script's end")
     if main.upvalues != [(1, 0)]:
         raise Error("its main function does not have the globals alone")
-    missing = [n for n in NAMES if n not in every_name(main)]
+    missing = [n for n in names if n not in every_name(main)]
     if missing:
         raise Error("it does not name " + ", ".join(missing))
+    sizes = b.int_size, b.integer_size
     theirs = bytearray(data[main.at:])
     theirs[main.upvalues_at - main.at] = 0   # (its globals: our main's upvalue 0, no longer the loader's)
-    code = [wide(CLOSURE, 0, 0), ins(VARARG, 1, MULTI), ins(CALL, 0, MULTI, 2),
-            ins(GETTABLE, 1, 0, K | 0), wide(CLOSURE, 2, 1), ins(SETTABLE, 0, K | 0, 2),
-            ins(RETURN, 0, 2), ins(RETURN, 0, 1)]
+    w = Writer()
+    functions, end = [bytes(theirs)], len(ours) + 1
+    w.code.append(wide(CLOSURE, 0, 0))
+    w(VARARG, 1, MULTI)
+    w(CALL, 0, MULTI, 2)
+    for i, (name, make) in enumerate(ours, 1):   # (each original stays in a register of its own, where ours finds it)
+        functions.append(make(i, sizes))
+        w(GETTABLE, i, 0, w.k(name))
+        w.code.append(wide(CLOSURE, end, i))
+        w(SETTABLE, 0, w.k(name), end)
+    w.give(0)
     # (the source's name is theirs, so an error in the game's log names the same script as ever)
-    return header + b"\x01" + write_function(code, ["initialize"], [(1, 0)], [bytes(theirs), our_initialize(change, b.int_size)],
-                                             0, 4, b.int_size, data[main.at:main.source_end])
+    return header + b"\x01" + write_function(w.code, w.constants, [(1, 0)], functions, 0, max(4, end + 1), sizes, data[main.at:main.source_end])
+
+
+def join(data, level="row"):
+    """The top layer's script under `level` (LEVELS)."""
+    ours = [("initialize", lambda *a: our_initialize(level != "control", *a))]
+    if level not in ("control", "row"):
+        ours.append(("update_state_main", tell_who_opens))
+    return join_with(data, NAMES + (("update_state_main", "update_state_in") if len(ours) > 1 else ()), ours)
+
+
+def join_other(data):
+    """The Games & More layer's script, with OpenSmash's row in it (text, 1)."""
+    return join_with(data, OTHER_NAMES, [("initialize", our_row), ("update_state_in", pick_the_row)])
+
+
+# ---- the row in the layout ----------------------------------------------------------------------------------------------
+MENU, ROW, PREVIEW, HEADER = "main_menu", "other_top", "other_top_preview", "main_menu_lct_header_title"
+OUR_ROW, OUR_PREVIEW, OUR_HEADER, OUR_BUTTON = "osm_row", "osmash_preview", "osmash_header", "osmash_btn_{}"
+INFO = "info/layout.info"
+HEADER_ICON, GROUND = "icon_main_menu_02_s^s", "osmash_preview_0^u"
+WORDLESS, WORDS = 6, 5                          # (amiibo's button has a logo in place of a text: it gets Mii Fighter's)
+
+
+def cstr(data, at):
+    end = data.find(b"\0", at)
+    return bytes(data[at:end if end >= 0 else len(data)]).decode("utf-8", "replace")
+
+
+def padded(text):
+    raw = text.encode() + b"\0"
+    return raw + bytes(-len(raw) % 4)
+
+
+def sized(sec):
+    struct.pack_into("<I", sec, 4, len(sec))
+    return sec
+
+
+def put_name(data, at, new, room=None):
+    """The name at `at` replaced where it lies: only by one no longer (what follows it stays where it is)."""
+    room = len(cstr(data, at).encode()) if room is None else room
+    raw = new.encode()
+    if len(raw) > room:
+        raise Error(f"no room for the name {new}")
+    data[at:at + room] = raw + bytes(room - len(raw))
+
+
+class Layout:
+    """A .bflyt as its sections, to be changed and written again."""
+
+    def __init__(self, data):
+        self.head, self.secs = sections(data)
+        self.version = struct.unpack_from("<I", self.head, 8)[0] >> 24
+
+    def write(self):
+        body = b"".join(map(bytes, self.secs))
+        head = bytearray(self.head)
+        struct.pack_into("<I", head, 0x0C, len(head) + len(body))
+        struct.pack_into("<H", head, 0x10, len(self.secs))
+        return bytes(head) + body
+
+    def one(self, kind):
+        found = [i for i, s in enumerate(self.secs) if s[:4] == kind]
+        if len(found) != 1:
+            raise Error(f"the layout has {len(found)} sections {kind.decode()}")
+        return found[0]
+
+    def pane(self, name):
+        """(the pane's first section, the one after all that is its own: data and the panes in it)."""
+        for i, s in enumerate(self.secs):
+            if pane_name(s) == name:
+                end, deep = i + 1, 0
+                while end < len(self.secs):
+                    kind = bytes(self.secs[end][:4])
+                    if not deep and (kind == b"pae1" or kind == b"grp1" or kind in PANES):
+                        break
+                    if kind == b"cnt1" and not deep:
+                        break
+                    deep += (kind == b"pas1") - (kind == b"pae1")
+                    end += 1
+                return i, end
+        raise Error(f"the layout has no pane {name}")
+
+    def names(self, kind):
+        """The names of a list of pictures (txl1) or fonts (fnl1)."""
+        s = self.secs[self.one(kind)]
+        n = struct.unpack_from("<H", s, 8)[0]
+        return [cstr(s, 12 + o) for o in struct.unpack_from(f"<{n}I", s, 12)]
+
+    def set_names(self, kind, names):
+        table, text = [], b""
+        for n in names:
+            table.append(4 * len(names) + len(text))
+            text += padded(n)
+        head = bytearray(kind + bytes(4)) + struct.pack("<HH", len(names), 0)
+        self.secs[self.one(kind)] = sized(head + struct.pack(f"<{len(names)}I", *table) + text)
+
+    def materials(self):
+        s = self.secs[self.one(b"mat1")]
+        n = struct.unpack_from("<H", s, 8)[0]
+        ends = list(struct.unpack_from(f"<{n}I", s, 12)) + [len(s)]
+        if ends != sorted(ends):
+            raise Error("the layout's materials are not in their order")
+        return [bytearray(s[a:b]) for a, b in zip(ends, ends[1:])]
+
+    def set_materials(self, bodies):
+        table, at = [], 12 + 4 * len(bodies)
+        for b in bodies:
+            table.append(at)
+            at += len(b)
+        head = bytearray(b"mat1" + bytes(4)) + struct.pack("<HH", len(bodies), 0)
+        self.secs[self.one(b"mat1")] = sized(head + struct.pack(f"<{len(bodies)}I", *table) + b"".join(bodies))
+
+    def group(self, sec):
+        """(where the group's count is, where its panes' names begin, those names)."""
+        room = 34 if self.version >= 8 else 24
+        count, at = struct.unpack_from("<H", sec, 8 + room)[0], 8 + (room + 5) // 4 * 4
+        if at + 24 * count > len(sec):
+            raise Error("a group that is not as this knows them")
+        return 8 + room, at, [cstr(sec[at + 24 * k:at + 24 * k + 24], 0) for k in range(count)]
+
+    def regroup(self, change):
+        """Every group's panes through `change` (a list to a list)."""
+        for i, s in enumerate(self.secs):
+            if s[:4] != b"grp1":
+                continue
+            count_at, at, names = self.group(s)
+            new = change(names)
+            if new == names:
+                continue
+            body = bytearray(24 * len(new))
+            for k, n in enumerate(new):
+                set_name(body, 24 * k, n, 24)
+            struct.pack_into("<H", s, count_at, len(new))
+            self.secs[i] = sized(s[:at] + body + s[at + 24 * len(names):])
+
+    def drop(self, name):
+        a, b = self.pane(name)
+        del self.secs[a:b]
+        self.regroup(lambda names: [n for n in names if n != name])
+
+    def hide(self, name):
+        self.secs[self.pane(name)[0]][8] &= 0xFE
+
+    def rename(self, old, new):
+        """The layout's own name (lyt1), where it has one."""
+        i = self.one(b"lyt1")
+        if len(self.secs[i]) > 0x1C and cstr(self.secs[i], 0x1C) == old:
+            self.secs[i] = sized(self.secs[i][:0x1C] + padded(new))
+
+    def set_part(self, name, old, new):
+        """The part `name` uses the layout `new` in the place of `old`."""
+        s = self.secs[self.pane(name)[0]]
+        at = 0x60 + 0x28 * struct.unpack_from("<I", s, 0x54)[0] if s[:4] == b"prt1" else len(s)
+        if cstr(s, at) != old:
+            raise Error(f"the pane {name} does not use the layout {old}")
+        put_name(s, at, new)
+
+    def set_label(self, name, label):
+        """The text pane shows the message `label`."""
+        s = self.secs[self.pane(name)[0]]
+        at = struct.unpack_from("<I", s, 0x80)[0] if s[:4] == b"txt1" and len(s) >= 0x84 else 0
+        if not 0x84 <= at < len(s) or not cstr(s, at):
+            raise Error(f"the text {name} has no label")
+        put_name(s, at, label)
+
+    def copy_part(self, old, new, old_layout, new_layout):
+        """A part beside `old` with the same place, in every group it is in, not seen until an animation shows it."""
+        a, b = self.pane(old)
+        if any(s[:4] == b"pas1" for s in self.secs[a:b]):
+            raise Error(f"the part {old} has panes in it")
+        more = [bytearray(s) for s in self.secs[a:b]]
+        set_name(more[0], 12, new, 24)
+        more[0][10] = 0                         # (its alpha: the game's own is 0 too while its row is closed)
+        self.secs[b:b] = more
+        self.set_part(new, old_layout, new_layout)
+        self.regroup(lambda names: [x for n in names for x in ((n, new) if n == old else (n,))])
+
+
+def picture_place(material, version):
+    """Where a material names its first picture (its number in the layout's list), or None: it has none."""
+    flags = struct.unpack_from("<I", material, 28 if version >= 8 else 36)[0]
+    if not flags & 3:
+        return None
+    if version < 8:
+        return 40
+    kind, colours = material[32], material[33]
+    return 32 + (2 + colours + 3) // 4 * 4 + colours * (16 if kind == 1 else 4)
+
+
+def anim_parts(anim):
+    """(the animation as a bytearray, where its pai1 begins)."""
+    a = bytearray(anim)
+    if a[:4] != b"FLAN":
+        raise Error("not an animation (FLAN)")
+    o = struct.unpack_from("<H", a, 6)[0]
+    for _ in range(struct.unpack_from("<H", a, 0x10)[0]):
+        if a[o:o + 4] == b"pai1":
+            return a, o
+        o += max(8, struct.unpack_from("<I", a, o + 4)[0])
+    raise Error("an animation without its keys")
+
+
+def anim_named(anim, old, new, panes=None):
+    """The animation `old` as `new`, moving other panes: {name: name}."""
+    a, o = anim_parts(anim)
+    raw = old.encode() + b"\0"
+    head = struct.unpack_from("<H", a, 6)[0]
+    at = a.find(raw, head, o)
+    if at < 0:
+        raise Error(f"the animation {old} does not say its name")
+    put_name(a, at, new)
+    count, table = struct.unpack_from("<HI", a, o + 0x0E)
+    left = dict(panes or {})
+    for c in struct.unpack_from(f"<{count}I", a, o + table):
+        was = cstr(a[o + c:o + c + 28], 0)
+        if was in left:
+            set_name(a, o + c, left.pop(was), 28)
+    if left:
+        raise Error(f"the animation {old} does not move " + ", ".join(left))
+    return bytes(a)
+
+
+def anim_picture(anim, names):
+    """The animation with other pictures: {name: name}."""
+    a, o = anim_parts(anim)
+    left = dict(names)
+    for p in struct.unpack_from(f"<{struct.unpack_from('<H', a, o + 0x0C)[0]}I", a, o + 0x14):
+        was = cstr(a, o + 0x14 + p)
+        if was in left:
+            put_name(a, o + 0x14 + p, left.pop(was))
+    if left:
+        raise Error("an animation does not show " + ", ".join(left))
+    return bytes(a)
+
+
+def anim_with(anim, other, name):
+    """The animation with what `other` does to `name` too (`anim` as it is when that is nothing)."""
+    a, o = anim_parts(anim)
+    b, p = anim_parts(other)
+    b_size, (b_count, b_table) = struct.unpack_from("<I", b, p + 4)[0], struct.unpack_from("<HI", b, p + 0x0E)
+    offsets = struct.unpack_from(f"<{b_count}I", b, p + b_table)
+    more = [bytes(b[p + c:p + min([x for x in offsets if x > c], default=b_size)]) for c in offsets if cstr(b[p + c:p + c + 28], 0) == name]
+    if not more:
+        return anim
+    size, (pictures, count, table) = struct.unpack_from("<I", a, o + 4)[0], struct.unpack_from("<HHI", a, o + 0x0C)
+    own = list(struct.unpack_from(f"<{count}I", a, o + table))
+    if own and min(own) < table + 4 * count or size % 4:
+        raise Error("an animation that is not as this knows it")
+    pai, grow = bytearray(a[o:o + size]), 4 * len(more)
+    for k in range(pictures):
+        at = struct.unpack_from("<I", pai, 0x14 + 4 * k)[0]
+        struct.pack_into("<I", pai, 0x14 + 4 * k, at + (grow if 0x14 + at >= table else 0))
+    own = [c + grow for c in own]
+    tail = b""
+    for m in more:
+        own.append(size + grow + len(tail))
+        tail += m
+    pai = pai[:table] + struct.pack(f"<{len(own)}I", *own) + pai[table + 4 * count:] + tail
+    struct.pack_into("<H", pai, 0x0E, len(own))
+    a[o:o + size] = sized(pai)
+    struct.pack_into("<I", a, 0x0C, len(a))
+    return bytes(a)
+
+
+class Files:
+    """The layout archive's files: layouts, their animations (named after them) and layout.info, which lists both: names
+    with a zero after each, a layout's own first, then its animations', then an empty one."""
+
+    def __init__(self, arc):
+        self.files = sarc_read(arc)
+        self.at = {name: i for i, (name, _b, _a) in enumerate(self.files)}
+        self.layouts = {n[5:-6] for n in self.at if n.startswith("blyt/") and n.endswith(".bflyt")}
+        if INFO not in self.at:
+            raise Error(f"the layout archive has no {INFO}")
+
+    def get(self, path):
+        if path not in self.at:
+            raise Error(f"the layout archive has no {path}")
+        return self.files[self.at[path]][1]
+
+    def put(self, path, body):
+        if path in self.at:
+            self.files[self.at[path]] = (path, body, self.files[self.at[path]][2])
+        else:
+            self.at[path] = len(self.files)
+            self.files.append((path, body, 16))
+
+    def layout(self, name):
+        return Layout(self.get(f"blyt/{name}.bflyt"))
+
+    def anims(self, layout):
+        """The names of a layout's animations (a file is the longest layout's name its own begins with)."""
+        out = []
+        for path in self.at:
+            stem = path[5:-6]
+            if path.startswith("anim/") and path.endswith(".bflan") and stem.startswith(layout + "_") \
+                    and max((n for n in self.layouts if stem.startswith(n + "_")), key=len) == layout:
+                out.append(stem[len(layout) + 1:])
+        return sorted(out)
+
+    def anim(self, layout, name):
+        return self.get(f"anim/{layout}_{name}.bflan")
+
+    def listed(self, layout):
+        """(layout.info's names, where `layout`'s animations begin and end there; None: it is not listed)."""
+        names = self.get(INFO).split(b"\0")
+        for i, n in enumerate(names):
+            if n in (layout.encode(), layout.encode() + b".bflyt"):
+                end = names.index(b"", i) if b"" in names[i:] else len(names)
+                anims = {a.encode() for a in self.anims(layout)}
+                if not set(names[i + 1:end]) <= anims or anims and end == i + 1:
+                    raise Error(f"{INFO} does not list {layout}'s animations after its name")
+                return names, i + 1, end
+        return names, None, None
+
+    def list_copy(self, old, new, anims):
+        """`new` listed after `old`, with its animations; not when `old` is not listed and has none."""
+        names, start, end = self.listed(old)
+        if start is None:
+            if anims:
+                raise Error(f"{INFO} does not list {old}")
+            return
+        name = names[start - 1].replace(old.encode(), new.encode())
+        names[end + 1:end + 1] = [name, *(a.encode() for a in anims), b""]
+        self.put(INFO, b"\0".join(names))
+
+    def list_anim(self, old, new):
+        names = self.get(INFO).split(b"\0")
+        if old.encode() not in names:
+            raise Error(f"{INFO} does not list {old}")
+        names.insert(names.index(old.encode()) + 1, new.encode())
+        self.put(INFO, b"\0".join(names))
+
+
+def add_row(arc, pictures=True):
+    """The main menu's layout archive with OpenSmash's row beside Games & More's. pictures: with ours, else the game's."""
+    f = Files(arc)
+    new = []                                    # (mb.add_pictures': name, the one it is made after, its bytes)
+    textures = bytearray(f.get(mb.TEXTURES)) if pictures else None
+
+    def picture(name, like, number, large=False):
+        if pictures:
+            new.append((name, like, mb.picture_like(textures, like, number, large)))
+        return name if pictures else like
+
+    # the buttons
+    row = f.layout(ROW)
+    row.rename(ROW, OUR_ROW)
+    for pane in NOT_OURS:
+        row.drop(pane)
+    for pane in ("txt_play", "txt_edit"):
+        row.hide(pane)
+    words = f.layout(ENTRIES[WORDS - 1][2])
+    for n, (_slot, pane, part, _preview, label, _text, _help) in enumerate(ENTRIES, 1):
+        ours = OUR_BUTTON.format(n)
+        row.set_part(pane, part, ours)
+        b = f.layout(part)
+        b.rename(part, ours)
+        icons, names = {}, b.names(b"txl1")
+        for name in names:
+            if "_icon_o" in name:               # (.._icon_off^s and .._icon_on^u, whatever the layout's own number)
+                icons[name] = picture(f"osmash_icon_{n}_{name.partition('_icon_')[2]}", name, n)
+        if len(icons) != 2:
+            raise Error(f"the layout {part} does not have two icons")
+        b.set_names(b"txl1", [icons.get(name, name) for name in names])
+        if n == WORDLESS:
+            give_words(b, words)
+        panes = {pane_name(s) for s in b.secs}
+        shown = [p for p in ("txt", "txt_other") if p in panes]
+        if len(shown) != 1:
+            raise Error(f"the layout {part} does not have one text")
+        b.set_label(shown[0], f"mnu_osm_{label}")
+        if "nul_txt_jp" in panes:               # (the text for Japan and the one for elsewhere: ours has the second alone)
+            b.hide("nul_txt_jp")
+            other = b.secs[b.pane("nul_txt_other")[0]]
+            other[8] |= 1
+            other[10] = 255
+        if "set_pats_btn_key_help" in panes:    # ("Y Help": there is none)
+            b.hide("set_pats_btn_key_help")
+        f.put(f"blyt/{ours}.bflyt", b.write())
+        for anim in f.anims(part):
+            body = f.anim(part, anim)
+            if n == WORDLESS and anim in f.anims(ENTRIES[WORDS - 1][2]):
+                body = anim_with(body, f.anim(ENTRIES[WORDS - 1][2], anim), "txt_other")
+            f.put(f"anim/{ours}_{anim}.bflan", body)
+        f.list_copy(part, ours, f.anims(part))
+    f.put(f"blyt/{OUR_ROW}.bflyt", row.write())
+    f.list_copy(ROW, OUR_ROW, f.anims(ROW))
+
+    # the large picture at the left
+    game = "other_top_preview_{}^u"
+    p = f.layout(PREVIEW)
+    p.rename(PREVIEW, OUR_PREVIEW)
+    names, bodies = p.names(b"txl1"), p.materials()
+    ground, shown = (struct.unpack_from("<H", p.secs[p.pane(n)[0]], 0x54 + 16)[0] for n in ("bg_00", "preview"))
+    if ground == shown or max(ground, shown) >= len(bodies) or None in (picture_place(bodies[ground], p.version), picture_place(bodies[shown], p.version)):
+        raise Error("the preview's two pictures are not two")
+    first = picture("osmash_preview_1^u", game.format(ENTRIES[0][3]), 1, True)
+    for material, name in ((ground, picture(GROUND, game.format(ENTRIES[0][3]), 0, True)), (shown, first)):
+        if name not in names:
+            names.append(name)
+        struct.pack_into("<H", bodies[material], picture_place(bodies[material], p.version), names.index(name))
+    p.set_names(b"txl1", names)
+    p.set_materials(bodies)
+    f.put(f"blyt/{OUR_PREVIEW}.bflyt", p.write())
+    f.put(f"anim/{OUR_PREVIEW}_anim_in.bflan", f.anim(PREVIEW, "anim_in"))
+    for n, (*_e, preview, _label, _text, _help) in enumerate(ENTRIES, 1):
+        like = game.format(preview)
+        name = first if n == 1 else picture(f"osmash_preview_{n}^u", like, n, True)
+        anim = anim_named(f.anim(PREVIEW, f"select_{preview}"), f"select_{preview}", f"select_{n}")
+        f.put(f"anim/{OUR_PREVIEW}_select_{n}.bflan", anim_picture(anim, {like: name}) if name != like else anim)
+    f.list_copy(PREVIEW, OUR_PREVIEW, ["anim_in"] + [f"select_{n}" for n in range(1, len(ENTRIES) + 1)])
+
+    # the header
+    h = f.layout(HEADER)
+    h.rename(HEADER, OUR_HEADER)
+    if HEADER_ICON not in h.names(b"txl1"):
+        raise Error(f"the header has no picture {HEADER_ICON}")
+    icon = picture("osmash_icon_0^s", HEADER_ICON, 0)
+    h.set_names(b"txl1", [icon if name == HEADER_ICON else name for name in h.names(b"txl1")])
+    h.set_label("txt", TITLE)
+    f.put(f"blyt/{OUR_HEADER}.bflyt", h.write())
+    for anim in f.anims(HEADER):
+        f.put(f"anim/{OUR_HEADER}_{anim}.bflan", f.anim(HEADER, anim))
+    f.list_copy(HEADER, OUR_HEADER, f.anims(HEADER))
+
+    # all three beside the game's in the menu, and the two animations that open and close them
+    menu = f.layout(MENU)
+    ours = {"set_menu_other": "set_menu_osmash", "set_header_other": "set_header_osmash",
+            "set_menu_preview_other": "set_menu_preview_osmash"}
+    for (old, name), before, after in zip(ours.items(), (ROW, HEADER, PREVIEW), (OUR_ROW, OUR_HEADER, OUR_PREVIEW)):
+        menu.copy_part(old, name, before, after)
+    f.put(f"blyt/{MENU}.bflyt", menu.write())
+    for old, name in (("appear_other_top", "appear_osmash"), ("disappear_other_top", "disappear_osmash")):
+        f.put(f"anim/{MENU}_{name}.bflan", anim_named(f.anim(MENU, old), old, name, ours))
+        f.list_anim(old, name)
+    if pictures:
+        f.put(mb.TEXTURES, mb.add_pictures(textures, new))
+    return sarc_write(f.files)
+
+
+def give_words(b, words):
+    """The button layout `b` with the text pane of `words` in the place of its logo, beside its icon."""
+    a, end = words.pane("txt_other")
+    more = [bytearray(s) for s in words.secs[a:end]]
+    material, font = struct.unpack_from("<HH", more[0], 0x58)
+    body = words.materials()[material]
+    if any(s[:4] == b"pas1" for s in more) or picture_place(body, words.version) is not None or words.version != b.version:
+        raise Error("the text for the button without one is not as this knows it")
+    fonts, bodies, name = b.names(b"fnl1") if any(s[:4] == b"fnl1" for s in b.secs) else None, b.materials(), words.names(b"fnl1")[font]
+    if fonts is None:                           # (a layout without a text has no list of fonts: after its pictures')
+        b.secs.insert(b.one(b"txl1") + 1, bytearray(b"fnl1" + bytes(8)))
+        fonts = []
+    if name not in fonts:
+        fonts.append(name)
+        b.set_names(b"fnl1", fonts)
+    struct.pack_into("<HH", more[0], 0x58, len(bodies), fonts.index(name))
+    struct.pack_into("<2f", more[0], 44, 58.0, 6.0)   # (between the icon and the button's right end)
+    b.set_materials(bodies + [body])
+    b.hide("nul_logo")
+    at = b.pane("nul_logo")[1]
+    b.secs[at:at] = more
+    b.regroup(lambda names: names + ["txt_other"] if "icon_on" in names else names)
 
 
 def main(argv=None):
@@ -249,12 +925,22 @@ def main(argv=None):
     j.add_argument("script")
     j.add_argument("out")
     j.add_argument("--control", action="store_true", help="joined, but nothing changed")
+    j.add_argument("--row", action="store_true", help="the button opens the game's own row")
+    r = sub.add_parser("row")
+    r.add_argument("script", metavar="layout")
+    r.add_argument("out")
+    r.add_argument("--no-pictures", action="store_true", help="with the game's own pictures")
     args = ap.parse_args(argv)
     with open(args.script, "rb") as f:
         data = f.read()
-    joined = join(data, not args.control)
+    if args.cmd == "row":
+        made = add_row(data, not args.no_pictures)
+    elif os.path.basename(args.script) == os.path.basename(OTHER_SCRIPT):
+        made = join_other(data)
+    else:
+        made = join(data, "control" if args.control else "row" if args.row else "1")
     with open(args.out, "wb") as f:
-        f.write(joined)
+        f.write(made)
 
 
 if __name__ == "__main__":

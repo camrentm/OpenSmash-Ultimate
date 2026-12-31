@@ -2722,33 +2722,36 @@ def menu_button_wanted(env=None):
 
 
 def menu_level_wanted(env=None):
-    """SSBU_MENU_LEVEL, only beside SSBU_SHOP_MENU=1: "1" (A on the OpenSmash button opens a level of the game's menu),
-    "control" (the same joined script, changing nothing) or "" (off). The runtime reads it too (runtime/hle_hid.c)."""
+    """SSBU_MENU_LEVEL, only beside SSBU_SHOP_MENU=1: how far A on the OpenSmash button opens a level of the game's menu,
+    "control", "row", "text" or "1" (tools/menu_level.py), or "" (off). The runtime reads it too (runtime/hle_door.h)."""
     env = os.environ if env is None else env
     asked = env.get("SSBU_MENU_LEVEL", "") if menu_button_wanted(env) else ""
-    return asked if asked == "control" else "1" if asked[:1] == "1" else ""
+    return asked if asked in ("control", "row", "text") else "1" if asked[:1] == "1" else ""
 
 
-def menu_level_script(tree, on, table, level, log):
-    """(data.arc path, bytes) of the main menu's top script with ours joined to it (tools/menu_level.py), or None, said why:
-    a mod's own script is left alone, and one the tool does not know stays as it is. The button then asks for the shop as
-    without SSBU_MENU_LEVEL, and the runtime opens its pages from that (runtime/hle_applet.c)."""
+def menu_level_scripts(tree, on, table, level, log):
+    """[(data.arc path, bytes)] of the main menu's scripts with ours joined to them (tools/menu_level.py), or none at all,
+    said why: a mod's own script is left alone, and one the tool does not know stays as it is. The button then asks for the
+    shop as without SSBU_MENU_LEVEL, and the runtime opens its pages from that (runtime/hle_applet.c)."""
     import menu_level as ml
+    out = []
     try:
-        for name in on:
-            for root in find_roots(os.path.join(tree.mods, name)) or [os.path.join(tree.mods, name)]:
-                if os.path.isfile(os.path.join(root, *ml.SCRIPT.split("/"))):
-                    raise ml.Error(f"{name} has a script of its own there")
-        targets = table.file_targets(ml.SCRIPT)
-        if not targets:
-            raise ml.Error("the game has no such script here")
-        joined = ml.join(table.original(*targets[0]), level != "control")
+        for path in [ml.SCRIPT] + ([ml.OTHER_SCRIPT] if level in ("text", "1") else []):
+            for name in on:
+                for root in find_roots(os.path.join(tree.mods, name)) or [os.path.join(tree.mods, name)]:
+                    if os.path.isfile(os.path.join(root, *path.split("/"))):
+                        raise ml.Error(f"{name} has a script of its own there")
+            targets = table.file_targets(path)
+            if not targets:
+                raise ml.Error("the game has no such script here")
+            data = table.original(*targets[0])
+            out.append((path, ml.join(data, level) if path == ml.SCRIPT else ml.join_other(data)))
     except (ml.Error, struct.error, ValueError, IndexError) as e:
         log(f"the main menu's script: left as it is, the OpenSmash button opens its pages (SSBU_MENU_LEVEL: {e})")
-        return None
-    log("the main menu's script: " + ("joined, nothing changed (SSBU_MENU_LEVEL=control)" if level == "control" else
-                                      "the OpenSmash button opens Games & More's level (SSBU_MENU_LEVEL=1)"))
-    return ml.SCRIPT, joined
+        return []
+    log("the main menu's script: " + {"control": "joined, nothing changed", "row": "the OpenSmash button opens Games & More's level"}
+        .get(level, "the OpenSmash button opens a row of its own") + f" (SSBU_MENU_LEVEL={level})")
+    return out
 
 
 def menu_button(tree, on, table, folder, log, wanted=None):
@@ -2756,8 +2759,8 @@ def menu_button(tree, on, table, folder, log, wanted=None):
     made into `folder` from the game's main menu layout, or a turned-on mod's own copy of it (the last one, as it
     would win); kept there and made again when what it is made from changes. Only under SSBU_SHOP_MENU=1: else
     nothing is made and the folder goes. A layout the tool does not know (a mod's with other pictures) is left
-    as it is, the button too. SSBU_MENU_LEVEL adds a script and signs (menu_level_script). [(data.arc path, file)] of
-    the files made."""
+    as it is, the button too. SSBU_MENU_LEVEL adds scripts, signs and the button's own row (tools/menu_level.py); a layout
+    that row can't be put in gets the button alone, which then opens the pages. [(data.arc path, file)] of the files made."""
     import menu_button as mb
     if not (menu_button_wanted() if wanted is None else wanted):
         shutil.rmtree(folder, ignore_errors=True)
@@ -2778,31 +2781,47 @@ def menu_button(tree, on, table, folder, log, wanted=None):
             return []
         layout = table.original(*targets[0])
     level = menu_level_wanted()
-    script = menu_level_script(tree, on, table, level, log) if level else None
+    scripts = menu_level_scripts(tree, on, table, level, log) if level else []
+    own_row = bool(scripts) and level in ("text", "1")
     key = hashlib.sha1(layout + str(mb.VERSION).encode())
-    if level:   # (the script goes in as it was made: with its own version, and what a mod changed)
-        key.update(f" level {level} ".encode() + (script[1] if script else b""))
+    if level:   # (the scripts go in as they were made: with their own version, and what a mod changed)
+        key.update(f" level {level} ".encode() + b"".join(data for _path, data in scripts))
+    if own_row:
+        import menu_level as ml
+        key.update(f" row {ml.VERSION}".encode())
     key = key.hexdigest()
-    stamp = os.path.join(folder, "made.txt")
-    files = [(p, os.path.join(folder, *p.split("/"))) for p in [mb.LAYOUT, mb.TEXT] + ([script[0]] if script else [])]
+    stamp = os.path.join(folder, "made.txt")   # (the key, a line for each file made, and "# why" when the row was not)
     try:
         with open(stamp, encoding="utf-8") as f:
-            same = f.read().strip() == key and all(os.path.isfile(src) for _p, src in files)
-    except OSError:
+            was, *lines = f.read().splitlines()
+        why = next((line[2:] for line in lines if line.startswith("# ")), "")
+        made = [line for line in lines if not line.startswith("# ")]
+        same = was == key and bool(made) and all(os.path.isfile(os.path.join(folder, *p.split("/"))) for p in made)
+    except (OSError, ValueError):
         same = False
     if not same:
+        why = ""
+        errors = (mb.Error, struct.error, ValueError, IndexError)
         shutil.rmtree(folder, ignore_errors=True)
         try:
-            mb.write_mod(folder, layout, bool(level), script)
-        except (mb.Error, struct.error, ValueError, IndexError) as e:
+            try:
+                if own_row:
+                    made = mb.write_mod(folder, layout, True, scripts, lambda arc: ml.add_row(arc, level == "1"), ml.TEXTS)
+            except errors as e:
+                own_row, scripts, why = False, [], str(e)
+            if not own_row:
+                made = mb.write_mod(folder, layout, bool(level), scripts)
+        except errors as e:
             shutil.rmtree(folder, ignore_errors=True)
             log(f"the OpenSmash button: left as the shop button ({e})")
             return []
         with open(stamp, "w", encoding="utf-8") as f:
-            f.write(key + "\n")
+            f.write("\n".join([key, *made] + ([f"# {why}"] if why else [])) + "\n")
+    if why:
+        log(f"the OpenSmash button's own row: not made, the button opens its pages (SSBU_MENU_LEVEL: {why})")
     log("the main menu's shop button: OpenSmash's name and picture (SSBU_SHOP_MENU=1)"
         + (f" (on {os.path.relpath(base, tree.mods)})" if base else ""))
-    return files
+    return [(p, os.path.join(folder, *p.split("/"))) for p in made]
 
 
 def select_screen_arcropolis(tree, on, log):
