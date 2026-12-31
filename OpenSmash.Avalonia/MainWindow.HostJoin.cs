@@ -57,6 +57,10 @@ public sealed partial class MainWindow
         catch (Exception) { }   // (the game is over, or the clipboard will not take it: the code is in the file, as the game says)
     }
 
+    // OPENSMASH_ROOM_LOCAL=1, for trying Host and Join on one PC: the room listens on this PC alone, the router is not asked for
+    // anything and the clipboard is left as it is.
+    static bool RoomStaysHere => Environment.GetEnvironmentVariable("OPENSMASH_ROOM_LOCAL") == "1";
+
     async Task StartRoom(bool host)
     {
         var p = RequireProject();
@@ -69,7 +73,7 @@ public sealed partial class MainWindow
         {
             if (host)
             {
-                bool open = RouterWarningOff(p) || await Task.Run(OpenSmash.Core.PrivatePlay.RouterOpensPorts);
+                bool open = RoomStaysHere || RouterWarningOff(p) || await Task.Run(OpenSmash.Core.PrivatePlay.RouterOpensPorts);
                 if (!Surface.RoomAsked(asked)) return;   // (the menu was left meanwhile)
                 string answer = open ? "yes" : await Surface.RoomWarn("Your router did not open the port", "Friends outside your network may not be able to join (UPnP).", "Host anyway", "Don't warn again", main: true);
                 if (answer == "no") return;
@@ -102,10 +106,12 @@ public sealed partial class MainWindow
         {
             Surface.HdrLaunch = way == "hdr";   // (MainWindow.Hdr.cs)
             Surface.PrivatePlayMods = way != "vanilla";
-            Surface.PrivatePlay = OpenSmash.Core.PrivatePlay.Environment(host, code);   // (set only now, so a plain Play queued during the wait does not start a room game)
+            var room = OpenSmash.Core.PrivatePlay.Environment(host, code);
+            if (RoomStaysHere) { room["SSBU_NET_BIND"] = "127.0.0.1"; room["SSBU_NET_UPNP"] = "0"; }
+            Surface.PrivatePlay = room;   // (set only now, so a plain Play queued during the wait does not start a room game)
             // (the last room's address: read before the game has written this one's, it sent friends to a room that is gone)
             if (host) try { File.Delete(p.PathIn("netplay_address.txt")); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            if (host && !OperatingSystem.IsWindows()) _ = CopyRoomCode(p.PathIn("netplay_address.txt"), hosted.Token);
+            if (host && !OperatingSystem.IsWindows() && !RoomStaysHere) _ = CopyRoomCode(p.PathIn("netplay_address.txt"), hosted.Token);
             await Play();
         }
         finally { hosted.Cancel(); Surface.PrivatePlay = null; Surface.HdrLaunch = false; Surface.InvalidateVisual(); }

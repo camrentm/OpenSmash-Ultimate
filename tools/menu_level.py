@@ -235,7 +235,7 @@ VAULT_SCRIPT = "ui/script/menu/main/main_menu_layer_replay.lc"
 VAULT_LAYOUT = "ui/layout/menu/colle_popup/colle_popup/layout.arc"
 LEVELS = ("control", "row", "text", "alone", "plate", "1")   # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
 ROWS = LEVELS[2:]                               # (those with a row of our own)
-VERSION = 14                                    # (tools/mods.py makes the files again when this changes)
+VERSION = 15                                    # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
 
 # OpenSmash's entries in the row, in their order: the button's name in the game's script (which slot it is), its pane there,
@@ -2687,8 +2687,8 @@ def less_other(arc):
 
 
 def less_online(arc, tell=lambda text: None):
-    """The same without what is left out of Online. Smash and Options, which lie flush at the left, go together to the middle of the
-    width that Smash and the buttons at its right had."""
+    """The same without what is left out of Online. Smash goes to the middle of the width that it and the buttons at its right had,
+    and Options under its middle."""
     f, panes = Files(arc), [pane for _name, pane in ONLINE_GONE]
     screen = f.layout(ONLINE_TOP)
     still_panes(f, ONLINE_TOP, (*panes, *ONLINE_KEPT))
@@ -2701,13 +2701,15 @@ def less_online(arc, tell=lambda text: None):
     if not x < begins or not right < ends:
         raise Error("its buttons do not lie as this knows them")
     by = round((left + ends) / 2 - x, 1)
+    # (Options goes right under Smash's middle. Left where it lay beside it, flush at Smash's left edge, it could not be picked: the
+    # cursor goes to what lies within 30 degrees of the pressed direction, and the way down to it led over a button that is gone. Seen
+    # in the real game.)
     for pane in ONLINE_KEPT:
-        sec = screen.secs[screen.pane(pane)[0]]
-        struct.pack_into("<f", sec, 44, struct.unpack_from("<f", sec, 44)[0] + by)
+        struct.pack_into("<f", screen.secs[screen.pane(pane)[0]], 44, x + by)
     for pane in panes:
         screen.hide(pane)
     f.put(f"blyt/{ONLINE_TOP}.bflyt", screen.write())
-    tell(f"Smash and Options {by:.0f} to the right")
+    tell(f"Smash {by:.0f} to the right, Options under its middle")
     return sarc_write(f.files)
 
 

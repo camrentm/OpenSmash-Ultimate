@@ -93,11 +93,12 @@ class Layouts(unittest.TestCase):
         was, now = seen(self.before, 'online_top'), seen(after, 'online_top')
         for name, (_there, (x, y)) in was.items():
             gone, moved = name in ('set_parts_btn_01', 'set_parts_btn_03', 'set_parts_btn_04'), name in ('set_parts_btn_00', 'set_parts_btn_02')
-            self.assertEqual(now[name], (0 if gone else 1, (x + 300.0 if moved else x, y)), name)
+            # (Options lies under Smash's middle, where Down from Smash finds it: beside it the game's cursor did not)
+            self.assertEqual(now[name], (0 if gone else 1, (was['set_parts_btn_00'][1][0] + 300.0 if moved else x, y)), name)
         self.assertEqual(now['set_parts_btn_00'][1][0], -BY)
         a, b = (ml.Layout(f['blyt/online_top.bflyt']) for f in (self.before, after))
         self.assertEqual([bytes(s[:8]) + bytes(s[9:44]) + bytes(s[48:]) for s in a.secs], [bytes(s[:8]) + bytes(s[9:44]) + bytes(s[48:]) for s in b.secs])
-        self.assertEqual(said, ['Smash and Options 300 to the right'])
+        self.assertEqual(said, ['Smash 300 to the right, Options under its middle'])
 
     def test_beside_our_own(self):
         """After our row and our button: those stay as they are, our row's copy of the level too."""
@@ -252,7 +253,7 @@ class Starts(tmb.StartsCase):
             for command in ('vanilla', 'apply', 'apply'):   # (the third: kept as made, and told again)
                 self.start(command, True, '1', keep=False)
                 self.assert_given(arcropolis)
-                self.assertIn('Smash and Options 300 to the right', self.said_of('online'))
+                self.assertIn('Smash 300 to the right, Options under its middle', self.said_of('online'))
             made = self.files()
             # the game's items kept: what a start without this made, and that again by turns
             self.start('apply', True, '1')

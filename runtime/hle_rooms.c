@@ -87,7 +87,7 @@ static void ask(Cpu *c, u64 scene) {
     name_write(sequence, "LocalSequenceScene");
     name_write(first, "LocalTopScene");
     c->sp = message;
-    c->x[0] = message; c->x[1] = sequence; c->x[2] = first; c->x[3] = 0;
+    c->x[0] = message; c->x[1] = sequence; c->x[2] = first; c->x[3] = 1;   /* (1 is what the game sends for the side bar's entry: read from its own message in the real game) */
     rt_call(c, change_original);
     if (ld64(message) != SCENE_CHANGE_TABLE || ld32(message + 0x50) != LOCAL_TOP_HASH) given_up("the game's scene change is not as this knows it");
     else {
