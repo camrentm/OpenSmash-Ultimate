@@ -79,6 +79,7 @@ static class InGameChecks
         p.S.GameRunning = true; p.Frame(); bool shut = (bool)typeof(ClassicSurface).GetProperty("Busy", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(p.S)!;
         p.S.GameBegins(); p.S.OpenInGame(1920, 1080, 0, pages.PadSource);
         Check(shut && p.S.InGame && p.S.CurrentView == "settings", "Esc opens the settings the first time, and nothing there is shut for the game's sake", p.S.CurrentView);
+        Check(p.S.Hints().SelectMany(h => h.Signs).Any(t => t.Set.ToString() == "Keys"), "opened with Esc before anything was used, the help bar has the keys' signs", string.Join(" ", p.S.Hints().SelectMany(h => h.Signs).Select(t => t.Set + ":" + t.Text)));
         void Frame(int w = 1920, int h = 1080) { p.S.FrozenTime += 1; p.S.InvalidateVisual(); p.S.FrameInGame(w, h, pages); }
         Frame(); int middle = memory.ReadInt32(8), at = middle & 3;
         Check((middle & 4) != 0 && memory.ReadInt32(16 + at * 8) == 1920 && memory.ReadInt32(20 + at * 8) == 1080, "the game gets a picture of its own size", $"{middle}");

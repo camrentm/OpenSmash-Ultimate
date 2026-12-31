@@ -240,7 +240,7 @@ public sealed partial class ClassicSurface
     void AskReset()
     {
         if (OnKeyboard) Confirm("Reset the keyboard?", "Every key goes back to default.", () => { Said(_keyMap!.Reset); InvalidateVisual(); }, "Reset");
-        else if (_remap?.Ready == true) Confirm("Reset this controller?", "Every button and stick setting of this controller goes back to default.", () => { Said(() => { _sticks?.Reset(); _remap?.ResetPad(); }); InvalidateVisual(); }, "Reset");
+        else if (_remap?.Ready == true) Confirm("Reset this controller?", "Every button and stick setting of this controller goes back to default.", () => { Said(() => { _sticks?.Reset(); _remap?.ResetPad(); }); if (_remap is { StatusBad: false, Status: "Controller reset." }) _padSays = _remap.Status; /* (both were reset: not "Sticks reset.") */ InvalidateVisual(); }, "Reset");
     }
 
     // The sticks are one part of the page until they are opened, and a slider there moves only once it was pressed.

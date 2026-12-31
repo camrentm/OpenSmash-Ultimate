@@ -143,9 +143,14 @@ internal sealed class RemapState
         if (Selected == null) return;
         string text = IniText();
         foreach (string k in PadProfile.Buttons) text = PadProfile.Set(text, PadProfile.SectionFor(Selected.Guid), k, null);
-        // (D-pad moves and Stick taunts are only in the game's own menu now: one left on is taken out wherever this pad has it from)
-        foreach (var (section, keys) in PadProfile.Layers(text, Selected.Guid, Selected.Name, Selected.Type))
-            foreach (string k in PadProfile.Switches) if (keys.ContainsKey(k)) text = PadProfile.Set(text, section, k, null);
+        // (D-pad moves and Stick taunts are only in the game's own menu now: this pad's own are taken out. One that all controllers
+        // or all of its kind have on is theirs too and stays: this pad gets its own "off" over it)
+        string own = PadProfile.SectionFor(Selected.Guid);
+        foreach (string k in PadProfile.Switches)
+        {
+            bool shared = PadProfile.Layers(text, Selected.Guid, Selected.Name, Selected.Type).Any(l => !l.Section.Equals(own, StringComparison.OrdinalIgnoreCase) && l.Keys.TryGetValue(k, out var v) && v.Trim().ToLowerInvariant() is "on" or "yes" or "true" or "1");
+            text = PadProfile.Set(text, own, k, shared ? "off" : null, Selected.Name + " (" + Selected.Type + ")");
+        }
         try { Save(text); SetStatus("Controller reset.", false); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus("controllers.ini could not be written: " + e.Message, true); }
     }

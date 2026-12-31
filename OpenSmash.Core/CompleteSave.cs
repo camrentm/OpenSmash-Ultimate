@@ -291,11 +291,20 @@ namespace OpenSmash.Core
             try
             {
                 using var p = Process.GetProcessById(pid);
-                if (p.HasExited) return false;
-                return p.ProcessName.StartsWith("ssbu", StringComparison.OrdinalIgnoreCase) || p.StartTime.ToUniversalTime() <= Directory.GetLastWriteTimeUtc(work).AddSeconds(2);
+                // (by what the program is, not by dates. A folder left by a game that crashed keeps its number, which another program
+                // gets later, and a copied or restored game folder gives the leftover a new date: so a web browser was once taken
+                // for the game)
+                if (p.ProcessName.StartsWith("ssbu", StringComparison.OrdinalIgnoreCase))
+                {
+                    try { return !p.HasExited; } catch { return true; }   // (one we may not look at is running)
+                }
+                // (a game under another name: the program lies in this folder)
+                string folder = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(work)!, "..")).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                try { return (p.MainModule?.FileName ?? "").StartsWith(folder, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) && !p.HasExited; }
+                catch { return false; }   // (not to be looked at: not a game of this player's)
             }
             catch (ArgumentException) { return false; }
-            catch { return true; }      // (one we may not look at is running)
+            catch { return false; }
         }
 
         /// <summary>the save journal's lock (runtime/hle_fs.c lock_saves), null when another process holds it</summary>

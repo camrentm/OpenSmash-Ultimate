@@ -32,7 +32,8 @@ public sealed partial class ClassicSurface
         if (_scenes.Count > 0) DropPictures();   // (made for pages under the top bar, which begin elsewhere)
         (_shutBefore, _behindGame, _startOn, _startAt) = (_behindGame, false, false, -9);
         DropMenuPads(); _gamePads = pads; _keysHeld.Clear();
-        _padFirst = by != 0 && _used != UsedLast.Pad; _menuScanAt = -1;   // (PadMenu.cs: Esc is a key, everything else may have been a controller)
+        _padFirst = by != 0 && _used != UsedLast.Pad; _menuScanAt = -1;
+        if (by == 0 && _used == UsedLast.Mouse) _used = UsedLast.Keys;   // (Esc before anything was used here: the keys' signs, not none)   // (PadMenu.cs: Esc is a key, everything else may have been a controller)
         ReloadSettingsIfChanged(); AccountWants();
         // The main menu's button opens the menu of these pages, and a button of the game's own row the page itself. Esc opens what was open
         // last, and the first time Settings.

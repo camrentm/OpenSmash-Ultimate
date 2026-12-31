@@ -213,7 +213,7 @@ static class LongRunChecks
         // a game that ended with the power: its number is another program's since
         Directory.CreateDirectory(work + "0"); Thread.Sleep(3000); using var other = Process.Start("/bin/sleep", "300")!; Directory.Move(work + "0", work + other.Id);
         Check(!CompleteSave.GameRunning(root), "leftover: a crashed game's number that is another program's now is no open game"); Directory.Delete(work + other.Id);
-        Directory.CreateDirectory(work + other.Id); Check(CompleteSave.GameRunning(root), "leftover: one that is younger than its program is"); Directory.Delete(work + other.Id); other.Kill();
+        Directory.CreateDirectory(work + other.Id); Check(!CompleteSave.GameRunning(root), "leftover: nor is one with a new date, as after the game folder was copied or restored"); Directory.Delete(work + other.Id); other.Kill();
 
         // the launcher is gone (crashed, or ended in Task Manager) and opened again while its game runs
         // (that game goes on until "over" is there, not for a time)
