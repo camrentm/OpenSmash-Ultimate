@@ -49,7 +49,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # tools/, which this builds on
 from css_layout import Error, pane_name, sarc_read, sections  # noqa: E402
 from menu_button import LAYOUT, TEXTURES, textures  # noqa: E402
-from menu_level import (CORNERS, MATERIAL, material_colours,  # noqa: E402
+from menu_level import (coloured_by, material_colours,  # noqa: E402
                         CALL, CLOSURE, EQ, EXTRAARG, FORLOOP, FORPREP, GETTABLE, GETTABUP, GETUPVAL, JMP, LE, LOADBOOL,  # noqa: E402,F401
                         LOADK, LOADKX, LOADNIL, LT, LUA_DATA, MOVE, NEWTABLE, RETURN, SELF, SETLIST, SETTABLE, SETTABUP,
                         SETUPVAL, TAILCALL, TEST, TESTSET, TFORCALL, TFORLOOP, VARARG, Str, read_script)
@@ -60,9 +60,9 @@ MORE_SCRIPTS = tuple(f"ui/script/menu/main/main_menu_{n}.lc" for n in (
     "common", "button", "footer", "layer_other", "layer_collection", "layer_record", "layer_special", "layer_replay",
     "layer_kumite", "layer_homerun", "layer_dlc", "layer_online_melee")) + ("ui/script/common/state_function.lc",)
 KEYS_OF = re.compile(r"^((dis)?appear_(\w+_top|osmash)|in|show|hide)$")   # the animations whose keys are told (--full)
-COLOURED = re.compile(r"_bg$|^main_menu(_lct_center_00)?$|^(p4_online_top_btn3_06|osmash_btn_online|online_melee_preview)$")   # (the layouts whose colours are told)
+COLOURED = re.compile(r"_bg$|^main_menu(_lct_center_00)?$|^(p4_online_top_btn3_06|online_top_btn3_0[345]|osmash_btn_online|online_melee_preview)$")   # (the layouts whose colours are told)
 SCENE_KEYS = re.compile(r"^((dis)?appear\w*|in|out|show|hide|lay_\w+)$")   # (the same for another screen: --scene)
-LOOKS = re.compile(r"^Blink(On|Off)$")                            # (and of these a text's: the pane's and its material's)
+LOOKS = re.compile(r"^Blink(On|Off)$")                            # (and of these a text's: the pane's and its material's; all of a COLOURED one)
 MOVED_IS = {"material": "m:", "data": "d:"}                        # (what an animation moves, where it is no pane)
 SELECTOR = re.compile(r"selector", re.I)                          # the pane whose tree is printed
 MENU = re.compile(r"selector|set_parts_btn|eshop", re.I)          # a layout with such a pane (or name) is one of the menu's
@@ -221,12 +221,20 @@ def material_bodies(secs):
 
 
 def colours(lyt):
-    """What the pictures of a .bflyt are coloured by, lines of [who: the four corners, the material's colours], panes that are
-    alike in one; a part's pictures as part/pane."""
+    """What the pictures, texts and windows of a .bflyt are coloured by, lines of [who: the corners (a text: its top and its foot), the
+    material's colours (a window: its middle's, then its frame's)], panes that are alike in one; a part's pictures as part/pane."""
     head, secs = sections(lyt)
     version, bodies, told = struct.unpack_from("<I", head, 8)[0] >> 24, material_bodies(secs), {}
+
+    def own(m):
+        if m >= len(bodies):
+            return "?"
+        places, size = material_colours(bodies[m], version)
+        many = f"{bodies[m][33]} colours " if version >= 8 else ""
+        return many + " ".join(",".join(f"{v:.4g}" for v in struct.unpack_from("<4f", bodies[m], p)) if size == 16
+                               else bodies[m][p:p + 4].hex() for p in places)
     for s in secs:
-        found = [(pane_name(s), 0)] if s[:4] == b"pic1" else []
+        found = [(pane_name(s), 0)] if s[:4] in (b"pic1", b"txt1", b"wnd1") else []
         if s[:4] == b"prt1":
             for k in range(struct.unpack_from("<I", s, 0x54)[0]):
                 e = 0x60 + 0x28 * k
@@ -234,15 +242,14 @@ def colours(lyt):
                 if at and s[at:at + 4] == b"pic1":
                     found.append((f"{pane_name(s)}/{cstr(s[e:e + 24], 0)} ({bytes(s[e + 24:e + 28]).hex()})", at))   # (which of its fields count)
         for name, at in found:
-            m = struct.unpack_from("<H", s, at + MATERIAL)[0]
-            own = "?"
-            if m < len(bodies):
-                places, size = material_colours(bodies[m], version)
-                many = f"{bodies[m][33]} colours " if version >= 8 else ""
-                own = many + " ".join(",".join(f"{v:.4g}" for v in struct.unpack_from("<4f", bodies[m], p)) if size == 16
-                                      else bodies[m][p:p + 4].hex() for p in places)
-            corners = " ".join(bytes(s[at + CORNERS + 4 * k:at + CORNERS + 4 * k + 4]).hex() for k in range(4))
-            told.setdefault(f"corners {corners}, material {own}", []).append(name)
+            try:
+                places, numbers = coloured_by(s, at)
+            except (Error, struct.error, IndexError) as e:
+                told.setdefault(f"not read ({e})", []).append(name)
+                continue
+            corners = " ".join(bytes(s[p:p + 4]).hex() for p in places)
+            each = ", ".join(dict.fromkeys(own(struct.unpack_from("<H", s, p)[0]) for p in numbers))
+            told.setdefault(f"corners {corners}, material {each}", []).append(name)
     return [f"coloured {' '.join(names)}: {what}" for what, names in told.items()]
 
 
@@ -495,7 +502,7 @@ def tell_layout(arc, out, keys_of=KEYS_OF):
             for who, tag, target, found in keys:
                 if tag == "TP":
                     out.line(f"    . {who} shows " + " ".join(dict.fromkeys(str(v) for _f, v in found)))
-                elif keys_of.match(name) or LOOKS.match(name) and (keys_of is SCENE_KEYS or who.startswith("txt")):
+                elif keys_of.match(name) or LOOKS.match(name) and (keys_of is SCENE_KEYS or who.startswith("txt") or COLOURED.search(n)):
                     out.line(f"    . {who} {tag}{target} " + " ".join(f"{f:.5g}:{v:.5g}" for f, v in found))
 
     if out.full and "info/layout.info" in files:   # (names alone: which layouts and animations the game is told of; | an empty one)

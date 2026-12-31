@@ -6,7 +6,8 @@ no game data; names as long as their place allows (test_menu_row.py LONG).
   - the arrangement: four in the height of three, none reaching into the next, ours second; the game's three as they were in all else;
   - the script, where lua5.3 and luac5.3 are installed: the game's own buttons and calls as they were, ours one more entry, our
     arrangement in the place of theirs, and nothing changed over a window without our button;
-  - the preview: upright, its sign in a clear corner; the icon's rim;
+  - the preview: cut as the game's own is, its sign in a clear corner; upright where that has no edge to be read, and said so; the icon's
+    size and rim;
   - the words of each region;
   - whole starts on both routes: with the row and the button in Online > Smash, and each alone when the others can't be made."""
 import json
@@ -209,7 +210,15 @@ class Layout(unittest.TestCase):
         self.assertEqual(([k[3] for k in keys], groups[0]), ([[(0.0, ml.VAULT_PICTURE)]], 'preview'))
         w, h, got = linear(self.after[mb.TEXTURES], ml.VAULT_PICTURE, 16)
         self.assertEqual((w, h, got[:16]), (64, 100, mb.sign(17)))
-        self.assertEqual(got[16:], mb.bc7_encode(mb.card(w, h), w, h)[16:])
+        alpha = mb.outline(self.before[mb.TEXTURES], ml.VAULT_SEEN)[2]
+        self.assertEqual(got[16:], mb.bc7_encode(mb.cut(w, h, alpha), w, h)[16:])
+        self.assertEqual((alpha[w - 2], alpha[-1], alpha[0]), (255, 0, 255))
+        seen = mb.bc7_decode(got, w, h)[3::4]
+        self.assertEqual({(i % w < mb.CORNER, i // w < mb.CORNER) for i, (a, b) in enumerate(zip(seen, alpha)) if abs(a - b) > 40}, {(True, True)})   # (that corner alone)
+        said = []
+        after = contents(ml.add_vault(window(pictures=[p for p in PICTURES if p[0] != ml.VAULT_SEEN]), said.append))
+        self.assertEqual(['straight edges' in t and ml.VAULT_SEEN in t for t in said], [False, True], said)
+        self.assertEqual(linear(after[mb.TEXTURES], ml.VAULT_PICTURE, 16)[2], mb.sign(17) + mb.bc7_encode(mb.card(w, h), w, h)[16:])
 
     def test_the_card(self):
         w, h = 512, 796                         # (the size the game's have)
@@ -224,10 +233,13 @@ class Layout(unittest.TestCase):
 
     def test_the_icon_of_the_picked_one(self):
         w, h, off = linear(self.after[mb.TEXTURES], 'osmash_icon_replays_off^s', 8)
-        self.assertEqual((w, h, mb.bc4_decode(off, w, h)), (112, 100, mb.bc4_decode(mb.bc4_encode(mb.icon(1, w, h), w, h), w, h)))
+        self.assertEqual((w, h, mb.bc4_decode(off, w, h)), (112, 100, mb.bc4_decode(mb.bc4_encode(mb.icon(1, w, h, ml.VAULT_ICON), w, h), w, h)))
+        px = mb.icon(1, w, h, ml.VAULT_ICON)
+        self.assertGreater(max(i // w for i, v in enumerate(px) if v) - min(i // w for i, v in enumerate(px) if v), 0.85 * h)
+        self.assertFalse(any(px[:w] + px[-w:]))   # (all of it inside the picture)
         w, h, on = linear(self.after[mb.TEXTURES], 'osmash_icon_replays_on^u', 16)
         self.assertNotEqual(on[:16], mb.sign(17))
-        rgba, inner = mb.rimmed_icon(1, w, h), mb.icon(1, w - 40, h - 40)
+        rgba, inner = mb.rimmed_icon(1, w, h, ml.VAULT_ICON), mb.icon(1, w - 40, h - 40, ml.VAULT_ICON)
         self.assertEqual(rgba[3::4][:w] + rgba[3::4][-w:], bytes(2 * w))
         dark = 0
         for y in range(h):

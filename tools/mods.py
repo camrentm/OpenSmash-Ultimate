@@ -2848,7 +2848,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
     key = key.hexdigest()
     # (made.txt: the key, a line for each file made, "# why" when the row was not, "#@ why" when Online's button was not, "#% why" when
     # the Vault's was not, "#^ why" when Options' buttons were not, "#& why" when its shortcut was not either and "#! why" when the button
-    # itself was not, "#: " what is told of the row, "#+ " of the Vault's, "#= " of what is in Options)
+    # itself was not, "#: " what is told of the row, "#+ " of the Vault's, "#= " of what is in Options, "#~ " what of a button of ours in the game's screens is less than it should be)
     stamp = os.path.join(folder, "made.txt")
     try:
         with open(stamp, encoding="utf-8") as f:
@@ -2856,13 +2856,14 @@ def menu_button(tree, on, table, folder, log, wanted=None):
         why, no_online, no_vault, no_options, no_eight, no_button, room, place = (
             next((line[len(m):] for line in lines if line.startswith(m)), "") for m in ("# ", "#@ ", "#% ", "#& ", "#^ ", "#! ", "#+ ", "#= "))
         notes = [line[3:] for line in lines if line.startswith("#: ")]
+        less = [line[3:] for line in lines if line.startswith("#~ ")]
         made = [line for line in lines if not line.startswith("#")]
         same = was == key and bool(made) and all(os.path.isfile(os.path.join(folder, *p.split("/"))) for p in made)
     except (OSError, ValueError):
         same = False
     if not same:
         why = no_online = no_vault = no_options = no_eight = no_button = room = place = ""
-        notes = []
+        notes, less = [], []
 
         def more(arc):
             """The row, then Online's button, into the layout (None: only what does not lie in it), and the Vault's and Options' into their own: each a
@@ -2879,7 +2880,9 @@ def menu_button(tree, on, table, folder, log, wanted=None):
                     notes.clear()
             if online and arc is not None:
                 try:
-                    arc = ml.add_online(arc)
+                    said = []
+                    arc = ml.add_online(arc, said.append)
+                    less.extend(f"Online > Smash: {t}" for t in said)
                     labels.update(ml.ONLINE_TEXTS)
                     files.append((ml.ONLINE_SCRIPT, online))
                 except errors as e:
@@ -2891,6 +2894,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
                     files.append((ml.VAULT_SCRIPT, vault))
                     labels.update(ml.VAULT_TEXTS)
                     room = said[0]
+                    less.extend(f"Vault > Replays: {t}" for t in said[1:])
                 except errors as e:
                     no_vault = str(e) or type(e).__name__
             if options and option_script:
@@ -2919,6 +2923,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
             no_button, made = str(e) or type(e).__name__, []
             why = no_online = no_vault = no_options = no_eight = room = place = ""
             notes.clear()
+            less.clear()
             if vault or options:
                 try:
                     made = mb.write_mod(folder, None, bool(level), more, regions)
@@ -2935,10 +2940,13 @@ def menu_button(tree, on, table, folder, log, wanted=None):
         with open(stamp, "w", encoding="utf-8") as f:
             f.write("\n".join([key, *made] + [m + t for m, t in (("# ", why), ("#@ ", no_online), ("#% ", no_vault), ("#& ", no_options), ("#^ ", no_eight), ("#! ", no_button), ("#+ ", room), ("#= ", place)) if t]
                               + [f"#: {n}" for n in notes]) + "\n")
+            f.writelines(f"#~ {t}\n" for t in less)
     if why:
         log(f"the OpenSmash button's own row: not made, the button opens its pages (SSBU_MENU_LEVEL: {why})")
     for note in notes:
         log(f"the OpenSmash button's own row: {note}")
+    for line in less:
+        log(f"OpenSmash's button in {line}")
     if everywhere:
         no_online = no_script or no_online or no_button
         log(f"the main menu's Online > Smash: no button of OpenSmash's there, the screen stays as it is (SSBU_MENU_LEVEL: {no_online})" if no_online else

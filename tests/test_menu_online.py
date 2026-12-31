@@ -1,11 +1,11 @@
 """OpenSmash's button in the game's Online > Smash (SSBU_MENU_LEVEL=1): tools/menu_level.py add_online and join_online, its
 picture (tools/menu_button.py strip) and tools/mods.py's use of them. Made-up scripts, layouts and pictures of the game's formats,
 no game data; names as long as their place allows (test_menu_row.py LONG).
-  - the layout: a copy of the event's button with our label and icons, in the same place and group, its picture and its
-    animation; every pane, picture and animation of the game's as it was; what is missing or not as known is said;
+  - the layout: a copy of the event's button with our label and icons, in the same place and group, in the colours of the screen's
+    other buttons (the event's where they can't be had, and said so), its picture, cut as the game's own is, and its animation; every pane, picture and animation of the game's as it was; what is missing or not as known is said;
   - the script, where lua5.3 and luac5.3 are installed: the game's own buttons and calls as they were, ours one more entry; hidden
     and not to be picked while the game has an event on; nothing changed over a layout without our button;
-  - the preview: flat, its sign in a clear corner;
+  - the preview where the game's has no edge to be read: flat, its sign in a clear corner;
   - the words of each region;
   - whole starts on both routes: with the row, and each of the two alone when the other can't be made."""
 import json
@@ -29,9 +29,9 @@ import mods  # noqa: E402
 import msbt  # noqa: E402
 import test_menu_button as tmb  # noqa: E402
 import test_menu_row as row  # noqa: E402
-from test_css_layout import tag, target  # noqa: E402
+from test_css_layout import content, tag, target  # noqa: E402
 from test_main_menu_probe import run  # noqa: E402
-from test_menu_row import DATA, IN, LONG, OUT, bflan, bflyt, contents, game_finds, group, lines, materials, pane, part, pic, shows, text  # noqa: E402
+from test_menu_row import BROWN, DATA, IN, LONG, OUT, WHITE, bflan, bflyt, coloured, contents, game_finds, group, lines, materials, pane, part, pic, shows, text, window, with_colours  # noqa: E402
 
 EVENT = ml.EVENT_BUTTON
 ANIMS = ('BlinkOff', 'BlinkOn', 'Decide', 'Disable', 'OnOff', 'SelectOff', 'SelectOn', 'event_off', 'event_on', 'hide', 'show')
@@ -39,6 +39,26 @@ SCREEN = (('set_parts_btn_00', 'online_top_btn3_03'), ('set_parts_btn_01', 'onli
           ('set_parts_btn_03', EVENT))
 PREVIEWS = {'anyone': 'anyone', 'room': 'buddy', 'parallel': 'wait', 'convention': 'convention'}
 LABEL = 'mnu_onl_mel_top_event_convention'
+RED, TAN, PINK, CLEAR = (40, 3, 0, 255), (190, 135, 97, 255), (240, 130, 120, 255), (0, 0, 0, 0)
+
+
+def colours_of(name, tag_name, first, values):
+    """What an animation does to the colours of a pane (its four corners) or of a material (its black)."""
+    return name, [tag(tag_name, [target(first + k, 2, float(v)) for k, v in enumerate(values)])]
+
+
+def looks(ground, picked, more=()):
+    """What BlinkOff and BlinkOn do to a button: its ground flat, or its shading seen; its icons and texts."""
+    out = {}
+    for anim, colour, black in (('BlinkOff', ground, 255), ('BlinkOn', picked, 0)):
+        on = anim == 'BlinkOn'
+        out[anim] = [(n, [tag(b'FLVC', [target(16, 2, 255.0 * (on == n.endswith('on')))])]) for n in ('icon_on', 'icon_off', 'txt_off', 'txt_on')]
+        out[anim][2:2] = [colours_of('base', b'FLVC', 0, colour * 4)]
+        out[anim] += [colours_of('baseLT', b'FLMC', 0, (black,) * 3), *more]
+    return out
+
+
+THEIR_LOOKS = looks(BROWN, (255, 90, 1, 255))
 
 
 def online_files():
@@ -51,12 +71,20 @@ def online_files():
         info.extend([name, *(a for a, _d in anims), ''])
     files['blyt/online_melee.bflyt'] = bflyt('online_melee', pane(b'pan1', 'RootPane'), IN, *(part(n, lay) for n, lay in SCREEN), pane(b'pan1', LONG[24]), OUT,
                                              group('RootGroup', []), group('selector_0', [n for n, _l in SCREEN]), group(LONG[34], [LONG[24]]))
-    mats = [('base_icon', 0), ('icon_off', 1), ('icon_on', 2), ('txt_on', None), ('txt_off', None), ('txt_event_status', None), (LONG[28], None)]
+    # (Battle Arenas: brown; it keeps its materials' colours as fractions, the event's as bytes)
+    like = ml.ONLINE_LIKE
+    add(like, bflyt(like, lines(b'txl1', [f'{like}_cnr3_l^u', f'{like}_icon_off^s']), lines(b'fnl1', ['menu_font']),
+                    materials([coloured('baseLT', 0, WHITE, WHITE, 1.0), coloured('icon_off', 1, CLEAR, TAN, 1.0), coloured('txt_off', None, CLEAR, TAN, 1.0)]),
+                    pane(b'pan1', 'RootPane'), IN, window('base', 0, [BROWN] * 4, [0]), row.sheet('icon_off', 1, [WHITE] * 4), with_colours(text('txt_off', 2, 'mnu_onl_mel_top_room'), WHITE, WHITE), OUT),
+        [(a, bflan(a, ['blink_grp'], [(LONG[28][::-1], []), *THEIR_LOOKS[a]])) for a in ('BlinkOff', 'BlinkOn')])
+    mats = [('base_icon', 0), coloured('icon_off', 1, CLEAR, PINK), ('icon_on', 2), ('txt_on', None), coloured('txt_off', None, CLEAR, PINK), ('txt_event_status', None), (LONG[28], None),
+            coloured('baseC', 3, CLEAR, WHITE), coloured('baseLT', 3, CLEAR, WHITE)]
+    event_looks = looks(RED, (255, 4, 1, 255), [('base_icon', [])])
     add(EVENT, bflyt(EVENT, lines(b'txl1', [f'{EVENT}_{n}' for n in ('base_icon^s', 'icon_off^s', 'icon_on^t', 'cnr3_c^t')]), lines(b'fnl1', ['menu_font']), materials(mats),
-                     pane(b'pan1', 'RootPane'), IN, pane(b'pan1', 'btn_visible'), IN, pic('base_icon', 0), pic('icon_off', 1), pic('icon_on', 2),
-                     text('txt_on', 3, LABEL), DATA, text('txt_off', 4, LABEL), pane(b'pan1', 'event'), IN, text('txt_event_status', 5, LABEL + '_in_session'), OUT, OUT,
+                     pane(b'pan1', 'RootPane'), IN, pane(b'pan1', 'btn_visible'), IN, window('base', 7, [RED] * 4, [8]), pic('base_icon', 0), row.sheet('icon_off', 1, [WHITE] * 4), pic('icon_on', 2),
+                     text('txt_on', 3, LABEL), DATA, with_colours(text('txt_off', 4, LABEL), WHITE, PINK), pane(b'pan1', 'event'), IN, text('txt_event_status', 5, LABEL + '_in_session'), OUT, OUT,
                      pane(b'bnd1', 'hit_00'), pane(b'pan1', LONG[24]), OUT, group('RootGroup', []), group('visible_grp', ['btn_visible']), group(LONG[34], [LONG[24]])),
-        [(a, bflan(a, ['visible_grp'], [('btn_visible', [tag(b'FLVC', [target(16, 2, 255.0 * (a == 'show'))])]), (LONG[28], [])])) for a in ANIMS])
+        [(a, bflan(a, ['visible_grp'], [('btn_visible', [tag(b'FLVC', [target(16, 2, 255.0 * (a == 'show'))])]), *event_looks.get(a, ()), (LONG[28], [])])) for a in ANIMS])
     add('online_melee_preview', bflyt('online_melee_preview', lines(b'txl1', ['online_top_preview_anyone^u']), materials([('preview', 0)]), pane(b'pan1', 'RootPane'), IN,
                                       pic('preview', 0), OUT, group('select', ['preview'])),
         [(f'select_{a}', bflan(f'select_{a}', ['select'], [('preview', [shows(0)])], [f'online_top_preview_{p}^u'])) for a, p in PREVIEWS.items()])
@@ -85,8 +113,8 @@ def arc_with(change=None, pictures=None):
 class Layout(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.game = arc_with()
-        cls.before, cls.after = contents(cls.game), contents(ml.add_online(cls.game))
+        cls.game, cls.said = arc_with(), []
+        cls.before, cls.after = contents(cls.game), contents(ml.add_online(cls.game, cls.said.append))
 
     def told(self, files, name):
         return probe.read_layout(files[f'blyt/{name}.bflyt'], True)
@@ -125,7 +153,53 @@ class Layout(unittest.TestCase):
             self.assertIn(line, now['told'])
         self.assertIn(LONG[28].encode(), [bytes(m[:28]) for m in ml.Layout(self.after['blyt/osmash_btn_online.bflyt']).materials()])
         for a in ANIMS:
-            self.assertEqual(self.after[f'anim/osmash_btn_online_{a}.bflan'], self.before[f'anim/{EVENT}_{a}.bflan'])
+            if not a.startswith('Blink'):
+                self.assertEqual(self.after[f'anim/osmash_btn_online_{a}.bflan'], self.before[f'anim/{EVENT}_{a}.bflan'])
+        self.assertEqual(self.said, [])
+
+    def test_the_brown_of_the_others(self):
+        """Picked and not: the ground, the icon and the text have the colours of the button beside, by themselves and by what the two
+        animations do, which do all else as they did. The colours are kept in our materials' own form."""
+        ours, theirs = (ml.Layout(self.after[f'blyt/{n}.bflyt']) for n in ('osmash_btn_online', ml.ONLINE_LIKE))
+        for name in ('base', 'icon_off', 'txt_off'):
+            got = []
+            for lay in (ours, theirs):
+                sec = lay.secs[lay.pane(name)[0]]
+                corners = [bytes(sec[p:p + 4]) for p in ml.coloured_by(sec)[0]]
+                bodies = ml.materials_of(lay, sec)
+                self.assertEqual(len({bytes(m[:28]) for m in bodies}), 2 if name == 'base' and lay is ours else 1)
+                got.append((corners, {tuple(tuple(round(v * 255) for v in struct.unpack_from('<3f', m, p)) if size == 16 else tuple(m[p:p + 3])
+                                            for p in ml.material_colours(m, lay.version)[0]) for m in bodies for size in (ml.material_colours(m, lay.version)[1],)}))
+            self.assertEqual(got[0], got[1], name)
+        for a, change in THEIR_LOOKS.items():
+            was, now = (ml.anim_every(self.after[f'anim/{n}_{a}.bflan']) for n in (EVENT, 'osmash_btn_online'))
+            taken = [n for n, _c in change]
+            self.assertEqual([c for n, c in now if n in taken], [content(*c) for c in change])
+            self.assertEqual([(n, c) for n, c in now if n not in taken], [(n, c) for n, c in was if n not in taken])
+            self.assertEqual(sorted(n for n, _c in now), sorted(n for n, _c in was))
+            groups = [probe.animation_keys(self.after[f'anim/{n}_{a}.bflan'])[1] for n in (EVENT, 'osmash_btn_online')]
+            self.assertEqual(*groups)
+
+    def test_what_is_less_is_told(self):
+        """The button is made all the same: in the event's colours, all of them, or with a preview of straight edges."""
+        def other(name, a, b):
+            return lambda f: f.update({name: f[name].replace(a, b)})
+        like, plain = f'blyt/{ml.ONLINE_LIKE}.bflyt', [p for p in pictures_with() if p[0] != ml.ONLINE_SEEN]
+        for change, word in ((lambda f: f.pop(like), "keeps the event's red"), (other(like, b'wnd1', b'pic1'), "keeps the event's red"), (lambda f: f.update({n: b.replace(b'baseLT', b'baseXX') for n, b in f.items() if ml.ONLINE_LIKE in n}), "keeps the event's red"),
+                             (lambda f: f.pop(f'anim/{ml.ONLINE_LIKE}_BlinkOn.bflan'), "keeps the event's red")):
+            said = []
+            files = files_with(change)
+            after = contents(ml.add_online(row.menu_arc(files, pictures_with()), said.append))
+            self.assertEqual([word in t for t in said], [True], said)
+            for a in ANIMS:
+                self.assertEqual(after[f'anim/osmash_btn_online_{a}.bflan'], files[f'anim/{EVENT}_{a}.bflan'])
+            self.assertEqual(ml.Layout(after['blyt/osmash_btn_online.bflyt']).materials(), ml.Layout(files[f'blyt/{EVENT}.bflyt']).materials())
+        said = []
+        after = contents(ml.add_online(arc_with(pictures=plain), said.append))
+        self.assertEqual(['straight edges' in t and ml.ONLINE_SEEN in t for t in said], [True], said)
+        fmt, w, h, _levels, bh, at, size = mb.textures(after[mb.TEXTURES])[ml.ONLINE_PICTURE]
+        got = mb.from_block_linear(after[mb.TEXTURES][at:at + size], (w + 3) // 4 * 16, (h + 3) // 4, bh)
+        self.assertEqual(got, mb.sign(18) + mb.bc7_encode(mb.strip(w, h), w, h)[16:])
 
     def test_the_picture(self):
         keys, groups, _p = probe.animation_keys(self.after['anim/online_melee_preview_select_osmash.bflan'])
@@ -135,7 +209,11 @@ class Layout(unittest.TestCase):
         self.assertEqual((fmt, w, h), (mb.BC7_SRGB, 126, 38))
         got = mb.from_block_linear(self.after[mb.TEXTURES][at:at + size], (w + 3) // 4 * 16, (h + 3) // 4, bh)
         self.assertEqual(got[:16], mb.sign(18))
-        self.assertEqual(got[16:], mb.bc7_encode(mb.strip(w, h), w, h)[16:])
+        alpha = mb.outline(self.before[mb.TEXTURES], ml.ONLINE_SEEN)[2]
+        self.assertEqual(got[16:], mb.bc7_encode(mb.cut(w, h, alpha), w, h)[16:])
+        seen = mb.bc7_decode(got, w, h)[3::4]   # (where the game's is clear so is ours, and where solid, solid)
+        self.assertTrue(all(abs(a - b) < 3 for i, (a, b) in enumerate(zip(seen, alpha))))
+        self.assertEqual((seen[0], seen[8 * w], seen[(h - 1) * w + 4], seen[w - 1]), (0, 0, 254, 254))   # (mode 6 with an even low bit)
 
     def test_the_strip(self):
         w, h = 1006, 290                        # (the size the game's have)
@@ -168,7 +246,7 @@ class Layout(unittest.TestCase):
         for name in set(self.after) - set(self.before) | {'blyt/online_melee.bflyt'}:
             self.assertEqual(both[name], self.after[name], name)
         found = mb.textures(both[mb.TEXTURES])
-        self.assertEqual(len(found), len(pictures_with()) + 23 + 3)
+        self.assertEqual(len(found), len(pictures_with()) + 24 + 3)
         signs = {both[mb.TEXTURES][f[5]:f[5] + 16] for n, f in found.items() if n.startswith('osmash_preview')}
         self.assertLessEqual({mb.sign(n) for n in (*range(10, 17), 18)}, signs)
         self.assertEqual(set(contents(ml.add_row(ml.add_online(self.game)))), set(both))
@@ -200,7 +278,10 @@ class Layout(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             Path(d, 'layout.arc').write_bytes(self.game)
             _code, full = run(os.path.join(d, 'layout.arc'), '--full')
-        self.assertIn('    . coloured base_icon icon_off', full)
+        self.assertIn('    . coloured base_icon icon_on: ', full)
+        self.assertIn('    . coloured base: corners 280300ff 280300ff 280300ff 280300ff, material 2 colours 00000000 ffffffff\n', full)
+        self.assertIn('    . base VC0 0:60\n', full)
+        self.assertIn('    . baseLT MC0 0:255\n', full)
         self.assertIn(', letters 0x0\n', full)
         self.assertIn('    . btn_visible VC16 0:0\n', full)
         self.assertIn('    . btn_visible VC16 0:255\n', full)
@@ -429,6 +510,17 @@ class Starts(tmb.StartsCase):
             with mock.patch.object(ml, 'VERSION', ml.VERSION + 1):
                 self.start('apply', True, '1')
             self.assertTrue(any('made again' in line for line in self.said), self.said)
+
+    def test_what_is_less_is_told_at_every_start(self):
+        layout = arc_with(lambda f: f.pop(f'blyt/{ml.ONLINE_LIKE}.bflyt'))
+        self.mod('Theme', {mb.LAYOUT: layout})
+        for _ in range(2):                      # (made, then kept)
+            self.start('apply', True, '1')
+            self.assert_given(False, True, True, layout)
+            self.assertEqual(sum("OpenSmash's button in Online > Smash: it keeps the event's red (" in line for line in self.said), 1, self.said)
+        shutil.rmtree(self.root / 'mods' / 'Theme')
+        self.start('apply', True, '1')
+        self.assertFalse(any("OpenSmash's button in" in line for line in self.said), self.said)
 
     def test_the_row_without_the_button_in_online(self):
         """A layout without the event's button, a mod's own script (HDR has one) and a script this does not know."""

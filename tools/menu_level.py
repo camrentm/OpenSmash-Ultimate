@@ -70,12 +70,14 @@ button's tile fills the screen. Ours lies in our button's own tile, so the zoom 
 can't be worked out it lies beside Games & More's and opens without a zoom.
 
 What is behind a row is its tile's background, a layout as large as the screen: Online's, for the shop's tile too. Ours is a
-copy of it in a colour of our own (own_colour), and so are the tile's icon, its glow and its cursor: the tile, the zoom and the
-row are one colour, and Online keeps its orange. Where that can't be made the shop's orange stays, and why is said.
+copy of it in a colour of our own (own_colour), and so are the tile's icon, its glow, its cursor, its name in the bubble and its thin
+frame, a picture that is orange in itself: ours is that picture in our hue. So the tile, the zoom and the row are one colour, and
+Online keeps its orange. Where that can't be made the shop's orange stays, and why is said.
 
 Online > Smash has a fourth button, for the game's official events, which its script hides while none is on. Our button lies in
 that place and shows only then; it opens the page of our Online entry (ONLINE_ENTRY). It is a copy of the event's button in
-the same layout (add_online), and one more entry in the tables of that screen's own script (join_online):
+the same layout (add_online), in the brown of the screen's other buttons and not the event's red, and one more entry in the tables of
+that screen's own script (join_online):
 
     layer.initialize = function(self, ...)
       local result = initialize(self, ...)
@@ -1253,6 +1255,14 @@ def anim_contents(anim, name, new=None):
     return out
 
 
+def anim_every(anim):
+    """All an animation does, in its order: [(the pane or material, as it is written there)]."""
+    b, p = anim_parts(anim)
+    size, (count, table) = struct.unpack_from("<I", b, p + 4)[0], struct.unpack_from("<HI", b, p + 0x0E)
+    offsets = struct.unpack_from(f"<{count}I", b, p + table)
+    return [(cstr(b[p + c:p + c + 28], 0), b[p + c:p + min([x for x in offsets if x > c], default=size)]) for c in offsets]
+
+
 def shown_as(name, alpha):
     """What an animation does to the pane `name` to have its alpha at `alpha` (one key at frame 0)."""
     key = struct.pack("<BBBBHHI", 0, 16, 2, 0, 1, 0, 12) + struct.pack("<3f", 0.0, alpha, 0.0)
@@ -1396,6 +1406,12 @@ SHOP_GROUND, OUR_GROUND = "online_bg", "osmash_bg"
 TILE_GROUND, TILE_BUTTON = "set_parts_bg_eshop", "set_parts_btn_eshop"
 CENTER, TILE_CURSOR = "main_menu_lct_center_00", ("eshop_crs", "eshop_glow")
 CORNERS, MATERIAL = 0x54, 0x64                  # (in a picture's pane: its corners' colours, its material)
+TILE_FRAME, OUR_FRAME = "frame", "osmash_tile_frame{}"
+# The picked tile's rim is three windows: one in the tile's colour and two lights that run over it. Games & More's has the same three.
+TILE_RIM, THEIR_RIM = "echop_crs_square_01", "other_crs_square_01"
+# The name in the bubble: the plates' hue as dark as they are. On the bubble (231, 231, 231 in a picture of the menu) it stands out by
+# 9.4 : 1, as WCAG counts it; the shop's brown (122, 60, 8) by 6.9.
+TILE_NAME, NAME_COLOUR = "txt_eshop", (46, 58, 66)
 NOT_KNOWN = (Error, struct.error, IndexError, ValueError)
 
 
@@ -1414,6 +1430,22 @@ def in_our_hue(colour):
     most = max(colour)
     pale = min(colour) / most if most > 0 else 1.0
     return [most * (pale + (1 - pale) * h) for h in HUE]
+
+
+BRIGHT = (0.2126, 0.7152, 0.0722)               # (how much of a white's brightness is each channel's)
+
+
+def as_light(colour):
+    """A colour in the row's hue (in_our_hue) that is as bright to the eye as it was, not only as strong in its strongest channel:
+    orange becomes a middle slate, not a pale blue. A white and a grey stay."""
+    got = in_our_hue(colour)
+    was, now = (sum(k * v for k, v in zip(BRIGHT, c)) for c in (colour, got))
+    return [min(1.0, v * was / now) for v in got] if now > 0 else got
+
+
+def pixel_as_light(colour):
+    """as_light for a picture's pixel (0 to 255 a channel, as on the screen)."""
+    return [min(255, round(255 * (v * 12.92 if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055))) for v in as_light([light(c) for c in colour])]
 
 
 def material_colours(material, version):
@@ -1448,25 +1480,68 @@ def paint(data, at, change, scale=None):
         data[at:at + 3] = bytes(min(255, max(0, round(255 * v))) for v in change([v / 255 for v in data[at:at + 3]]))
 
 
-def painted(layout, pictures, corners, change):
-    """Pictures of the layout in other colours: each gets a material of its own, a copy of the one it had under the same name
-    (an animation finds it by that), as others may use that too. pictures: [(section, where in it the picture's pane begins)];
-    corners(k), change: what paint() does to corner k and to the two colours of the material."""
-    bodies, version, made = layout.materials(), layout.version, []
+def coloured_by(sec, at=0):
+    """(where the colours of the corners lie, where the numbers of the materials) of the pane that begins at `at` in the section: a
+    picture, a text (a colour for its top and one for its foot) or a window (its middle's four corners; the middle's material, then
+    the frame's). A window: public layout editors' documentation, as the parts'."""
+    kind = bytes(sec[at:at + 4])
+    if kind == b"pic1":
+        corners, numbers = [at + CORNERS + 4 * k for k in range(4)], [at + MATERIAL]
+    elif kind == b"txt1":
+        corners, numbers = [at + 0x68, at + 0x6C], [at + 0x58]
+    elif kind == b"wnd1" and len(sec) >= at + 0x70:
+        middle, frames = struct.unpack_from("<2I", sec, at + 0x68)
+        corners = [at + middle + 4 * k for k in range(4)]
+        numbers = [at + middle + 16] + [at + o for o in struct.unpack_from(f"<{sec[at + 0x64]}I", sec, at + frames)]
+    else:
+        raise Error(f"the pane {pane_name(sec)} has no colours this knows")
+    if min(corners + numbers) < at + 0x54 or max(corners) + 4 > len(sec) or max(numbers) + 2 > len(sec):
+        raise Error(f"the pane {pane_name(sec)} is not as this knows it")
+    return corners, numbers
+
+
+def materials_of(layout, sec, at=0):
+    """The materials (their bytes) of a pane coloured_by() knows."""
+    bodies, numbers = layout.materials(), [struct.unpack_from("<H", sec, p)[0] for p in coloured_by(sec, at)[1]]
+    if max(numbers) >= len(bodies):
+        raise Error("a picture without its material")
+    return [bodies[n] for n in numbers]
+
+
+def painted(layout, panes, corners, change):
+    """Pictures, texts and windows of the layout in other colours: each gets materials of its own, copies of those it had under the
+    same names (an animation finds it by that), as others may use those too. panes: [(section, where in it the pane begins)];
+    corners(k), change: what paint() does to corner k and to the two colours of a material."""
+    bodies, version, made, plan = layout.materials(), layout.version, [], []
     scale = colours_scale(bodies, version)
-    for sec, at in pictures:
-        number = struct.unpack_from("<H", sec, at + MATERIAL)[0]
-        if number >= len(bodies) or at + MATERIAL + 2 > len(sec):
-            raise Error("a picture without its material")
-        made.append(bytearray(bodies[number]))
-        places, size = material_colours(made[-1], version)
-        for place in places:
-            paint(made[-1], place, change, scale if size == 16 else None)
-    for number, (sec, at) in enumerate(pictures, len(bodies)):   # (from here on nothing is refused: a layout is done whole or not at all)
-        for k in range(4):
-            paint(sec, at + CORNERS + 4 * k, corners(k))
-        struct.pack_into("<H", sec, at + MATERIAL, number)
+    for sec, at in panes:
+        places, numbers = coloured_by(sec, at)
+        own = {}
+        for place, body in zip(numbers, materials_of(layout, sec, at)):
+            number = struct.unpack_from("<H", sec, place)[0]
+            if number not in own:
+                own[number] = len(bodies) + len(made)
+                made.append(bytearray(body))
+                where, size = material_colours(made[-1], version)
+                for p in where:
+                    paint(made[-1], p, change, scale if size == 16 else None)
+            plan.append((sec, place, own[number]))
+        plan += [(sec, place, corners(k)) for k, place in enumerate(places)]
+    for sec, place, what in plan:               # (from here on nothing is refused: a layout is done whole or not at all)
+        if callable(what):
+            paint(sec, place, what)
+        else:
+            struct.pack_into("<H", sec, place, what)
     layout.set_materials(bodies + made)
+
+
+def one_colour(layout, sec, colour):
+    """A text or a window all in `colour` (0 to 255, as on the screen), whichever of its colours made it what it was: the materials have
+    it, for black and white alike, and the corners are white (own_ground does the same)."""
+    full, white = [light(v) for v in colour], [1.0] * 3
+    if any(len(material_colours(m, layout.version)[0]) < 2 for m in materials_of(layout, sec)):
+        full, white = white, full               # (a material without both colours can't say which it has)
+    painted(layout, [(sec, 0)], lambda _k: lambda _was: white, lambda _was: full)
 
 
 def own_ground(data):
@@ -1513,9 +1588,47 @@ def part_pictures(menu, name):
     return [(s, at) for at in given if at and s[at:at + 4] == b"pic1"]
 
 
-def own_colour(f, menu, tell):
+def own_frame(menu, textures, add):
+    """Our tile's thin frame in our hue. Its picture is orange in itself, so no colour of a pane or a material reaches it: ours is a
+    copy of the picture, made anew."""
+    sec = menu.secs[menu.pane(TILE_BUTTON)[0]]
+    at = given_to(sec).get(TILE_FRAME)
+    bodies, names = menu.materials(), menu.names(b"txl1")
+    number = struct.unpack_from("<H", sec, at + MATERIAL)[0] if at and sec[at:at + 4] == b"pic1" else len(bodies)
+    place = picture_place(bodies[number], menu.version) if number < len(bodies) else None
+    if place is None:
+        raise Error(f"the pane {TILE_BUTTON} is not given a picture {TILE_FRAME}")
+    was = names[struct.unpack_from("<H", bodies[number], place)[0]]
+    ours = OUR_FRAME.format(was[was.rfind("^"):] if "^" in was else "")
+    add(ours, was, mb.recoloured(textures, was, pixel_as_light))
+    body = bytearray(bodies[number])
+    struct.pack_into("<H", body, place, len(names))
+    struct.pack_into("<H", sec, at + MATERIAL, len(bodies))
+    menu.set_materials(bodies + [body])
+    menu.set_names(b"txl1", names + [ours])
+
+
+def own_rim(center):
+    """The rim around our picked tile in the row's colour. The lights that run over it are the same in every tile where they are as
+    Games & More's: those stay, and one of another colour follows in our hue."""
+    ours, theirs = ([s for s in center.secs[slice(*center.pane(name))] if s[:4] == b"wnd1"] if any(pane_name(s) == name for s in center.secs) else []
+                    for name in (TILE_RIM, THEIR_RIM))
+    if not ours:
+        raise Error(f"the pane {TILE_RIM} has no windows")
+
+    def look(sec):
+        bodies = materials_of(center, sec)
+        places = [material_colours(m, center.version) for m in bodies]
+        return [bytes(sec[p:p + 3]) for p in coloured_by(sec)[0]], [bytes(m[p:p + size // 4 * 3]) for m, (where, size) in zip(bodies, places) for p in where]
+    lights = [s for k, s in enumerate(ours) if k and (len(theirs) != len(ours) or look(s) != look(theirs[k]))]
+    one_colour(center, ours[0], ROW_BOTTOM)
+    painted(center, [(s, 0) for s in lights], lambda _k: as_light, as_light)
+
+
+def own_colour(f, menu, tell, textures=None, add=None):
     """Our tile and what is behind our row in the row's colour; as they were, and said why, where that can't be done. The tile's
-    icon, its glow and its cursor are tinted for the shop's orange, and the zoom goes right through them: they follow."""
+    icon, its glow, its frame and its cursor are the shop's orange, and the zoom goes right through them: they follow. textures, add:
+    the layout's pictures and what takes a new one (name, the one it is made after, its bytes); without them the frame stays."""
     try:
         menu.set_part(TILE_GROUND, SHOP_GROUND, SHOP_GROUND)   # (only asks: it uses the one this copies)
         body = own_ground(f.get(f"blyt/{SHOP_GROUND}.bflyt"))
@@ -1533,12 +1646,23 @@ def own_colour(f, menu, tell):
         painted(menu, part_pictures(menu, TILE_BUTTON), lambda _k: in_our_hue, in_our_hue)
     except NOT_KNOWN as e:
         tell(f"its tile's icon keeps the shop's tint ({e})")
+    if add:
+        try:
+            own_frame(menu, textures, add)
+        except NOT_KNOWN as e:
+            tell(f"its tile's frame keeps the shop's orange ({e})")
     try:
         center = f.layout(CENTER)
         painted(center, [(center.secs[center.pane(name)[0]], 0) for name in TILE_CURSOR], lambda _k: in_our_hue, in_our_hue)
-        f.put(f"blyt/{CENTER}.bflyt", center.write())
     except NOT_KNOWN as e:
         tell(f"its tile's cursor keeps the shop's tint ({e})")
+        return
+    for what, paint_it in (("the rim of its tile's cursor", own_rim), ("its name", lambda c: one_colour(c, c.secs[c.pane(TILE_NAME)[0]], NAME_COLOUR))):
+        try:
+            paint_it(center)
+        except NOT_KNOWN as e:
+            tell(f"{what} keeps the shop's orange ({e})")
+    f.put(f"blyt/{CENTER}.bflyt", center.write())
 
 
 class Files:
@@ -1812,7 +1936,7 @@ def add_row(arc, pictures=True, tell=lambda text: None):
         tell(f"it opens with no zoom ({e})")
     for (old, name), before, after in zip(ours.items(), (ROW, HEADER, PREVIEW), (OUR_ROW, OUR_HEADER, OUR_PREVIEW)):
         menu.copy_part(old, name, before, after, into if before != PREVIEW else None)
-    own_colour(f, menu, tell)
+    own_colour(f, menu, tell, textures, (lambda *made: new.append(made)) if pictures else None)
     f.put(f"blyt/{MENU}.bflyt", menu.write())
     for old, name in (OPEN, CLOSE):
         f.put(f"anim/{MENU}_{name}.bflan", anim_moved(anim_named(f.anim(MENU, old), old, name, moved), zoom))
@@ -1867,12 +1991,72 @@ def give_words(b, words):
 ONLINE_SCREEN, ONLINE_PREVIEW, EVENT_PANE, EVENT_BUTTON = "online_melee", "online_melee_preview", "set_parts_btn_03", "p4_online_top_btn3_06"
 EVENT_TAG, EVENT_PICTURE = "select_convention", "online_top_preview_convention^u"
 ONLINE_BUTTON, ONLINE_PICTURE = "osmash_btn_online", "osmash_preview_online^u"
+ONLINE_LIKE = "online_top_btn3_04"              # (Battle Arenas: of the screen's buttons the one put together as the event's is)
+# (the previews whose slanted edge was seen in the real game: the screen's first, and the Vault window's below)
+ONLINE_SEEN, VAULT_SEEN = "online_top_preview_anyone^u", "colle_popup_image_00^u"
 
 
-def add_online(arc):
+def shaped_preview(textures, like, seen, number, plain, tell):
+    """Our preview made after the picture `like`, in the shape the game's `seen` is cut to, with the sign `number`; the drawing `plain`,
+    whose edges are straight, where that can't be read."""
+    draw = plain
+    try:
+        w, h, alpha = mb.outline(textures, seen)
+        if (w, h) != mb.textures(textures).get(like, (0,) * 3)[1:3]:
+            raise Error(f"{seen} is not as large as {like}")
+
+        def draw(w, h):
+            return mb.cut(w, h, alpha)
+    except NOT_KNOWN as e:
+        tell(f"its preview has straight edges ({e})")
+    return mb.picture_like(textures, like, number, draw=draw)
+
+
+def in_the_look_of(f, like, own, b):
+    """The button layout `b` (`own` before it was ours) in the colours of the screen's button `like`: (the layout, {animation: its bytes}
+    for the two that change its look). The event's button is red while the others are brown, by the colours its ground has in itself and
+    those the animations BlinkOff and BlinkOn give it, which count in the end. The two are put together alike (a window `base`, its
+    materials, icons and texts by the same names), so all of that is taken from the other."""
+    b, theirs = Layout(b.write()), f.layout(like)
+    bases = [lay.secs[lay.pane("base")[0]] for lay in (b, theirs)]
+    if any(s[:4] != b"wnd1" for s in bases):
+        raise Error("a button's ground is not a window")
+    grounds = [{cstr(m[:28], 0) for m in materials_of(lay, s)} for lay, s in zip((b, theirs), bases)]
+    for name in ("base", "icon_off", "txt_off"):
+        ours, other = (lay.secs[lay.pane(name)[0]] for lay in (b, theirs))
+        if ours[:4] != other[:4]:
+            raise Error(f"the pane {name} is not the same in {like}")
+        their_corners = [bytes(other[p:p + 3]) for p in coloured_by(other)[0]]
+        full, colours = colours_scale(theirs.materials(), theirs.version), []
+        for m in materials_of(theirs, other):
+            places, size = material_colours(m, theirs.version)
+            colours.append([[v / (full if size == 16 else 255) for v in struct.unpack_from("<3f" if size == 16 else "3B", m, p)] for p in places])
+        painted(b, [(ours, 0)], lambda _k: lambda was: was, lambda was: was)   # (materials of its own, nothing changed yet)
+        for place, was in zip(coloured_by(ours)[0], their_corners):
+            ours[place:place + 3] = was
+        bodies = b.materials()
+        full = colours_scale(bodies, b.version)
+        for k, place in enumerate(coloured_by(ours)[1]):
+            body = bodies[struct.unpack_from("<H", ours, place)[0]]
+            places, size = material_colours(body, b.version)
+            for p, colour in zip(places, colours[min(k, len(colours) - 1)]):
+                paint(body, p, lambda _was, c=colour: c, full if size == 16 else None)
+        b.set_materials(bodies)
+    looks, panes = {}, {"base", "icon_off", "icon_on", "txt_off", "txt_on"}
+    for anim in ("BlinkOff", "BlinkOn"):
+        does, wanted = anim_every(f.anim(own, anim)), anim_every(f.anim(like, anim))
+        names = {n for n, _c in wanted}
+        if "base" not in names or not names & grounds[1] <= grounds[0]:
+            raise Error(f"{like}'s {anim} does not colour its ground as this knows it")
+        taken = panes & names & {n for n, _c in does} | grounds[0] | grounds[1] | {"base"}
+        looks[anim] = anim_of(f.anim(own, anim), [c for n, c in does if n not in taken] + [c for n, c in wanted if n in taken])
+    return b, looks
+
+
+def add_online(arc, tell=lambda text: None):
     """The main menu's layout archive with our button in Online > Smash, in the place of the event's (join_online shows one of the
-    two). Every pane, picture and animation of the game's stays as it is: ours are copies beside them. Error: what is not as
-    this knows it."""
+    two). Every pane, picture and animation of the game's stays as it is: ours are copies beside them. tell: takes a
+    line for the log on what of ours is less than it should be. Error: what is not as this knows it."""
     f, new = Files(arc), []
     textures = bytearray(f.get(mb.TEXTURES))
     b, anims = f.layout(EVENT_BUTTON), f.anims(EVENT_BUTTON)
@@ -1893,9 +2077,14 @@ def add_online(arc):
     # (A picture a little larger than the event's icon, right under it. That it is made for that icon's shape is a guess, by the
     # sizes; the screen's other buttons have none, so ours is without it: a wrong shape would show, a missing one does not.)
     b.hide("base_icon")
+    looks = {}
+    try:
+        b, looks = in_the_look_of(f, ONLINE_LIKE, EVENT_BUTTON, b)
+    except NOT_KNOWN as e:
+        tell(f"it keeps the event's red ({e})")
     f.put(f"blyt/{ONLINE_BUTTON}.bflyt", b.write())
     for anim in anims:
-        f.put(f"anim/{ONLINE_BUTTON}_{anim}.bflan", f.anim(EVENT_BUTTON, anim))
+        f.put(f"anim/{ONLINE_BUTTON}_{anim}.bflan", looks.get(anim) or f.anim(EVENT_BUTTON, anim))
     f.list_copy(EVENT_BUTTON, ONLINE_BUTTON, anims)
 
     screen = f.layout(ONLINE_SCREEN)
@@ -1904,7 +2093,7 @@ def add_online(arc):
         raise Error(f"the pane {EVENT_PANE} is in no group of buttons")
     f.put(f"blyt/{ONLINE_SCREEN}.bflyt", screen.write())
 
-    new.append((ONLINE_PICTURE, EVENT_PICTURE, mb.picture_like(textures, EVENT_PICTURE, ONLINE_SIGN, draw=mb.strip)))
+    new.append((ONLINE_PICTURE, EVENT_PICTURE, shaped_preview(textures, EVENT_PICTURE, ONLINE_SEEN, ONLINE_SIGN, mb.strip, tell)))
     shows = anim_named(f.anim(ONLINE_PREVIEW, EVENT_TAG), EVENT_TAG, ONLINE_TAG)
     f.list_new_anim(ONLINE_PREVIEW, ONLINE_TAG)
     f.put(f"anim/{ONLINE_PREVIEW}_{ONLINE_TAG}.bflan", anim_picture(shows, {EVENT_PICTURE: ONLINE_PICTURE}))
@@ -1920,8 +2109,9 @@ VAULT_SHOWS, VAULT_LIKE_PICTURE, VAULT_PICTURE = "preview_02", "colle_popup_imag
 VAULT_ICONS = {"set_icon_off_disable": "off", "set_icon_on_disable": "on", "set_icon_off": "off", "set_icon_on": "on"}
 VAULT_WORDS = ("set_txt", "set_txt_disable")
 # As large as the game's letters are there our longest name (17 of them) would just fill the text's width, a Latin letter being about
-# half as wide as its size says; at 0.8 of that there is room at both sides. (Reckoned, not seen.)
+# half as wide as its size says; at 0.8 of that there is room at both sides. (Reckoned, then seen in the real game: 195 of 209 wide.)
 VAULT_LETTERS = 0.8
+VAULT_ICON = 0.9                                # (as large in its picture as the game's three are, which reach its edges: at mb.ICON_PART ours was 0.7 of them)
 
 
 def vault_places(heights, cursor, hit):
@@ -1975,7 +2165,7 @@ def add_vault(arc, tell=lambda text: None):
         if was not in made:
             made[was] = f"osmash_icon_replays_{look}{was[was.rfind('^'):]}"
             names.append(made[was])
-            new.append((made[was], was, mb.picture_like(textures, was, VAULT_ENTRY, rim=look == "on")))
+            new.append((made[was], was, mb.picture_like(textures, was, VAULT_ENTRY, rim=look == "on", part=VAULT_ICON)))
         body = bytearray(bodies[number])        # (a material of its own under the same name, as an animation finds it by that)
         struct.pack_into("<H", body, place, names.index(made[was]))
         struct.pack_into("<H", ours, at + MATERIAL, len(bodies))
@@ -2009,7 +2199,7 @@ def add_vault(arc, tell=lambda text: None):
     f.put(f"anim/{VAULT_SCREEN}_{VAULT_OUR_LAY}.bflan", anim_of(anim_named(lay, VAULT_LAY, VAULT_OUR_LAY), four))
     tell(f"four buttons in the height of three, {scale:.2f} of their size, at {', '.join(f'{y:.0f}' for y in places)}")
 
-    new.append((VAULT_PICTURE, VAULT_LIKE_PICTURE, mb.picture_like(textures, VAULT_LIKE_PICTURE, VAULT_SIGN, draw=mb.card)))
+    new.append((VAULT_PICTURE, VAULT_LIKE_PICTURE, shaped_preview(textures, VAULT_LIKE_PICTURE, VAULT_SEEN, VAULT_SIGN, mb.card, tell)))
     shows = anim_named(f.anim(VAULT_SCREEN, VAULT_SHOWS), VAULT_SHOWS, VAULT_TAG)
     f.list_new_anim(VAULT_SCREEN, VAULT_TAG)
     f.put(f"anim/{VAULT_SCREEN}_{VAULT_TAG}.bflan", anim_picture(shows, {VAULT_LIKE_PICTURE: VAULT_PICTURE}))

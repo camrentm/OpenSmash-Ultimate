@@ -92,13 +92,14 @@ def fill(w, h, pieces, sub=8):
     return out
 
 
-def cover(w, h, part, shift=0.0, sub=8):
-    """fill() of the mark: in the middle, as wide as `part` of the shorter side, moved right and down by `shift` of its
-    width."""
+def cover(w, h, part, shift=0.0, sub=8, middle=None):
+    """fill() of the mark: in the middle (or around the point `middle`), as wide as `part` of the shorter side, moved right and
+    down by `shift` of its width."""
     scale = min(w, h) * part / (RIGHT - LEFT)
     move = min(w, h) * part * shift
-    x0 = w / 2.0 - (LEFT + RIGHT) / 2.0 * scale + move
-    y0 = h / 2.0 - (TOP + BOTTOM) / 2.0 * scale + move
+    cx, cy = middle or (w / 2.0, h / 2.0)
+    x0 = cx - (LEFT + RIGHT) / 2.0 * scale + move
+    y0 = cy - (TOP + BOTTOM) / 2.0 * scale + move
     return fill(w, h, [[[(x0 + x * scale, y0 + y * scale) for x, y in piece]] for piece in OUTLINE], sub)
 
 
@@ -175,12 +176,15 @@ def _placed(pieces, cx, cy, size):
     return [[[(cx + (x - 50) * size / 100, cy + (y - 50) * size / 100) for x, y in line] for line in piece] for piece in pieces]
 
 
-def icon(number, w, h):
+ICON_PART = 0.72                                # an icon's square, as a share of the picture's shorter side
+
+
+def icon(number, w, h, part=ICON_PART):
     """Entry `number`'s icon (1..7; 0: OpenSmash's mark, for the row's header), `w` x `h` bytes, 0 clear .. 255 solid."""
     if not number:
         got = cover(w, h, 0.9)
     else:
-        got = fill(w, h, _placed(ICONS[number - 1], w / 2.0, h / 2.0, min(w, h) * 0.72))
+        got = fill(w, h, _placed(ICONS[number - 1], w / 2.0, h / 2.0, min(w, h) * part))
     return bytes(min(255, round(v * 255)) for v in got)
 
 
@@ -303,12 +307,12 @@ PREVIEW_PART = 0.56
 FALL = 0.045                                    # how far the shadow falls (a share of the mark's width)
 
 
-def _marked(w, h, clear):
+def _marked(w, h, clear, part=PREVIEW_PART, middle=None):
     """`w` x `h` RGBA bytes: the mark as at the head of the launcher's pages, white on dark, with the hard shadow its large one
     has there, in OpenSmash's red (a dark one would be lost on this ground). Slanted stripes behind it; clear(x, y): whether
     the pixel is outside the picture's shape."""
-    white = cover(w, h, PREVIEW_PART, -FALL / 2)   # (the two together are in the middle)
-    red = cover(w, h, PREVIEW_PART, FALL / 2)
+    white = cover(w, h, part, -FALL / 2, middle=middle)   # (the two together are in the middle)
+    red = cover(w, h, part, FALL / 2, middle=middle)
     period = max(8, min(w, h) // 12)
     out = bytearray(w * h * 4)
     for py in range(h):
@@ -346,6 +350,33 @@ def card(w, h):
                    > CORNER ** 2)
 
 
+def outline(bntx, name):
+    """(width, height, how solid each pixel is) of a colour picture of the game's, which is cut to a shape by that: the slanted edge of
+    the previews in Online > Smash and in Vault > Replays. Read as ours is made and kept nowhere. Error: it is cut to none."""
+    w, h, rgba = read_picture(bntx, name, BC7_SRGB)
+    alpha = bytes(0 if a < 8 else 255 if a > 247 else a for a in rgba[3::4])   # (nearly clear or solid is the format's own error)
+    if not 0.4 < sum(alpha) / 255 / (w * h) < 0.995:
+        raise Error(f"the picture {name} has no edge of its own")
+    return w, h, alpha
+
+
+def cut(w, h, alpha):
+    """A flat preview in the shape outline() gives: the mark in the middle of what is left of the picture, and smaller by as much. The
+    first block has to be clear, for the sign; where the shape is solid there, that one corner is round, as a smaller notch would look
+    like a fault."""
+    whole = sum(alpha)
+    x = sum(sum(alpha[px::w]) * (px + 0.5) for px in range(w)) / whole
+    y = sum(sum(alpha[py * w:(py + 1) * w]) * (py + 0.5) for py in range(h)) / whole
+    out = bytearray(_marked(w, h, lambda _x, _y: False, PREVIEW_PART * math.sqrt(whole / 255 / (w * h)), (x, y)))
+    out[3::4] = alpha
+    if any(alpha[py * w + px] for py in range(4) for px in range(4)):
+        for py in range(CORNER):
+            for px in range(CORNER):
+                if (CORNER - px - 0.5) ** 2 + (CORNER - py - 0.5) ** 2 > CORNER ** 2:
+                    out[(py * w + px) * 4 + 3] = 0
+    return bytes(out)
+
+
 def key_sign(w, h):
     """The console's X button as its own menus draw one, a white disc with the letter in it: (how light each pixel is, how solid), `w` x `h`
     bytes each. The disc fills the picture whatever its shape, as the pane that shows it is a square; its thin dark rim keeps it to
@@ -360,10 +391,10 @@ def key_sign(w, h):
 RIM = 20
 
 
-def rimmed_icon(number, w, h):
+def rimmed_icon(number, w, h, part=ICON_PART):
     """An icon with a dark soft rim, `w` x `h` RGBA bytes: for the replay window's picked button, whose pictures are RIM larger on each
     side than those of the button that is not picked. That the room is for a rim, and how light the button is then, is not seen."""
-    inner = icon(number, w - 2 * RIM, h - 2 * RIM)
+    inner = icon(number, w - 2 * RIM, h - 2 * RIM, part)
     row = w - 2 * RIM
     alpha = bytearray(w * h)
     for y in range(h - 2 * RIM):
@@ -374,8 +405,32 @@ def rimmed_icon(number, w, h):
     return bytes(out)
 
 
-# ---- colour in 4x4 blocks (BC7, mode 6 only: two RGBA ends of 7 bits and a shared low bit, 16 four-bit picks) ---
+# ---- colour in 4x4 blocks (BC7, written in mode 6 only: two RGBA ends of 7 bits and a shared low bit, 16 four-bit picks) ---
 BC7_WEIGHTS = (0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64)
+# Every mode, to read the player's own pictures: (parts, bits that say which division, which channel is swapped with alpha, which picks are
+# the alpha's; bits of a colour, of an alpha; low bits an end has for itself, a part's two ends share; bits a pick, a second pick).
+BC7_MODES = ((3, 4, 0, 0, 4, 0, 1, 0, 3, 0), (2, 6, 0, 0, 6, 0, 0, 1, 3, 0), (3, 6, 0, 0, 5, 0, 0, 0, 2, 0), (2, 6, 0, 0, 7, 0, 1, 0, 2, 0),
+             (1, 0, 2, 1, 5, 6, 0, 0, 2, 3), (1, 0, 2, 0, 7, 8, 0, 0, 2, 2), (1, 0, 0, 0, 7, 7, 1, 0, 4, 0), (2, 6, 0, 0, 5, 5, 1, 0, 2, 0))
+BC7_PICKS = {2: (0, 21, 43, 64), 3: (0, 9, 18, 27, 37, 46, 55, 64), 4: BC7_WEIGHTS}
+# The format's own tables (the Khronos Data Format Specification's): a block's 64 divisions in two parts, a bit a pixel, and in three, two bits a
+# pixel, and the pixel of the second and the third part whose pick is a bit shorter (the first part's is pixel 0).
+BC7_TWO = (
+    0xcccc, 0x8888, 0xeeee, 0xecc8, 0xc880, 0xfeec, 0xfec8, 0xec80, 0xc800, 0xffec, 0xfe80, 0xe800, 0xffe8, 0xff00, 0xfff0, 0xf000,
+    0xf710, 0x008e, 0x7100, 0x08ce, 0x008c, 0x7310, 0x3100, 0x8cce, 0x088c, 0x3110, 0x6666, 0x366c, 0x17e8, 0x0ff0, 0x718e, 0x399c,
+    0xaaaa, 0xf0f0, 0x5a5a, 0x33cc, 0x3c3c, 0x55aa, 0x9696, 0xa55a, 0x73ce, 0x13c8, 0x324c, 0x3bdc, 0x6996, 0xc33c, 0x9966, 0x0660,
+    0x0272, 0x04e4, 0x4e40, 0x2720, 0xc936, 0x936c, 0x39c6, 0x639c, 0x9336, 0x9cc6, 0x817e, 0xe718, 0xccf0, 0x0fcc, 0x7744, 0xee22,
+)
+BC7_THREE = (
+    0xaa685050, 0x6a5a5040, 0x5a5a4200, 0x5450a0a8, 0xa5a50000, 0xa0a05050, 0x5555a0a0, 0x5a5a5050, 0xaa550000, 0xaa555500, 0xaaaa5500, 0x90909090,
+    0x94949494, 0xa4a4a4a4, 0xa9a59450, 0x2a0a4250, 0xa5945040, 0x0a425054, 0xa5a5a500, 0x55a0a0a0, 0xa8a85454, 0x6a6a4040, 0xa4a45000, 0x1a1a0500,
+    0x0050a4a4, 0xaaa59090, 0x14696914, 0x69691400, 0xa08585a0, 0xaa821414, 0x50a4a450, 0x6a5a0200, 0xa9a58000, 0x5090a0a8, 0xa8a09050, 0x24242424,
+    0x00aa5500, 0x24924924, 0x24499224, 0x50a50a50, 0x500aa550, 0xaaaa4444, 0x66660000, 0xa5a0a5a0, 0x50a050a0, 0x69286928, 0x44aaaa44, 0x66666600,
+    0xaa444444, 0x54a854a8, 0x95809580, 0x96969600, 0xa85454a8, 0x80959580, 0xaa141414, 0x96960000, 0xaaaa1414, 0xa05050a0, 0xa0a5a5a0, 0x96000000,
+    0x40804080, 0xa9a8a9a8, 0xaaaaaa44, 0x2a4a5254,
+)
+BC7_SHORT_TWO = bytes.fromhex("0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0208020208080f02080202080802020f0f060802080f0f02080202020f0f06060206080f0f02020f0f0f0f0f02020f")
+BC7_SHORT_THREE = (bytes.fromhex("03030f0f08030f0f08080606060503030303080f0303060a0508080608050f0f080f0305060a080f0f030f050f0f0f0f030f05050508050a050a080d0f0c0303"),
+                   bytes.fromhex("0f0808030f0f03080f0f0f0f0f0f0f080f080f030f080f08030f060a0f0f0a080f030f0a0a08090a060f080f030606080f030f0f0f0f0f0f0f0f0f0f030f0f08"))
 
 
 def _bc7_end(colour):
@@ -427,25 +482,40 @@ def bc7_block(px):
 
 
 def bc7_values(block):
-    """The 16 RGBA pixels of a BC7 block of mode 6 (None for another mode)."""
-    bits = int.from_bytes(block, "little")
-    if bits & 0x7F != 0x40:
+    """The 16 RGBA pixels of a BC7 block (None: of no mode there is)."""
+    bits, at = int.from_bytes(block, "little"), 0
+
+    def take(n):
+        nonlocal at
+        at += n
+        return bits >> (at - n) & (1 << n) - 1
+    mode = next((m for m in range(8) if bits >> m & 1), None)
+    if mode is None:
         return None
-    at = 7
-    ends = [[], []]
-    for _c in range(4):
-        ends[0].append(bits >> at & 0x7F)
-        ends[1].append(bits >> (at + 7) & 0x7F)
-        at += 14
-    c0 = [v << 1 | (bits >> at & 1) for v in ends[0]]
-    c1 = [v << 1 | (bits >> (at + 1) & 1) for v in ends[1]]
-    at += 2
-    picks = [bits >> at & 7]
-    at += 3
-    for _ in range(15):
-        picks.append(bits >> at & 15)
-        at += 4
-    return [tuple(((64 - BC7_WEIGHTS[k]) * a + BC7_WEIGHTS[k] * b + 32) >> 6 for a, b in zip(c0, c1)) for k in picks]
+    at = mode + 1
+    parts, division, swap, other, colour, alpha, own, shared, first, second = BC7_MODES[mode]
+    division, swap, other = take(division), take(swap), take(other)
+    ends = [[take(colour) for _e in range(2 * parts)] for _c in range(3)] + [[take(alpha) for _e in range(2 * parts)] if alpha else [255] * 2 * parts]
+    low = [take(1) for _e in range(2 * parts)] if own else [p for p in [take(1) for _p in range(parts)] for _e in (0, 1)] if shared else None
+    for c, wide in ((0, colour), (1, colour), (2, colour), (3, alpha)):
+        if low and wide:
+            ends[c], wide = [v << 1 | p for v, p in zip(ends[c], low)], wide + 1
+        if wide:
+            ends[c] = [(v << 8 - wide) | (v << 8 - wide) >> wide for v in ends[c]]
+    short = (0,) if parts == 1 else (0, BC7_SHORT_TWO[division]) if parts == 2 else (0, *(t[division] for t in BC7_SHORT_THREE))
+    of_colour = of_alpha = [BC7_PICKS[first][take(first - (i in short))] for i in range(16)]
+    if second:
+        of_alpha = [BC7_PICKS[second][take(second - (i == 0))] for i in range(16)]
+    if other:
+        of_colour, of_alpha = of_alpha, of_colour
+    out = []
+    for i in range(16):
+        part = 0 if parts == 1 else BC7_TWO[division] >> i & 1 if parts == 2 else BC7_THREE[division] >> 2 * i & 3
+        px = [((64 - w) * e[2 * part] + w * e[2 * part + 1] + 32) >> 6 for e, w in zip(ends, (of_colour[i],) * 3 + (of_alpha[i],))]
+        if swap:
+            px[swap - 1], px[3] = px[3], px[swap - 1]
+        out.append(tuple(px))
+    return out
 
 
 def bc7_encode(rgba, w, h):
@@ -468,12 +538,13 @@ def bc7_encode(rgba, w, h):
 
 
 def bc7_decode(data, w, h):
-    """`w` x `h` RGBA bytes of mode 6 blocks (a block of another mode stays clear)."""
+    """`w` x `h` RGBA bytes of the blocks (one of no mode there is stays clear)."""
     bw = (w + 3) // 4
-    out = bytearray(w * h * 4)
+    out, seen = bytearray(w * h * 4), {}
     for by in range((h + 3) // 4):
         for bx in range(bw):
-            vals = bc7_values(data[(by * bw + bx) * 16:(by * bw + bx) * 16 + 16])
+            block = bytes(data[(by * bw + bx) * 16:(by * bw + bx) * 16 + 16])
+            vals = seen[block] if block in seen else seen.setdefault(block, bc7_values(block))
             for j in range(4):
                 for i in range(4):
                     if vals and by * 4 + j < h and bx * 4 + i < w:
@@ -563,7 +634,7 @@ def _one_level(bntx, name, fmt=BC4_UNORM):
 
 
 def read_picture(bntx, name, fmt=BC4_UNORM):
-    """(width, height, bytes) of a picture of the layout: one byte a pixel (BC4) or RGBA (BC7, its mode 6 blocks)."""
+    """(width, height, bytes) of a picture of the layout: one byte a pixel (BC4) or RGBA (BC7)."""
     w, h, bh, at, size, block = _one_level(bntx, name, fmt)
     linear = from_block_linear(bntx[at:at + size], (w + 3) // 4 * block, (h + 3) // 4, bh)
     return w, h, (bc7_decode if fmt == BC7_SRGB else bc4_decode)(linear, w, h)
@@ -578,13 +649,36 @@ def put_picture(bntx, name, draw, fmt=BC4_UNORM):
     bntx[at:at + size] = to_block_linear(blocks, (w + 3) // 4 * block, (h + 3) // 4, bh)
 
 
-def picture_like(bntx, like, number, large=False, draw=None, rim=False, key=False, clear=False):
+def recoloured(bntx, name, change):
+    """The bytes of the picture `name` in other colours: change((r, g, b), 0 to 255) gives the new one, how solid a pixel is stays. A block
+    it changes nothing of stays the game's, bit for bit."""
+    w, h, bh, at, size, block = _one_level(bntx, name, BC7_SRGB)
+    row, rows = (w + 3) // 4 * block, (h + 3) // 4
+    out, blocks, colours = bytearray(from_block_linear(bntx[at:at + size], row, rows, bh)), {}, {}
+    for i in range(0, len(out), 16):
+        was = bytes(out[i:i + 16])
+        if was not in blocks:
+            blocks[was], px = was, bc7_values(was)
+            if px and any(p[3] for p in px):
+                # (a clear pixel gets the colour of the most solid one: both then lie better on the one line of colours mode 6 has)
+                solid = max(px, key=lambda p: p[3])
+                new = []
+                for p in px:
+                    c = (p if p[3] else solid)[:3]
+                    new.append((*(colours[c] if c in colours else colours.setdefault(c, tuple(change(c)))), p[3]))
+                if any(abs(a - b) > 1 for p, n in zip(px, new) if p[3] for a, b in zip(p, n)):
+                    blocks[was] = bc7_block(new)
+        out[i:i + 16] = blocks[was]
+    return to_block_linear(out, row, rows, bh)
+
+
+def picture_like(bntx, like, number, large=False, draw=None, rim=False, key=False, clear=False, part=ICON_PART):
     """The bytes of a new picture of the size and format of the picture `like`: entry `number`'s icon, or (large) its
     row_preview with its sign, or (draw: strip, card) that drawing with the sign `number`, which no entry has to do with, or (key) key_sign with
     that sign, in BC5: the sign's block is clear there too, as its second half, the alpha's, is zeros but for a number no pixel picks; clear: such a
     one with nothing on it but the sign. An icon is
     white with the drawing as its alpha: a BC4 one is its alpha alone, a BC5 one white and alpha, as the menu's own icons of those
-    formats are; rim: one in colour has a dark rim (rimmed_icon)."""
+    formats are; rim: one in colour has a dark rim (rimmed_icon); part: how large it is in the picture (icon)."""
     found = textures(bntx).get(like)
     fmt = found[0] if found else 0
     if (large or draw) and fmt != BC7_SRGB or (key or clear) and fmt != BC5_UNORM or fmt not in (BC4_UNORM, BC5_UNORM, BC7_SRGB):
@@ -605,9 +699,9 @@ def picture_like(bntx, like, number, large=False, draw=None, rim=False, key=Fals
         blocks = bc7_encode(row_preview(number, w, h), w, h)
         blocks = (sign(ROW_SIGN + number) if number else blocks[:16]) + blocks[16:]
     elif rim and fmt == BC7_SRGB and min(w, h) > 4 * RIM:
-        blocks = bc7_encode(rimmed_icon(number, w, h), w, h)
+        blocks = bc7_encode(rimmed_icon(number, w, h, part), w, h)
     else:
-        alpha = icon(number, w, h)
+        alpha = icon(number, w, h, part)
         if fmt == BC7_SRGB:
             blocks = bc7_encode(b"".join(b"\xff\xff\xff" + bytes((a,)) for a in alpha), w, h)
         else:

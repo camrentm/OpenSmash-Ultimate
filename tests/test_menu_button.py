@@ -15,8 +15,10 @@
     not know left as it is;
   - whole starts, Modded and Vanilla (mods.apply, mods.play_vanilla), with the real ARCropolis and without, over a
     made-up game (a RomFS with a data.arc of two files): what the game then reads, and what is left without the switch."""
+import hashlib
 import json
 import os
+import random
 import struct
 import sys
 import tempfile
@@ -120,8 +122,30 @@ class ColourBlocks(unittest.TestCase):
         got = mb.bc7_values(mb.bc7_block(px))
         self.assertLessEqual(max(abs(x - y) for g, p in zip(got, px) for x, y in zip(g, p)), 10)
 
-    def test_another_mode_is_not_read(self):
-        self.assertIsNone(mb.bc7_values(bytes([0x20]) + bytes(15)))
+    def test_every_mode_is_read(self):
+        """Blocks of chance, 300 of each mode, as the renderer's own reader (ssbu-recomp/runtime/tex_decode.c) gives their pixels: its result
+        is kept as a hash. A block of no mode is not read."""
+        chance, got = random.Random(7), hashlib.sha1()
+        for mode in range(8):
+            for _ in range(300):
+                block = bytearray(chance.getrandbits(8) for _ in range(16))
+                block[0] = block[0] >> (mode + 1) << (mode + 1) | 1 << mode
+                got.update(bytes(v for px in mb.bc7_values(bytes(block)) for v in px))
+        self.assertEqual(got.hexdigest(), '3db5ad8ca35ecdd43dad5c868ba51fbd93f17160')
+        self.assertIsNone(mb.bc7_values(bytes(16)))
+
+    def test_an_edge_is_kept(self):
+        """A drawing in the shape of another: that one's edge, a clear first block, the mark inside with room around it."""
+        w, h = 128, 200
+        for left in (True, False):
+            alpha = bytes(255 if (x > (h - y) * 0.2 if left else x < w - y * 0.25) else 0 for y in range(h) for x in range(w))
+            got = mb.cut(w, h, alpha)
+            differ = [(i % w, i // w) for i in range(w * h) if got[i * 4 + 3] != alpha[i]]
+            self.assertEqual(any(got[(y * w + x) * 4 + 3] for y in range(4) for x in range(4)), False)
+            self.assertEqual(bool(differ), not left)   # (a shape that is solid there has that one corner round)
+            self.assertTrue(all(x < mb.CORNER and y < mb.CORNER for x, y in differ))
+            lit = [i for i in range(w * h) if got[i * 4] > 128]
+            self.assertTrue(lit and all(alpha[i + k] for i in lit for k in (-6, 6)))
 
     def test_preview(self):
         n = 96
