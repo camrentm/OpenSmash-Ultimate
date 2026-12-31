@@ -36,6 +36,11 @@ public sealed partial class MainWindow
         if (string.IsNullOrEmpty(LevelAsked)) Environment.SetEnvironmentVariable("SSBU_MENU_LEVEL", OneProgram ? "1" : null);
     }
 
+    // Host and Join, also from their page in a running game, start the game anew, and that one goes to its room screen by itself with the
+    // main menu's own places (runtime/hle_rooms.c, which has the same conditions).
+    static readonly bool RoomsAsked = !(Environment.GetEnvironmentVariable("SSBU_ROOMS_GO") ?? "").StartsWith('0');
+    bool RoomScreenComes() => RoomsAsked && (string.IsNullOrEmpty(LevelAsked) ? OneProgram : LevelAsked == "1");
+
     IReadOnlyDictionary<string, string>? WithPages(IReadOnlyDictionary<string, string>? environment)
     {
         PagesEnd(); (_afterGame, _endAsked, _playedAs) = ("", false, PlayedAs());

@@ -25,6 +25,28 @@ static class InGameChecks
         if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the pages in the game:\n" + string.Join("\n", Failed));
     }
 
+    // (what Host and Join say about the way to the room screen: the game goes there by itself, or the player does)
+    static void RoomLines(Place p, Action frame)
+    {
+        string Says(string menu, string tile)
+        {
+            var all = typeof(ClassicSurface).GetMethod("RoomMenuOf", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            object panel = Activator.CreateInstance(all.ReturnType, ["vanilla", "", "", "", Array.CreateInstance(all.ReturnType.GetProperty("Items")!.PropertyType.GetElementType()!, 0), "", -1])!;
+            var menus = Array.CreateInstance(all.ReturnType, 1); menus.SetValue(panel, 0);
+            object made = all.Invoke(p.S, [menu, menus])!;
+            foreach (object item in (Array)made.GetType().GetProperty("Items")!.GetValue(made)!)
+                if ((string)item.GetType().GetProperty("Id")!.GetValue(item)! == tile) return string.Join("|", item.GetType().GetProperties().Where(x => x.PropertyType == typeof(string)).Select(x => (string?)x.GetValue(item)));
+            return "";
+        }
+        var before = p.S.RoomScreenComes; frame();
+        foreach (bool comes in new[] { false, true })
+        {
+            p.S.RoomScreenComes = () => comes; string host = Says("vanilla/room", "play:room:host"), join = Says("vanilla/room/code", "play:room:go");
+            Check(host.Contains(comes ? "After the title screen, pick Create a Room." : "Local Wireless > Create a Room.") && join.Contains(comes ? "After the title screen, pick Rooms List." : "Local Wireless > Rooms List."), comes ? "Host and Join say what to pick where the game goes to its room screen by itself" : "and the way there where it does not", host + " " + join);
+        }
+        p.S.RoomScreenComes = before;
+    }
+
     static MemoryMappedViewAccessor Memory(GamePages pages, out IDisposable held)
     {
         string name = pages.Name.Split('|')[0];
@@ -132,6 +154,7 @@ static class InGameChecks
             p.S.SetNews([new Notice { Id = "one", Title = "A made-up post", Text = "Some words." }, new Notice { Id = "two", Title = "Another", Text = "A few more." }]); p.S.Navigate("news"); Frame(); Frame(); NoBar("News with posts"); Shot(memory, $"posts-{W}x{H}", W, H); p.S.Activate("news:0"); Frame(); Frame(); NoBar("a post"); Shot(memory, $"post-{W}x{H}", W, H);
             Key(27); Check(p.S.CurrentView == "news", "back from a post is the news", p.S.CurrentView); p.S.SetNews([]);
             p.S.Navigate("settings"); foreach (int tab in Enumerable.Range(0, ((Array)p.Get("_settingsTabs")).Length)) { p.S.Activate("tab:" + tab); Frame(); Frame(); NoBar("settings " + tab); Shot(memory, $"settings-{tab}-{W}x{H}", W, H); }
+            RoomLines(p, Frame);
             p.S.Navigate("play"); Frame(); p.S.OpenRoomMenu("vanilla"); Frame(); Key(27); Check(p.S.CurrentView == "play" && (string)p.Get("_playOpen") == "vanilla", "a room opened from Vanilla goes back to Vanilla", p.S.CurrentView + p.Get("_playOpen")); Shot(memory, $"vanilla-{W}x{H}", W, H); Key(27); Key(27); Check(p.S.CurrentView == "hub" && Chosen() == "home:play", "and at last to the menu", p.S.CurrentView);
             asked.Clear(); if (p.S.GameWants.Count == 0) { Key(27); Check(asked.SequenceEqual(["game:back"]), "back on the menu goes to the game", string.Join(",", asked)); }
             asked.Clear(); p.S.GameWants.Add("mods"); Click("nav:back"); Check(p.S.HasPrompt && asked.Count == 0, "after a change that needs it the menu asks about a restart"); p.S.Activate("modal:yes"); Check(asked.Contains("game:again"), "and restarts", string.Join(",", asked)); p.S.GameWants.Clear();

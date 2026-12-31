@@ -15,6 +15,10 @@ public sealed partial class ClassicSurface
     static string WayInto(string menu) => menu.EndsWith("/code") ? "play:room:join" : PanelOf(menu) == "hdr" ? "hdr:room" : "play:" + PanelOf(menu) + ":room";
     static string MenuKind(string menu) => menu.EndsWith("/code") ? "join" : menu.EndsWith("/room") ? "room" : menu;
 
+    /// <summary>the game that Host or Join starts goes to its room screen by itself (MainWindow.InGame.cs, runtime/hle_rooms.c): the player
+    /// need not look for it</summary>
+    internal Func<bool> RoomScreenComes = () => false;
+
     PlayMenu? MenuOf(string id, PlayMenu[] menus) => RoomMenuOf(id, menus) is { } menu ? WhileShut(menu) : null;   // (ShaderProgress.cs)
     PlayMenu? RoomMenuOf(string id, PlayMenu[] menus)
     {
@@ -31,7 +35,7 @@ public sealed partial class ClassicSurface
             [
                 code,
                 new("play:room:paste", "Paste code", "A whole message with the code in it works too.", On: on),
-                new("play:room:go", "Join", "In the game: Local Wireless > Rooms List.", On: on),
+                new("play:room:go", "Join", RoomScreenComes() ? "After the title screen, pick Rooms List." : "In the game: Local Wireless > Rooms List.", On: on),
             ]);
         }
         // (the line under the two is about the one that is chosen)
@@ -39,7 +43,7 @@ public sealed partial class ClassicSurface
         string trust = UiLocaleText("Send it only to people you trust: it holds your internet address.");
         return new(id, "Private room", "", join ? "Your friend gets the code when they host." : "The game copies your room code when it starts.", RoomLooking ? [doing, stop] :
         [
-            new("play:room:host", "Host", "In the game: Local Wireless > Create a Room.", true, on),
+            new("play:room:host", "Host", RoomScreenComes() ? "After the title screen, pick Create a Room." : "In the game: Local Wireless > Create a Room.", true, on),
             new("play:room:join", "Join", "Type or paste your friend's room code.", true, on),
         ], join ? same : same != "" ? trust + "\n" + UiLocaleText(same) : trust);
     }
