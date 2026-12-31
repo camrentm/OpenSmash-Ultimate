@@ -29,8 +29,9 @@ sealed class GamePages : IDisposable
     /// <summary>SSBU_PAGES for the game that starts</summary>
     public string Name { get; }
 
-    /// <summary>the game that runs can open its own screens for a page (Order.GameScreen). Where it can't, the rows for them are left out</summary>
-    public bool GameScreens { get; set; } = true;
+    /// <summary>the game that runs can open one of its own screens for the page it just opened (Order.GameScreen): it says so before each
+    /// Open, and only for a page opened from its tile in Options. Where it can't, the rows for them are left out</summary>
+    public unsafe bool GameScreens => !_gone && *(uint*)(_at + 40) != 0;
 
     /// <summary>null where it can't be had: the game then has its own settings menu, as without a launcher</summary>
     public static GamePages? Create()
