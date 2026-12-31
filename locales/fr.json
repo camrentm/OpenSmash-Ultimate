@@ -2173,6 +2173,8 @@
     "Voices": "Voix",
     "The same level as in Options > Sound.": "Le même niveau que dans Options > Son.",
     "OpenSmash is already open.": "OpenSmash est déjà ouvert.",
-    "It is running behind the game. Close the game, then open OpenSmash again.": "Il tourne derrière le jeu. Fermez le jeu, puis rouvrez OpenSmash."
+    "It is running behind the game. Close the game, then open OpenSmash again.": "Il tourne derrière le jeu. Fermez le jeu, puis rouvrez OpenSmash.",
+    "Menu Rumble": "Vibration des menus",
+    "The same switch as in the game's own controls.": "Le même réglage que dans les commandes du jeu."
   }
 }

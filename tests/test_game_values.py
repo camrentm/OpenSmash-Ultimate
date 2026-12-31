@@ -1,4 +1,4 @@
-"""The levels of the game's music, effects and voices for the launcher's page (runtime/hle_game_values.c): run against a made-up game whose
+"""The levels of the game's music, effects and voices and its menus' rumble for the launcher's pages (runtime/hle_game_values.c): run against a made-up game whose
 sound settings, options and functions lie where the real one has them. No game files needed: how the real one sounds is not tried here."""
 from pathlib import Path
 import os
@@ -17,7 +17,10 @@ HARNESS = r'''
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-typedef uint64_t u64; typedef uint32_t u32; typedef uint8_t u8;
+typedef uint64_t u64; typedef uint32_t u32; typedef uint8_t u8; typedef int LONG;
+#define MemoryBarrier() ((void)0)
+static LONG InterlockedCompareExchange(volatile LONG *at, LONG to, LONG from) { LONG was = *at; if (was == from) *at = to; return was; }
+enum { PAGES_VALUE_MUSIC, PAGES_VALUE_EFFECTS, PAGES_VALUE_VOICES, PAGES_VALUE_MENU_RUMBLE, PAGES_VALUES };
 typedef union { u64 d[2]; float f[4]; } V128;
 typedef struct { u64 x[31], sp; V128 v[32]; } Cpu;
 typedef void FrameHookFn(Cpu *c, const u64 args[8], void *ctx);
@@ -35,6 +38,24 @@ static u8 *must(u64 a) { u8 *p = at_(a); if (!p) { printf("a wrong address %llx\
 static u8 ld8(u64 a) { return *must(a); }
 static void st8(u64 a, u8 v) { *must(a) = v; }
 static void st64(u64 a, u64 v) { memcpy(must(a), &v, 8); }
+static void st32(u64 a, u32 v) { memcpy(must(a), &v, 4); }
+/* the save's file, only the part that matters: what hle_fs.c does with the real one is tools/dev/fstest.c's */
+enum { PART = 0x3c6097 };
+static u8 file[14];
+static LONG saves;
+static int file_way = 1, reads, writes;
+static const char *file_why = "";
+LONG system_saves(void) { return saves; }
+int system_save_bytes(u64 at, const u8 *had, u8 *bytes, u32 n, const char **why) {
+    if (at != PART || n != sizeof file) { printf("a wrong place in the file\n"); return -1; }
+    *why = file_why;
+    if (had) writes++; else reads++;
+    if (file_way <= 0) return file_way;
+    if (!had) memcpy(bytes, file, n);
+    else if (memcmp(file, had, n)) { *why = "something else has changed it"; return -1; }
+    else memcpy(file, bytes, n);
+    return 1;
+}
 static void stf(u64 a, float v) { memcpy(must(a), &v, 4); }
 static float ldf(u64 a) { float v; memcpy(&v, must(a), 4); return v; }
 static int kernel_read64(u64 a, u64 *out) { u8 *p = at_(a); if (p) memcpy(out, p, 8); return p != NULL; }
@@ -42,7 +63,7 @@ static FrameHookFn *at_end; static int hooks;
 static int frame_hook_add(int point, int order, FrameHookFn *b, FrameHookFn *a, void *ctx) { (void)point; (void)order; (void)b; (void)ctx; at_end = a; hooks++; return 1; }
 static u64 missing;
 int rt_is_function(u64 a) { return a != missing; }
-static int now_[3], can_[3], want_[3] = {-1, -1, -1};
+static int now_[4], can_[4], want_[4] = {-1, -1, -1, -1};
 static void pages_value_now(int w, int now, int can) { now_[w] = now; can_[w] = can; }
 static int pages_value_asked(int w) { int v = want_[w]; want_[w] = -1; return v; }
 static void rt_call(Cpu *c, u64 fn);
@@ -78,6 +99,7 @@ int main(int argc, char **argv) {
     st64(OPTIONS_KEPT, A); st64(A, B); st64(B + 0x78, C); st64(C, D); st64(D, KEPT);
     st8(KEPT, 1); st8(KEPT + 0x67, 1);
     rt_module_main.build_id = "@KNOWN@";
+    for (int i = 0; i < 14; i++) file[i] = ld8(KEPT + 0x67 + i);
     int a = 0, b = 0, v = 0;
     for (char **w = argv + 1; *w; w++) {
         if (!strcmp(*w, "old")) rt_module_main.build_id = "00";
@@ -92,6 +114,22 @@ int main(int argc, char **argv) {
         else if (!strcmp(*w, "astray")) st64(C, 0x1234);
         else if (!strcmp(*w, "read")) st64(C, D);
         else if (!strcmp(*w, "zero")) for (int s = 0; s < 3; s++) for (int k = 0; k < 3; k++) { level(s, k, 0); kept(s, k, 0); }
+        else if (!strcmp(*w, "empty")) for (int s = 0; s < 3; s++) for (int k = 0; k < 3; k++) level(s, k, 0);   /* (as at each start of the real one) */
+        else if (!strcmp(*w, "screen")) for (int s = 0; s < 3; s++) for (int k = 0; k < 3; k++) level(s, k, ld8(KEPT + 0x6a + 4 * s + k));   /* (its Sound screen is opened) */
+        else if (!strcmp(*w, "load")) game_values_save_seen(KEPT, 0x3c6030, 0x100, 0);
+        else if (!strcmp(*w, "saves")) { saves++; for (int i = 0; i < 14; i++) file[i] = ld8(KEPT + 0x67 + i); }
+        else if (!strcmp(*w, "oldsave")) saves++;   /* (a save that was on its way with what was before) */
+        else if (!strcmp(*w, "busy")) file_way = 0;
+        else if (!strcmp(*w, "free")) file_way = 1;
+        else if (!strcmp(*w, "shut")) { file_way = -1; file_why = "it could not be opened"; }
+        else if (!strcmp(*w, "read_to")) game_values_save_seen(HEAP + 0x800, 0x424000, 0x100, 0);
+        else if (!strcmp(*w, "written_from")) game_values_save_seen(HEAP + 0x900, 0x424090, 8, 1);
+        else if (!strcmp(*w, "elsewhere")) game_values_save_seen(HEAP + 0xa00, 0x424093, 8, 1);
+        else if (sscanf(*w, "byte%x=%d", &a, &v) == 2) st8(HEAP + a, (u8)v);
+        else if (sscanf(*w, "option%x=%d", &a, &v) == 2) st8(KEPT + a, (u8)v);
+        else if (sscanf(*w, "file%d=%d", &a, &v) == 2) file[a] = (u8)v;
+        else if (!strcmp(*w, "rumble")) printf("rumble %d%s/%d\n", now_[3], can_[3] ? "" : "-", ld8(KEPT + 0x67));
+        else if (!strcmp(*w, "file")) { printf("file"); for (int i = 0; i < 14; i++) printf(" %d", file[i]); printf(" reads %d writes %d\n", reads, writes); }
         else if (!strcmp(*w, "nan")) level(1, 1, NAN);
         else if (!strcmp(*w, "deaf")) deaf = 1;
         else if (sscanf(*w, "level%d.%d=%d", &a, &b, &v) == 3) level(a, b, (float)v);
@@ -170,6 +208,70 @@ class GameValues(unittest.TestCase):
                 self.assertEqual(log.count(f"[values] the game's levels are not known yet: {why}\n"), 1, log)
         out, log = self.go('zero', 'install', 4000, 'say')
         self.assertEqual(out[0], '0-/0/0 0-/0/0 0-/0/0 calls 0')
+
+    def test_from_the_start(self):
+        """The game's own sets are empty until its Sound screen is opened: the levels are the save's then, and the first one set fills them, also where
+        it is 0, which the game's function would take for the one that is there."""
+        out, log = self.go('empty', 'install', 60, 'say', 'ask1=0', 1, 'say', 'ask0=65', 1, 'say', 60, 'say')
+        self.assertEqual(out, ['70/0/70 12/0/12 61/0/61 calls 0', '70/70/70 0/0/0 61/61/61 calls 1', '65/65/65 0/0/0 61/61/61 calls 2', '65/65/65 0/0/0 61/61/61 calls 2', 'hooks 1'])
+        self.assertIn("[values] the game's levels: music 70, effects 12, voices 61 (the save's: the game has not filled its own yet)\n", log)
+        self.assertNotIn('changed by the game', log)
+        out, log = self.go('empty', 'install', 60, 'screen', 60, 'say', 'level0.0=0', 'level0.1=0', 'level0.2=0', 60, 'say')
+        self.assertEqual(out[:2], ['70/70/70 12/12/12 61/61/61 calls 0', '0/0/70 0/0/12 0/0/61 calls 0'])   # (all three down there: the other sets are not, so it is filled)
+        for wrong in ('kept0.0=101', 'option69=3', 'option67=2'):
+            out, log = self.go('empty', wrong, 'install', 4000, 'ask0=10', 1, 'say')
+            self.assertTrue(out[0].startswith('0-/0/') and out[0].endswith('calls 0'), out)
+            self.assertIn("not known yet: the options of the save have other ones\n", log)
+
+    def test_the_menus_rumble(self):
+        out, log = self.go('install', 12, 'rumble', 60, 'rumble', 'ask3=0', 1, 'rumble', 120, 'file', 'option67=1', 90, 'rumble', 'ask3=7', 1, 'rumble', 'say')
+        self.assertEqual(out[:4], ['rumble 0-/1', 'rumble 1/1', 'rumble 0/0', 'file 0 0 0 70 12 61 0 50 60 70 0 1 2 100 reads 1 writes 1'])
+        self.assertEqual(out[4:6], ['rumble 1/1', 'rumble 1/1'])
+        self.assertTrue(out[6].endswith('calls 0'))
+        self.assertIn("[values] menu rumble: 0, was 1 (from the launcher's page)\n", log)
+        self.assertIn('[values] menu rumble: 1, was 0 (changed by the game)\n', log)
+        self.assertEqual(self.go('silent', 'install', 60, 'ask3=0', 1, 'rumble')[0][0], 'rumble 0/0')   # (it needs no sound)
+        self.assertEqual(self.go('install', 60, 'option67=9', 6, 'ask3=0', 1, 'rumble')[0][0], 'rumble 0-/9')
+
+    def test_into_the_saves_file(self):
+        was, now = '1 0 0 70 12 61 0 50 60 70 0 1 2 100', '1 0 0 45 12 61 0 50 60 70 0 1 2 100'
+        out, log = self.go('load', 'install', 60, 300, 'file', 'ask0=65', 30, 'ask0=45', 30, 'file', 120, 'file', 600, 'file')
+        self.assertEqual(out[:4], [f'file {was} reads 0 writes 0', f'file {was} reads 0 writes 0', f'file {now} reads 1 writes 1', f'file {now} reads 1 writes 1'])   # (once, when it rests)
+        self.assertEqual(log.count("[values] the save's file has them: music 45, effects 12, voices 61, menu rumble 1\n"), 1, log)
+        # put back before it was written: nothing to write; after that: written once more
+        self.assertEqual(self.go('install', 60, 'ask0=65', 12, 'ask0=70', 300, 'file')[0][0], f'file {was} reads 0 writes 0')
+        self.assertEqual(self.go('install', 60, 'ask0=65', 120, 'ask0=70', 120, 'file')[0][0], f'file {was} reads 2 writes 2')
+        # the game saved first, a save that did not have it yet, and one of the game's afterwards
+        out, log = self.go('install', 60, 'ask0=45', 6, 'saves', 120, 'file')
+        self.assertEqual(out[0], f'file {now} reads 1 writes 0')
+        self.assertIn('menu rumble 1 (by the game\'s own save)\n', log)
+        out, log = self.go('install', 60, 'ask0=45', 120, 'file3=70', 'oldsave', 120, 'file', 'saves', 120, 'file')
+        self.assertEqual(out[:2], [f'file {now} reads 2 writes 2', f'file {now} reads 3 writes 2'])
+        self.assertEqual(log.count("the save's file has them"), 1, log)
+
+    def test_the_file_is_not_for_it(self):
+        out, log = self.go('install', 60, 'busy', 'ask0=45', 300, 'file', 'free', 120, 'file')
+        self.assertTrue(out[0].endswith('writes 0') and out[1].endswith('writes 1'), out)
+        _, log = self.go('install', 60, 'busy', 'ask0=45', 6000)
+        self.assertEqual(log.count("the save's file does not have them yet"), 1, log)
+        for words, why in ((['shut'], 'it could not be opened'), (['file9=71'], 'it has other options than the game loaded'), (['file0=0'], 'it has other options than the game loaded')):
+            with self.subTest(words):
+                out, log = self.go('load', 'install', 60, *words, 'ask0=45', 600, 'file', 'ask0=40', 600, 'say')
+                self.assertTrue(out[0].endswith('reads 1 writes 0'), out)
+                self.assertTrue(out[1].startswith('40/40/40 '), out)   # (in memory all the same)
+                self.assertEqual(log.count(f"[values] not written into the save's file: {why}. The game's next save has them\n"), 1, log)
+        # (the language there may be another one than the game was given)
+        self.assertTrue(self.go('load', 'install', 60, 'file1=5', 'ask0=45', 120, 'file')[0][0].startswith('file 1 5 0 45 '))
+
+    def test_looking_for_the_brightness(self):
+        words = ('read_to', 'elsewhere', 'byte892=50', 'install', 60, 300, 'byte892=55', 60, 'written_from', 'written_from', 'byte902=60', 60)
+        _, log = self.go(*words, SSBU_GAME_VALUES='log')
+        told = [x.split('brightness: ')[1] for x in log.splitlines() if x.startswith('[values] brightness: ')]
+        self.assertEqual(len(told), 3, log)
+        self.assertTrue(told[0].startswith('read to 100892: 50 of ') and told[0].endswith('no whole save round the options'), told)
+        self.assertTrue(told[1].startswith('read to 100892: 55 of '), told)
+        self.assertIn('; written from 100902: 60 of ', told[2])
+        self.assertNotIn('brightness', self.go(*words)[1])
 
     def test_no_sound_to_set(self):
         for word in ('silent', 'nomixer'):

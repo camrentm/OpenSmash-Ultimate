@@ -24,7 +24,7 @@ public sealed partial class ClassicSurface
         "page:layout" or "screen:controls" => "pad", "page:sticks" => "opt:stick", "page:keys" => "opt:keys", "screen:brightness" => "opt:sun", "screen:online" => "person",   // (OptionsPages.cs)
         "arena_about" => "arena", "arena_progress" or "arena_update" => "get", "arena_remove" => "bin", "arena_cancel" => "cancel",
         "arena:record_ranked" => "arena", "arena:record_rooms" => "opt:online", "arena:record_local" => "opt:drive", "arena:stage_bg" => "opt:display", "arena:shader_load" or "arena:shader_wait" => "opt:spark",
-        "arena:complete_save" => "opt:key", "arena:trigger_threshold" => "opt:meter", "arena:rumble" => "opt:sound",
+        "arena:complete_save" => "opt:key", "arena:trigger_threshold" => "opt:meter", "arena:rumble" or GameRumble => "opt:sound",
         "arena:gc_switch" => "pad", "arena:repair_files" => "opt:wrench", "arena:delete_shaders" => "opt:spark",
         _ => "note",
     };

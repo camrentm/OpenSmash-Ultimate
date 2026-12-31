@@ -935,7 +935,8 @@ static const char *data_root(char *out, size_t n, const char *leaf) {   /* nativ
  * On the console nothing the game writes to its save is kept until nn::fs::Commit, and a
  * commit is all or nothing: a crash or power cut mid-save leaves the last committed save.
  * Here, as in ssbu-recomp (runtime/nnfs.c):
- *   - save/<user> holds the committed save. Only a commit writes there.
+ *   - save/<user> holds the committed save. Only a commit writes there, and system_save_bytes: a few
+ *     bytes of system_data.bin in place, while no save is on its way.
  *   - Mounting makes the working folder save/<user>.work.<process id>. A file is copied
  *     there the first time it is opened for writing; new files and folders are made there;
  *     deletions are remembered (tombstones). Every open, listing and query sees the working
@@ -1599,10 +1600,15 @@ static u32 save_rel(struct Mount *m, const char *rest, char *rel, size_t n) {
     return rel_path(rel, n, rest) ? 0 : R_PATH_NOT_FOUND;
 }
 
+/* The system save the game opened last: its folder (save/<user>) and its place in there; with jlock held. */
+static char system_root[512], system_rel[512];
+static volatile LONG saves_committed;   /* (by this process) */
+
 static u32 save_open(struct Mount *m, const char *rest, Handle *h) {
     char rel[512], path[1024], w[1024];
     u32 r = save_rel(m, rest, rel, sizeof rel);
     if (r) return r;
+    if (h->system_save) { snprintf(system_root, sizeof system_root, "%s", m->root); snprintf(system_rel, sizeof system_rel, "%s", rel); }
     if (view(m, rel, path, sizeof path) != 1) return R_PATH_NOT_FOUND;
     if (h->mode & OPEN_WRITE) {   /* copy-on-write: a committed file is never opened for writing (one already open for
                                    * reading keeps reading the committed copy, without this handle's writes) */
@@ -1729,6 +1735,7 @@ int skyline_provides(const char *path);
 void select_screen_install(void);   /* (hle_select_screen.c) */
 void rooms_go_install(void);        /* (hle_rooms.c) */
 void game_values_install(void);     /* (hle_game_values.c) */
+void game_values_save_seen(u64 memory, u64 offset, u64 size, int written);   /* (likewise: a part of the system save, read to there or written from there) */
 #ifdef _WIN32
 void rb_map_install(void);   /* (hle_rb_map.c) */
 #else
@@ -1815,6 +1822,53 @@ HLE(_ZN2nn2fs6CommitEPKc) {
     int saved = !c->x[0] && m->kind == M_SAVE;
     LeaveCriticalSection(&jlock);
     if (saved) language_committed();
+    if (saved) InterlockedIncrement(&saves_committed);
+}
+
+/* A few bytes of the committed system_data.bin, for options of the game's that are set from the launcher's page and that the game
+ * itself would only write with its next save (hle_game_values.c). `had` NULL: the file's are read into `bytes`; else `bytes` go there
+ * if the file has exactly `had` now. The file has no checksum: the launcher's complete save changes it too (CompleteSave.cs).
+ * They are written in place, by one write inside one sector of the disk, so a process that ends meanwhile leaves the old ones or the
+ * new ones, and never a file half written. Not flushed: a power cut within seconds can bring the old ones back.
+ * 1 done; 0 not now (no save there yet, or one on its way: a commit would put its own file over this one); -1 never, and *why. */
+LONG system_saves(void) { return saves_committed; }
+int system_save_bytes(u64 at, const u8 *had, u8 *bytes, u32 n, const char **why) {
+    enum { SYSTEM_SAVE_FORMAT = 0x1b, SECTOR = 512, MOST = 32 };   /* (13.0.5's, at + 4; the file's own size is at + 0) */
+    char path[1024], work[1024], marker[540];
+    u8 now[MOST];
+    u32 head[2];
+    LARGE_INTEGER size;
+    int r = 0;
+    *why = "";
+    if (!n || n > MOST || at % SECTOR + n > SECTOR) { *why = "not a place for it"; return -1; }
+    ready();
+    if (!TryEnterCriticalSection(&jlock)) return 0;   /* (the game's thread does not wait for a save) */
+    if (!system_root[0]) { LeaveCriticalSection(&jlock); return 0; }
+    snprintf(path, sizeof path, "%s.work.%lu", system_root, (unsigned long)GetCurrentProcessId());
+    join(work, sizeof work, path, system_rel);
+    join(path, sizeof path, system_root, system_rel);
+    snprintf(marker, sizeof marker, "%s.commit", system_root);
+    SaveLock l = lock_saves(system_root);
+    if (saves_locked(l) && absent(marker) && absent(work) && !absent(path)) {
+        r = -1;
+        if (had) not_read_only(path);
+        HANDLE f = CreateFileA(path, GENERIC_READ | (had ? GENERIC_WRITE : 0), SHARE_ALL, NULL, OPEN_EXISTING, 0, NULL);
+        if (f == INVALID_HANDLE_VALUE) *why = "it could not be opened";
+        else if (!GetFileSizeEx(f, &size) || size.QuadPart != LANGUAGE_SAVE_FILE_SIZE || !pread_all(f, 0, head, sizeof head) ||
+                 head[0] != LANGUAGE_SAVE_FILE_SIZE || head[1] != SYSTEM_SAVE_FORMAT || !pread_all(f, at, now, n)) *why = "it is not laid out as this knows it";
+        else if (!had) { memcpy(bytes, now, n); r = 1; }
+        else if (memcmp(now, had, n)) *why = "something else has changed it";
+        else {
+            OVERLAPPED o = {0};
+            DWORD put = 0;
+            o.Offset = (DWORD)at;
+            if (WriteFile(f, bytes, n, &put, &o) && put == n) r = 1; else *why = "it could not be written";
+        }
+        if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+    }
+    unlock_saves(l);
+    LeaveCriticalSection(&jlock);
+    return r;
 }
 
 /* ---- queries --------------------------------------------------------------------- */
@@ -1947,6 +2001,7 @@ static void system_save_language(u64 total, i64 offset, u8 *buf, u64 size) {
 }
 
 static void system_save_written(Handle *h, u64 offset, const u8 *data, u64 size) {
+    if (file_size(h) == LANGUAGE_SAVE_FILE_SIZE) game_values_save_seen(H2G(data), offset, size, 1);
     if (offset > LANGUAGE_SAVE_OFFSET || LANGUAGE_SAVE_OFFSET - offset >= size || file_size(h) != LANGUAGE_SAVE_FILE_SIZE) return;
     InterlockedExchange(&language_put, data[LANGUAGE_SAVE_OFFSET - offset]);
 }
@@ -1971,6 +2026,7 @@ static u64 read_at(Handle *h, i64 offset, void *buf, u64 size) {
     }
     int ok = h->host ? pread_all(h->host, (u64)offset, buf, size) : rom_read(h->offset + (u64)offset, buf, size);
     if (ok && h->system_save && !(h->mode & OPEN_WRITE)) system_save_language(total, offset, buf, size);
+    if (ok && h->system_save && total == LANGUAGE_SAVE_FILE_SIZE) game_values_save_seen(H2G(buf), (u64)offset, size, 0);
     /* Costume inference reads headers, not pixels: only a full load needs a snapshot. */
     if (ok && offset == 0 && size == total && h->texture_path[0]) mod_refresh_file_opened(h->texture_path);
     return ok ? size : ~0ull;

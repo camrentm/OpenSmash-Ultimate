@@ -24,7 +24,7 @@ public sealed partial class ClassicSurface
     const string AdvancedSwitch = "show_advanced";   // (display.ini's, which the Display page of the game's Esc menu has too: gpu_menu.c R_ADVANCED)
     static readonly Dictionary<string, (string Section, string[] Keys)[]> OptionsRows = new()
     {
-        ["Controls"] = [("Buttons", ["screen:controls", "page:layout"]), ("Controller", ["page:sticks"]), ("Keyboard", ["page:keys", "keyboard_player"])],
+        ["Controls"] = [("Buttons", ["screen:controls", "page:layout"]), ("Controller", ["page:sticks", GameRumble]), ("Keyboard", ["page:keys", "keyboard_player"])],
         ["Display"] =
         [
             ("Window", ["window", "window_size", "aspect"]), ("Picture", ["screen:brightness", "render_scale", "pacing"]), ("Interface", ["overlay", "hide_cursor", "volume", "game_music", "game_effects", "game_voices"]),
@@ -140,7 +140,7 @@ public sealed partial class ClassicSurface
     string OptionsHelp(string key)
     {
         if (Array.Find(OptionsOpeners, o => o.Key == key).Help is { } line) return UiLocale.Text(line);
-        if (GameLevelOf(key) >= 0) return UiLocale.Text(GameLevelHelp);   // (GameValues.cs)
+        if (GameLevelOf(key) >= 0) return UiLocale.Text(GameLevelHelp(key));   // (GameValues.cs)
         const string waits = "Applies after a restart."; string help = SettingHelp(key);
         return LiveSettings.Contains(key) || help == waits ? UiLocale.Text(help) : help == "" ? UiLocale.Text(waits) : UiLocale.Text(help) + " " + UiLocale.Text(waits);
     }

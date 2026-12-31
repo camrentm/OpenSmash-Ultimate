@@ -97,7 +97,7 @@ void InitializeSettings() {
             _settings = SettingCatalog.For(SettingLaunchers.Avalonia).Select(SettingRow)
                 .Append(new Setting { Key = AdvancedSwitch, Label = "Advanced settings", Values = ["1", "0"], Labels = ["On", "Off"] })
                 .Concat(OptionsOpeners.Select(o => new Setting { Key = o.Key, Label = o.Label, Action = "options:" + o.Key }))
-                .Concat(GameLevels.Select(l => new Setting { Key = l.Key, Label = l.Label, Slider = true })).ToArray();   // (only on Options > Display in the game: OptionsPages.cs. Settings here shows every row)
+                .Concat(GameLevels.Select(GameLevelRow)).ToArray();   // (only on Options > Display and Controls in the game: OptionsPages.cs. Settings here shows every row)
             AddArenaSettings();   // (Windows, while SSBU Arena is installed: its tab, ArenaSettingsArtwork.cs)
             // (filled here: the interface languages, and the lobby list - "host" only while the game's menu has it set)
             var language = _settings.First(s => s.Key == "ui_language");

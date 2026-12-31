@@ -69,6 +69,9 @@ void native_mods_load(void) {}   /* (hle_native_mods.c: no mods here) */
 void select_screen_install(void) {}   /* (hle_select_screen.c: no game here) */
 void rooms_go_install(void) {}        /* (hle_rooms.c: likewise) */
 void game_values_install(void) {}     /* (hle_game_values.c: likewise) */
+static u64 seen_at, seen_offset, seen_size;
+static int seen_written = -1;
+void game_values_save_seen(u64 memory, u64 offset, u64 size, int written) { seen_at = memory; seen_offset = offset; seen_size = size; seen_written = written; }
 int skyline_provides(const char *path) { (void)path; return 0; }
 void skyline_mods_mounted(void) {}
 u64 rt_symbol(const char *name) { (void)name; return 0; }
@@ -308,6 +311,62 @@ static void check_picked_language(void) {
     wanted = language_had = -1;
 }
 
+/* The few bytes of the system save that the runtime itself writes: only in a save it knows, only over what is there, and never
+ * while one of the game's is on its way. */
+static u8 *committed(const char *leaf, u64 *size) {
+    static u8 buf[LANGUAGE_SAVE_FILE_SIZE + 1];
+    char path[700];
+    snprintf(path, sizeof path, "%s\\save_data\\%s", save_root, leaf);
+    HANDLE f = CreateFileA(path, GENERIC_READ, SHARE_ALL, NULL, OPEN_EXISTING, 0, NULL);
+    DWORD got = 0;
+    if (f != INVALID_HANDLE_VALUE) { ReadFile(f, buf, sizeof buf, &got, NULL); CloseHandle(f); }
+    *size = got;
+    return buf;
+}
+static void check_system_save_bytes(void) {
+    enum { AT = 0x3C6097, N = 14 };
+    static u8 all[LANGUAGE_SAVE_FILE_SIZE];
+    static const u8 had[N] = {1, 0, 1, 70, 70, 70, 1, 70, 70, 70, 1, 70, 70, 70};
+    const char *path = "save:/save_data/system_data.bin", *why = NULL;
+    u8 got[N] = {0}, put[N];
+    u32 option = 0;
+    u64 h = 0, size;
+    memcpy(put, had, N);
+    put[3] = 45;
+    CHECK(!mount_save(), "a new save mounted");
+    CHECK(system_save_bytes(AT, NULL, got, N, &why) == 0, "no save there yet: not now");
+    LONG saves = system_saves();
+    memcpy(all, (u32[]){LANGUAGE_SAVE_FILE_SIZE, 0x1b}, 8);
+    memcpy(all + AT, had, N);
+    CHECK(!t_mkdir("save:/save_data") && !t_create(path, sizeof all) && !t_open(path, OPEN_READ | OPEN_WRITE, &h), "the system save made");
+    CHECK(!call(hle__ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE, h, 0, G(all), sizeof all, G(&option)), "and written");
+    CHECK(seen_written == 1 && seen_at == G(all) && !seen_offset && seen_size == sizeof all, "where it was written from is told");
+    CHECK(system_save_bytes(AT, NULL, got, N, &why) == 0, "not while it is written");
+    t_close(h);
+    CHECK(system_save_bytes(AT, NULL, got, N, &why) == 0 && system_saves() == saves, "nor before the commit");
+    CHECK(!commit("save") && system_saves() == saves + 1, "committed, and counted");
+    CHECK(system_save_bytes(AT, NULL, got, N, &why) == 1 && !memcmp(got, had, N), "read");
+    CHECK(system_save_bytes(AT, had, put, N, &why) == 1, "written (%s)", why);
+    all[AT + 3] = 45;
+    CHECK(!memcmp(committed("system_data.bin", &size), all, sizeof all) && size == sizeof all, "that byte and nothing else, and the file as long as before");
+    CHECK(system_save_bytes(AT, had, put, N, &why) == -1 && why[0], "not over other bytes than are there");
+    CHECK(!t_open(path, OPEN_READ, &h), "opened by the game");
+    CHECK(!call(hle__ZN2nn2fs8ReadFileENS0_10FileHandleElPvm, h, AT - 2, G(got), 8, 0) && got[5] == 45, "which reads the new one");
+    CHECK(!seen_written && seen_at == G(got) && seen_offset == AT - 2 && seen_size == 8, "where it is read to is told");
+    put[3] = 40;
+    CHECK(system_save_bytes(AT, all + AT, put, N, &why) == 1, "also while the game has it open for reading");
+    t_close(h);
+    CHECK(!t_write(path, 0x100, "x", 0, NULL), "the game begins a save");
+    CHECK(system_save_bytes(AT, NULL, got, N, &why) == 0, "not now");
+    unmount("save");
+    CHECK(system_save_bytes(AT, NULL, got, N, &why) == 1 && got[3] == 40, "a save that was dropped is no longer in the way, nor is it needed that one is mounted");
+    CHECK(system_save_bytes(0x1FE, NULL, got, N, &why) == -1, "never over the edge of a sector");
+    CHECK(!mount_save() && !t_write(path, 4, "\x1c", 0, NULL) && !commit("save"), "another layout");
+    CHECK(system_save_bytes(AT, NULL, got, N, &why) == -1 && why[0], "is left alone");
+    CHECK(!t_delete(path) && !t_rmdir("save:/save_data") && !commit("save"), "cleaned up");
+    unmount("save");
+}
+
 /* A folder's listing, sorted: "a.bin:8 d1/ ..." */
 static int by_name(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 static const char *t_list(const char *path, int mode) {
@@ -476,6 +535,7 @@ static void checks_all(DWORD live_pid) {
     check_arc();
     check_new_save_language();
     check_picked_language();
+    check_system_save_bytes();
     CHECK(t_open("rom:/hello.txt", OPEN_WRITE, &h) == R_UNSUPPORTED, "the RomFS opened for writing");
     CHECK(commit("rom") == 0, "Commit of the RomFS");
     {   /* rollback (SSBU_RB): a handle open at a savestate's mark and closed since is seen; one opened and closed after it is not */
