@@ -2781,7 +2781,7 @@ static void scene_look(u64 s, const Panel *p) {
     static u32 have, no, line, over_said;
     u8 to[8];
     u64 now = now_ms();
-    if (!s || p->on < 2 || !p->round || !spots || watching) { if (s && p->on < 2 && !ld8(s + S_MATCH_ON)) have = 0; if (scene_at) scene_at = 0; return; }   /* (its own fight is on: that is kept) */
+    if (!s || p->on < 2 || !p->round || !spots || watching) { if (s && p->on < 2 && !ld8(s + S_MATCH_ON) && arena_screen_up()) have = 0; if (scene_at) scene_at = 0; return; }   /* (its own fight is on, or over and the arena not yet up: that is kept) */
     scene_places(p, to);
     u32 run = p->round == 1 + ROUND_RUN, moved_ = 0;
     if (run && no != round_now.no) { have = p->on; no = round_now.no; line = p->seen; memcpy(ran, to, 8); for (u32 i = 0; i < 8; i++) whose[i] = ld64(s + S_LIST + i * STATION + 8); scene_at = 0; return; }
@@ -2996,19 +2996,32 @@ static void panes_place(u64 chip) {
         st8(one[k].at + 0x58, ld8(one[k].at + 0x58) | 0x10);
     }
 }
-/* A chip's size and how faint it is, on the game's own pane for it (its scale + 0x48, + 0x4c; how strong it is + 0x59). Only while it is as
- * that has to be, or as it was left here. */
+/* A chip's size and how faint it is, on the game's own pane for it (its scale + 0x48, + 0x4c; how strong it is + 0x59). The size is a
+ * part of the game's own one, which is not 1 (0.8 on the arena's screen). Only while it is as the game or this has left it. */
 static void chip_look(u32 i, u64 pane, float size, float dim) {
-    static struct { u64 at; float size; u32 strong; } was[8];
-    u32 strong = (u32)(255 * dim + 0.5f);
-    if (was[i].at != pane) { was[i].at = pane; was[i].size = 1; was[i].strong = 255; }
-    if (was[i].size == size && was[i].strong == strong) return;
+    static struct { u64 at; float own, put; u32 strong; } was[8];   /* (own: the game's size; put: the one left here, 0: the pane is as the game has it) */
     static int said;
-    float x = ldf(pane + 0x48), y = ldf(pane + 0x4c);
-    if (said++ < 4) fprintf(stderr, "[arena] chip %u: its pane's size %.3f %.3f, strong %u\n", i, x, y, ld8(pane + 0x59));
-    if (x != was[i].size || y != was[i].size || ld8(pane + 0x59) != was[i].strong) { was[i].size = x == y ? x : 1; was[i].strong = ld8(pane + 0x59); if (was[i].size != 1 || was[i].strong != 255) return; }
-    stf(pane + 0x48, size); stf(pane + 0x4c, size); st8(pane + 0x59, strong); st8(pane + 0x58, ld8(pane + 0x58) | 0x10);
-    was[i].size = size; was[i].strong = strong;
+    u32 strong = (u32)(255 * dim + 0.5f), plain = size == 1 && strong == 255;
+    if (was[i].at != pane) { was[i].at = pane; was[i].put = 0; }
+    if (was[i].put == 0 && plain) return;
+    float x = ldf(pane + 0x48), y = ldf(pane + 0x4c), to;
+    u32 is = ld8(pane + 0x59);
+    if (was[i].put != 0 && (x != was[i].put || y != was[i].put || is != was[i].strong)) {   /* (the game has written it: nothing of this stays in it) */
+        if (x == was[i].put && y == was[i].put) { stf(pane + 0x48, was[i].own); stf(pane + 0x4c, was[i].own); }
+        else if (is == was[i].strong) st8(pane + 0x59, 255);
+        st8(pane + 0x58, ld8(pane + 0x58) | 0x10);
+        was[i].put = 0;
+        return;
+    }
+    if (was[i].put == 0) {
+        if (said++ < 4) fprintf(stderr, "[arena] chip %u: its pane's size %.3f %.3f, strong %u\n", i, x, y, is);
+        if (x != y || !(x > 0) || is != 255) return;
+        was[i].own = x;
+    }
+    to = was[i].own * size;
+    if (to == was[i].put && strong == is) return;
+    stf(pane + 0x48, to); stf(pane + 0x4c, to); st8(pane + 0x59, strong); st8(pane + 0x58, ld8(pane + 0x58) | 0x10);
+    was[i].put = plain ? 0 : to; was[i].strong = strong;
 }
 static void chip_hook(Cpu *c) {
     static u32 moved;

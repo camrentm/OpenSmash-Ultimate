@@ -110,6 +110,7 @@ static struct { int held; } hand;
 static struct { u32 on, phase, who, won, no; u64 until, run_at, phase_at; } round_now;
 static u64 now_ms(void) { return ms; } static u64 rt_now_ns(void) { return ms * 1000000u; }
 static u32 ld8(u64 a) { return 0; } static u64 ld64(u64 a) { return id[(a - S_LIST - 8 - 1) / STATION]; }
+static int screen = 1; static int arena_screen_up(void) { return screen; }
 #define fprintf(...) ((void)0)
 SCENE
 #undef fprintf
@@ -126,6 +127,7 @@ int main(int argc, char **argv) {
         for (u32 i = n - 1; i; i--) { u32 k = chance(i + 1); u8 x = who[i]; who[i] = who[k]; who[k] = x; }
         seats(&p, who, n); p.round = 1 + ROUND_RUN; round_now.phase = ROUND_RUN; round_now.no++; round_now.run_at = ms; round_now.won = 0;
         scene_look(1, &p); ms += 60000;
+        { Panel none; memset(&none, 0, sizeof none); screen = 0; scene_look(1, &none); screen = 1; }   /* (back from the own fight, the arena not yet up: the scene was lost there) */
         for (u32 g = 0; g < p.on; g++) if (p.seat[g][0] && p.seat[g][1]) won |= 1u << (p.seat[g][chance(2)] - 1);
         round_now.won = won;
         Panel stood = p;
@@ -1278,6 +1280,39 @@ int main(void) {
             parts = [subprocess.Popen([str(exe), str(k)], stdout=subprocess.PIPE, text=True) for k in range(3)]
             self.assertEqual([(p.communicate()[0].strip(), p.returncode) for p in parts], [("ok", 0)] * 3)
         self.assertIn('_Static_assert(SCENE_ALL_MS <= ROUND_SCENE_MS', SOURCE)
+
+    def test_a_chips_size_is_a_part_of_the_games_own(self):
+        """The game's own size of a chip is 0.8: a winner grows from there, a loser gets fainter, and after it all is as the game had it."""
+        look = between(SOURCE, "static void chip_look(", "\n}\n")
+        code = r"""#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+typedef uint8_t u8; typedef uint32_t u32; typedef uint64_t u64;
+static u8 m[0x80]; static float ldf(u64 a) { float f; memcpy(&f, m + a - 0x1000, 4); return f; } static void stf(u64 a, float f) { memcpy(m + a - 0x1000, &f, 4); }
+static u32 ld8(u64 a) { return m[a - 0x1000]; } static void st8(u64 a, u32 v) { m[a - 0x1000] = (u8)v; }
+LOOK
+#define IS(x, a) do { if (ldf(0x1048) != (float)(x) || ldf(0x104c) != (float)(x) || ld8(0x1059) != (a)) { printf("line %d: %f %u\n", __LINE__, ldf(0x1048), ld8(0x1059)); return 1; } } while (0)
+int main(void) {
+    float own = 0.8f; stf(0x1048, own); stf(0x104c, own); st8(0x1059, 255);
+    chip_look(0, 0x1000, 1, 1); IS(own, 255);
+    for (int k = 0; k < 5; k++) chip_look(0, 0x1000, 1.12f, 1);
+    IS(own * 1.12f, 255);   /* (once, not again and again) */
+    chip_look(0, 0x1000, 1.05f, 1); IS(own * 1.05f, 255);
+    chip_look(0, 0x1000, 1, 1); IS(own, 255);
+    chip_look(0, 0x1000, 1, 0.62f); IS(own, 158);
+    chip_look(0, 0x1000, 1, 1); IS(own, 255);
+    chip_look(0, 0x1000, 1.1f, 0.62f); stf(0x1048, 1); stf(0x104c, 1); chip_look(0, 0x1000, 1.1f, 0.62f); IS(1, 255);   /* (the game sets another size) */
+    chip_look(0, 0x1000, 1.1f, 1); IS(1.1f, 255); chip_look(0, 0x1000, 1, 1); IS(1, 255);
+    chip_look(0, 0x1000, 1.1f, 1); st8(0x1059, 90); chip_look(0, 0x1000, 1.1f, 1); IS(1, 90); chip_look(0, 0x1000, 1.1f, 1); IS(1, 90);   /* (the game fades it: hands off) */
+    puts("ok"); return 0;
+}
+""".replace("LOOK", "static void chip_look(" + look.split("static void chip_look(")[-1] + "\n}")
+        with tempfile.TemporaryDirectory() as folder:
+            source, exe = Path(folder) / "look.c", Path(folder) / "look.exe"
+            source.write_text(code, encoding="utf-8")
+            built = subprocess.run(self.command(str(exe), str(source)), capture_output=True, text=True)
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            self.assertEqual(subprocess.run([str(exe)], capture_output=True, text=True).stdout.strip(), "ok")
 
     def test_only_the_mat_changes(self):
         """What goes on in a section changes the big ring's mat and nothing around it: only that part goes to the graphics card again."""
