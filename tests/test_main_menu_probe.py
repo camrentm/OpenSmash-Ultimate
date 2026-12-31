@@ -8,6 +8,8 @@ of the game's formats, no game data.
   - --full's extras: calls with their arguments, tables key by key, text panes' labels (never a text), what a part is
     given, groups, the pictures an animation shows and the keys of the two that open and close Games & More;
   - the colours of the backgrounds' pictures;
+  - other screens (--scenes, --scene): the files of a made-up path table by name, by hash and by size; a group, one screen, one
+    that is not there; no text of a script's told;
   - the lines kept to a few hundred without --full, and no path of the player's in them;
   - where luac5.3 is installed: the same summary for a script it compiled, stripped or not."""
 import contextlib
@@ -331,6 +333,65 @@ class Tool(unittest.TestCase):
                 mock.patch.object(arc, 'Arc', lambda read: mock.Mock(get={p: script(MAIN) for p in probe.MORE_SCRIPTS}.get)):
             text = run('--romfs-cfg', 'some.cfg', '--full')[1]
         self.assertTrue(all(p + ': 3 functions' in text for p in probe.MORE_SCRIPTS))
+
+    def with_paths(self, files, *args):
+        """The probe run over a data.arc with `files`, {path: bytes}: its path table and what it gives for each."""
+        def parts(path):
+            folder, leaf = path.rsplit('/', 1)
+            return [arc.hash40(p) for p in (path, leaf.rsplit('.', 1)[1], folder + '/', leaf)]
+        # (each hash with an index of the table's in the bits above it, as the game has them)
+        table = b''.join(struct.pack('<4Q', *(h | (i + 5) << 40 for h in parts(p))) for i, p in enumerate(files))
+        by_hash = {arc.hash40(p): (0, 1, len(data), True) for p, data in files.items()}
+        data_arc = mock.Mock(get=files.get, locate=by_hash.get, t=b'before' + table, tab={'paths': (6, 32, len(files))})
+        with mock.patch.object(nca, 'RomfsImage', lambda cfg: None), \
+                mock.patch.object(nca, 'romfs_entries', lambda image: [('data.arc', 64, 1)]), \
+                mock.patch.object(arc, 'Arc', lambda read: data_arc):
+            return run('--romfs-cfg', 'some.cfg', *args)
+
+    def test_scenes(self):
+        new, elsewhere = 'ui/script/menu/option/made_up_name.lc', 'ui/script/made_up/other.lc'
+        far = 'ui/layout/menu/made_up/made_up/layout.arc'
+        code, text = self.with_paths({
+            'ui/script/menu/option/option_top.lc': bytes(321), new: bytes(12), elsewhere: bytes(77), far: bytes(99),
+            'ui/layout/menu/option_top/option_top/layout.arc': bytes(4567), 'ui/layout/patch/colle_replay_edit/colle_replay_edit/layout.arc': bytes(8),
+            'fighter/made_up/model.numdlb': bytes(5)}, '--scenes')
+        self.assertEqual(code, 0)
+        self.assertIn(f'== ui/script/menu/option: 2 files (name or hash, bytes)\n  option_top.lc 321, {arc.hash40(new):#012x} 12\n', text)
+        self.assertIn('  not there: option_melee_top.lc, ', text)
+        self.assertIn(f'== compiled scripts in other folders: 1 (hash, bytes)\n  {arc.hash40(elsewhere):#012x} 77\n', text)
+        self.assertIn('== layout archives: 3, of them named here 2 (name, bytes)\n  option_top 4567, colle_replay_edit (patch) 8\n', text)
+        self.assertIn(f'== the other layout archives: 1 (hash, bytes)\n  {arc.hash40(far):#012x} 99\n', text)
+        self.assertNotIn('more lines', text)
+        self.assertNotIn('main_menu_top', text)          # (the main menu itself is not told)
+        self.assertNotIn(' 5\n', text)
+
+    def test_scene(self):
+        says = dict(upvalues=[(1, 0)], constants=['print_log', 'A sentence, not a name', 'a_name'], code=[
+            abc(probe.GETTABUP, 0, 0, K | 0), abx(probe.LOADK, 1, 1), abx(probe.LOADK, 2, 2), abc(probe.CALL, 0, 3, 1), abc(probe.RETURN, 0, 1)])
+        screen, replay = 'ui/layout/menu/colle_popup/colle_popup/layout.arc', 'ui/script/menu/main/main_menu_layer_replay.lc'
+        files = {screen: archive([('anim/menu_top_lay_01.bflan', flan(['icon']), 16)]), replay: script(says),
+                 mb.LAYOUT: archive(), probe.SCRIPTS[0]: script(MAIN)}
+        code, text = self.with_paths(files, '--scene', 'replays', '--full')
+        self.assertEqual(code, 0)
+        self.assertIn(f'== screen {screen}: {len(files[screen])} bytes', text)
+        self.assertIn('    . icon PA0 0:5', text)        # (where lay_01 puts things: how the window looks with fewer buttons)
+        self.assertIn(f'== {replay}: 1 functions', text)
+        self.assertIn("each call: print_log('(22 characters)', 'a_name')", text)
+        self.assertNotIn('sentence', text)
+        self.assertNotIn(probe.SCRIPTS[0], text)
+        # one of them by its own name, twice asked for and told once; one that is not there; both kinds of question at once
+        code, text = self.with_paths(files, '--scene', 'colle_popup', '--scene', 'replays', '--scene', 'made_up', '--scenes')
+        self.assertEqual(code, 1)
+        self.assertEqual(text.count('== screen '), 1)
+        self.assertIn("== made_up: not read: the game's data has no such file", text)
+        self.assertIn('colle_popup ', text)
+        # every group's screens are looked for, and each is one that --scenes knows
+        text = self.with_paths(files, '--scene', 'all')[1]
+        for name in (n for names in probe.GROUPS.values() for n in names.split()):
+            self.assertIn(name, probe.SCENES + ' '.join(probe.SCRIPT_FOLDERS.values()).split())
+            self.assertIn(name, text)
+        # a mod's own file beside them is told as ever
+        self.assertIn("'A sentence, not a name'", self.with_paths(files, self.file('mod.lc', script(says)), '--scene', 'colle_popup')[1])
 
     def test_length(self):
         many = [(f'anim/menu_top_select_{k:03d}.bflan', flan([f'pane_{j}' for j in range(20)]), 16) for k in range(300)]

@@ -4,6 +4,8 @@
 Usage:
   main_menu_probe.py [--romfs-cfg <romfs.cfg>] [--full]      the main menu's own files, out of the game's data
   main_menu_probe.py <layout.arc | file.lc>... [--full]      extracted files (a mod's too)
+  main_menu_probe.py [--romfs-cfg <romfs.cfg>] --scenes      which other menu screens and scripts there are, and their sizes
+  main_menu_probe.py [--romfs-cfg <romfs.cfg>] --scene <name>... [--full]      the same told of other screens
 
 For planning changes to the main menu (tools/menu_button.py makes its shop button OpenSmash's own). Prints:
   - the layout: each screen's size and its panes (kind, place, size, the layout a part uses) under the menu's
@@ -22,6 +24,12 @@ A few hundred lines; --full prints every pane, animation, picture and function, 
     (light, not the screen's values: menu_level.py light()), and those of the pictures the menu gives its parts;
   - which panes are turned or lie at another depth, and how each text pane is drawn (its flags, 1: with a shadow; its shadow's
     place and colours; its material's flags).
+
+The menus behind the main menu are screens (scenes) of their own, each a layout archive and, for some, a script. --scenes lists
+them: the scripts of the menus' folders, all of them (a file whose name is not known here by its hash40), and the layout
+archives (the names known here, the others by hash). --scene tells of some as of the main menu, which is then left out: a
+group (GROUPS: replays, option, online, sidebar, news, games; all: every group) or one screen or script by its name
+(option_top). A script's string that is not a plain name is told there by its length alone.
 
 It only reads. No picture, text or instruction is printed: names, counts, places and sizes. The scripts have no debug
 names, so a call's name is followed through the registers: argN is a function's Nth argument, upN a local of an outer
@@ -51,12 +59,55 @@ MORE_SCRIPTS = tuple(f"ui/script/menu/main/main_menu_{n}.lc" for n in (
     "layer_kumite", "layer_homerun", "layer_dlc", "layer_online_melee")) + ("ui/script/common/state_function.lc",)
 KEYS_OF = re.compile(r"^((dis)?appear_(\w+_top|osmash)|in)$")      # the animations whose keys are told (--full)
 COLOURED = re.compile(r"_bg$|^main_menu(_lct_center_00)?$")         # (the layouts whose colours are told)
+SCENE_KEYS = re.compile(r"^((dis)?appear\w*|in|out|show|hide|lay_\w+)$")   # (the same for another screen: --scene)
 LOOKS = re.compile(r"^Blink(On|Off)$")                            # (and of these a text's: the pane's and its material's)
 SELECTOR = re.compile(r"selector", re.I)                          # the pane whose tree is printed
 MENU = re.compile(r"selector|set_parts_btn|eshop", re.I)          # a layout with such a pane (or name) is one of the menu's
 TOLD = re.compile(r"eshop|selector|btn|button|sequence|help|tip|decide|select|anim|layer", re.I)   # scripts: told in full
 NAME = re.compile(r"[A-Za-z_][\w./:-]*", re.A)                    # (what may be told of a string in a layout: names, no text)
 WIDTH = 170
+
+# The menus' other screens. data.arc keeps its paths as hashes, so a name must be known to be asked for: these are of the public
+# list of them (github.com/ultimate-research/archive-hashes), and main_menu.lc names its own scripts. ui/layout/patch: what
+# later versions of the game brought.
+SCENE_PATHS = ("ui/layout/menu/{0}/{0}/layout.arc", "ui/layout/patch/{0}/{0}/layout.arc")
+SCENES = ("main_menu main_menu_footer pallet_menu other_popup com_frame com_bg_black com_bg_collection com_bg_help com_bg_local "
+          "com_bg_melee com_bg_online com_bg_option com_bg_other com_bg_spirits title local_top local_top_subwindow "
+          "local_mode_select help_top help_technique help_skill_list how_to_play option_top option_melee_top option_button_top "
+          "option_button_top_subwindow option_button_select option_button_controller option_button_subwindow option_sound_top "
+          "option_video option_language option_online option_online_other option_online_colorpop option_online_fightericnpop "
+          "option_online_oppo_tag option_online_shortmsg option_online_shortmsg_popup colle_popup colle_replay "
+          "colle_replay_detail colle_replay_filter colle_replay_subwindow colle_replay_edit colle_video colle_video_detail "
+          "colle_card colle_count colle_fighter_top colle_fighter_list colle_getter colle_movie colle_playing "
+          "colle_playing_report colle_present colle_shop_top colle_sound_test_top colle_tips_top colle_tips_list "
+          "online_any online_buddy online_parallel online_priority online_room_top online_room_make online_room_search "
+          "online_room_search_list online_room_detail online_room_subwindow online_watch online_competition_top "
+          "online_tournament online_share_base online_share_top_a online_share_top_b online_share_top_c").split()
+SCRIPT_FOLDERS = {
+    "ui/script/menu/main": "main_menu main_menu_banner main_menu_bg_anim main_menu_button main_menu_common main_menu_footer "
+                           "main_menu_information main_menu_layer_top main_menu_layer_melee main_menu_layer_spirits "
+                           "main_menu_layer_other main_menu_layer_collection main_menu_layer_online main_menu_layer_special "
+                           "main_menu_layer_kumite main_menu_layer_replay main_menu_layer_record main_menu_layer_online_melee "
+                           "main_menu_layer_dlc main_menu_layer_homerun",
+    "ui/script/menu/option": "option_top option_melee_top option_button_top option_button_select option_button_controller "
+                             "option_sound_top option_language",
+    "ui/script/menu/online": "online_any online_onmelee online_parallel online_priority online_room online_room_top online_watch",
+    "ui/script/menu/collection": "collection_shop_top collection_tips_list collection_tips_top",
+    "ui/script/menu/local": "local_top local_mode_select",
+    "ui/script/menu/common": "com_bg_actor com_bg_anim com_bg_anim_collection com_bg_anim_eshop com_bg_anim_help com_bg_anim_local "
+                             "com_bg_anim_melee com_bg_anim_online com_bg_anim_option com_bg_anim_other com_bg_anim_spirits "
+                             "prize_list stage_select_actor stage_select_bgm",
+    "ui/script/common": "state_function ui_camera_utility ui_common",
+}
+# What is asked for together: a place where an entry of OpenSmash's could go. (The scripts by name, SCRIPT_FOLDERS says where.)
+GROUPS = {
+    "replays": "colle_popup main_menu_layer_replay",                      # (Vault > Replays: a small window over the row)
+    "option": "option_top option_button_top option_sound_top",
+    "online": "online_room_top online_watch main_menu_layer_online_melee",
+    "sidebar": "pallet_menu",
+    "news": "main_menu_footer main_menu_information main_menu_banner",
+    "games": "other_popup main_menu_layer_kumite main_menu_layer_homerun",
+}
 
 
 def ascii_only(text):
@@ -370,7 +421,7 @@ def stem(path):
     return os.path.splitext(path.rsplit("/", 1)[-1])[0]
 
 
-def tell_layout(arc, out):
+def tell_layout(arc, out, keys_of=KEYS_OF):
     files = {name: body for name, body, _a in sarc_read(arc)}
     layouts, bad = {}, []
     for name in sorted(files):
@@ -420,7 +471,7 @@ def tell_layout(arc, out):
             out.packed([f"{n} {name} {frames}{' loop' if loops else ''}: " + (" ".join(
                 f"{'m:' if kind == 'material' else ''}{who}[{'+'.join(tags)}]" for who, kind, tags in (moved if out.full else moved[:12])))
                 + ("" if out.full or len(moved) <= 12 else f" +{len(moved) - 12}")], "  ")
-            if not out.full or not (KEYS_OF.match(name) or LOOKS.match(name) or any("TP" in tags for *_w, tags in moved)):
+            if not out.full or not (keys_of.match(name) or LOOKS.match(name) or any("TP" in tags for *_w, tags in moved)):
                 continue
             try:
                 keys, groups, _p = animation_keys(body)
@@ -432,7 +483,7 @@ def tell_layout(arc, out):
             for who, tag, target, found in keys:
                 if tag == "TP":
                     out.line(f"    . {who} shows " + " ".join(dict.fromkeys(str(v) for _f, v in found)))
-                elif KEYS_OF.match(name) or LOOKS.match(name) and who.startswith("txt"):
+                elif keys_of.match(name) or LOOKS.match(name) and who.startswith("txt"):
                     out.line(f"    . {who} {tag}{target} " + " ".join(f"{f:.5g}:{v:.5g}" for f, v in found))
 
     if out.full and "info/layout.info" in files:   # (names alone: which layouts and animations the game is told of; | an empty one)
@@ -650,12 +701,22 @@ def times(names):
     return [n if k == 1 else f"{n} x{k}" for n, k in names.items()]
 
 
-def tell_script(name, data, out):
+def names_alone(f):
+    """The function's strings that are not plain names (a text, say) made into their length, and those of the ones in it."""
+    f.constants = [Str(f"({len(c)} characters)") if isinstance(c, Str) and not NAME.fullmatch(c) else c for c in f.constants]
+    for g in f.functions:
+        names_alone(g)
+
+
+def tell_script(name, data, out, plain=False):
+    """plain: only names of its strings (--scene: the main menu's scripts were looked at and have no texts, others not)."""
     if data[:4] != b"\x1bLua":
         kind = "Lua source, not compiled" if b"\0" not in data else "not a Lua script"
         out.section(f"{name}: {len(data)} bytes, {kind}: open it in a text editor")
         return
     main = read_script(data)
+    if plain:
+        names_alone(main)
     found = functions(main)
     numbers = data[15:17]
     out.section(f"{name}: {len(found)} functions, {sum(len(f.code) for *_n, f in found)} instructions, "
@@ -683,8 +744,8 @@ def tell_script(name, data, out):
 
 
 # ---- the files -------------------------------------------------------------------------------------------------
-def game_files(romfs_cfg, paths):
-    """[(path, bytes, or None when the game's data has no such file)]"""
+def with_arc(romfs_cfg, use):
+    """use(the game's data.arc), which is closed again after."""
     import arc as arcmod
     from nca import RomfsImage, romfs_entries
     image = RomfsImage(romfs_cfg)
@@ -692,10 +753,76 @@ def game_files(romfs_cfg, paths):
         at = next((o for p, o, s in romfs_entries(image) if p == "data.arc"), None)
         if at is None:
             raise Error(f"{romfs_cfg}: no data.arc")
-        arc = arcmod.Arc(lambda off, n: image.read(at + off, n))
-        return [(p, arc.get(p)) for p in paths]
+        return use(arcmod.Arc(lambda off, n: image.read(at + off, n)))
     finally:
         getattr(image, "close", lambda: None)()
+
+
+def game_files(romfs_cfg, paths):
+    """[(path, bytes, or None when the game's data has no such file)]"""
+    return with_arc(romfs_cfg, lambda arc: [(p, arc.get(p)) for p in paths])
+
+
+def scene_files(name):
+    """[the paths `name` (a group, a screen or a script) may have]: those that are not there are left out by the caller."""
+    out = []
+    for one in GROUPS.get(name, name).split():
+        out += [p.format(one) for p in SCENE_PATHS]
+        folders = [d for d, names in SCRIPT_FOLDERS.items() if one in names.split()] or list(SCRIPT_FOLDERS)
+        out += [f"{d}/{one}.lc" for d in folders]
+    return out
+
+
+def scenes_asked(romfs_cfg, names):
+    """[(path, bytes)] of the screens `names`, each once; one that is nowhere: (its name, None)."""
+    if "all" in names:
+        names = [n for n in names if n != "all"] + list(GROUPS)
+    names = [one for n in names for one in GROUPS.get(n, n).split()]
+
+    def use(arc):
+        out = {}
+        for name in dict.fromkeys(names):
+            found = [(p, data) for p in scene_files(name) for data in (arc.get(p),) if data is not None]
+            out.update(found or [(name, None)])
+        return list(out.items())
+    return with_arc(romfs_cfg, use)
+
+
+def tell_scenes(arc, out):
+    """Which screens and scripts of the menus the game's data has, and their sizes (--scenes)."""
+    from arc import LOW40, hash40
+
+    def size(h):
+        where = arc.locate(h)
+        return f"{where[2]}" if where else "?"
+    at, each, count = arc.tab["paths"]
+    # (a path's own hash, its extension's, its folder's with the "/" after it, its name's: tools/mods.py path_parts)
+    paths = [tuple(v & LOW40 for v in e) for e in struct.iter_unpack("<4Q", arc.t[at:at + each * count])]
+    scripts, layouts = hash40("lc"), hash40("layout.arc")
+    told = set()
+    for folder, names in SCRIPT_FOLDERS.items():
+        known = {hash40(f"{folder}/{n}.lc"): f"{n}.lc" for n in names.split()}
+        inside = sorted({h for h, _ext, parent, _leaf in paths if parent == hash40(folder + "/")}, key=lambda h: (h not in known, known.get(h, ""), h))
+        told.update(inside)
+        out.section(f"{folder}: {len(inside)} files (name or hash, bytes)", 200)
+        out.packed([f"{known.get(h, f'{h:#012x}')} {size(h)}" for h in inside], "  ")
+        missing = [n for h, n in known.items() if h not in inside]
+        if missing:
+            out.packed(["not there: " + missing[0]] + missing[1:], "  ")
+    rest = sorted({h for h, ext, _parent, _leaf in paths if ext == scripts} - told)
+    out.section(f"compiled scripts in other folders: {len(rest)} (hash, bytes)", 200)
+    out.packed([f"{h:#012x} {size(h)}" for h in rest], "  ")
+
+    here = {h for h, _ext, _parent, leaf in paths if leaf == layouts}
+    known = {hash40(p.format(n)): n + (" (patch)" if p is SCENE_PATHS[1] else "") for n in SCENES for p in SCENE_PATHS}
+    out.section(f"layout archives: {len(here)}, of them named here {len(here & set(known))} (name, bytes)", 200)
+    out.packed([f"{n} {size(h)}" for h, n in known.items() if h in here], "  ")
+    missing = [n for n in SCENES if not any(hash40(p.format(n)) in here for p in SCENE_PATHS)]
+    if missing:
+        out.packed(["not there: " + missing[0]] + missing[1:], "  ")
+    rest = sorted(here - set(known))
+    out.section(f"the other layout archives: {len(rest)} (hash, bytes)", 200)
+    out.packed([f"{h:#012x} {size(h)}" for h in rest], "  ")
 
 
 def main(argv=None):
@@ -703,24 +830,36 @@ def main(argv=None):
     ap.add_argument("files", nargs="*", help="layout.arc and .lc files; none: the game's own, out of its data")
     ap.add_argument("--romfs-cfg", help="the game's data (default: dump/modules/romfs.cfg, when no files are named)")
     ap.add_argument("--full", action="store_true", help="every pane, animation, picture and function")
+    ap.add_argument("--scenes", action="store_true", help="which menu screens and scripts there are, with their sizes")
+    ap.add_argument("--scene", action="append", default=[], metavar="NAME",
+                    help=f"tell of this screen in the main menu's place: {', '.join(GROUPS)}, all, or a screen's own name; more than one can be given")
     args = ap.parse_args(argv)
     todo = []
     for path in args.files:
         with open(path, "rb") as f:
             todo.append((os.path.basename(path), f.read()))   # (no folder of the player's in the output)
-    if args.romfs_cfg or not args.files:
-        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        todo += game_files(args.romfs_cfg or os.path.join(root, "dump", "modules", "romfs.cfg"),
-                           (LAYOUT,) + SCRIPTS + (MORE_SCRIPTS if args.full else ()))
     out, failed = Out(args.full), 0
-    for name, data in todo:
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    romfs_cfg = args.romfs_cfg or os.path.join(root, "dump", "modules", "romfs.cfg")
+    others = len(todo)   # (from here on in `todo`: other screens)
+    if args.scenes or args.scene:
+        if args.scenes:
+            with_arc(romfs_cfg, lambda arc: tell_scenes(arc, out))
+        if args.scene:
+            todo += scenes_asked(romfs_cfg, args.scene)
+    elif args.romfs_cfg or not args.files:
+        todo += game_files(romfs_cfg, (LAYOUT,) + SCRIPTS + (MORE_SCRIPTS if args.full else ()))
+        others = len(todo)
+    for i, (name, data) in enumerate(todo):
         try:
             if data is None:
                 raise Error("the game's data has no such file")
             if data[:4] == b"SARC":
-                tell_layout(data, out)
+                if i >= others:   # (the archive's own title has no name in it)
+                    out.section(f"screen {name}: {len(data)} bytes")
+                tell_layout(data, out, SCENE_KEYS if i >= others else KEYS_OF)
             else:
-                tell_script(name, data, out)
+                tell_script(name, data, out, i >= others)
         except (Error, struct.error, ValueError, IndexError) as e:
             out.section(f"{name}: not read: {e}")
             failed = 1
