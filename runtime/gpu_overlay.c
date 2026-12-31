@@ -39,10 +39,10 @@ static ID3D11VertexShader *vs;
 static ID3D11PixelShader *ps, *ips;   /* (ips: ovl_image's picture) */
 static ID3D11InputLayout *layout;
 static ID3D11Buffer *vbuf, *cbuf;
-static ID3D11ShaderResourceView *atlas, *img_srv;
-static unsigned img_made;   /* the version img_srv holds */
+static ID3D11ShaderResourceView *atlas, *img_srv, *glow_srv;
+static unsigned img_made, glow_made;   /* the versions they hold */
 static ID3D11SamplerState *sampler;
-static ID3D11BlendState *blend;
+static ID3D11BlendState *blend, *light;   /* (light: ovl_glow's) */
 static ID3D11RasterizerState *raster;
 static int state;   /* 0 not yet, 1 ready, -1 failed */
 
@@ -173,6 +173,8 @@ static int init(ID3D11Device *dev) {
     bd.RenderTarget[0] = (D3D11_RENDER_TARGET_BLEND_DESC){TRUE, D3D11_BLEND_SRC_ALPHA, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_OP_ADD,
                                                           D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_OP_ADD, 15};
     ID3D11Device_CreateBlendState(dev, &bd, &blend);
+    bd.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
+    ID3D11Device_CreateBlendState(dev, &bd, &light);
     D3D11_RASTERIZER_DESC rd = {D3D11_FILL_SOLID, D3D11_CULL_NONE, FALSE, 0, 0, 0, TRUE, FALSE, FALSE, FALSE};
     ID3D11Device_CreateRasterizerState(dev, &rd, &raster);
     return vs && ps && layout && vbuf && cbuf && sampler && blend && raster && make_atlas(dev);
@@ -209,6 +211,34 @@ void ovl_image_tint(const unsigned char *rgba, unsigned w, unsigned h, unsigned 
 void ovl_image(const unsigned char *rgba, unsigned w, unsigned h, unsigned version, float sx, float sy, float sw, float sh, float x, float y,
                float dw, float dh) {
     ovl_image_tint(rgba, w, h, version, sx, sy, sw, sh, x, y, dw, dh, 0xFFFFFFFFu, 0);
+}
+void ovl_image_soft(const unsigned char *rgba, unsigned w, unsigned h, unsigned version, float sx, float sy, float sw, float sh, float x,
+                    float y, float dw, float dh, const unsigned char strong[4]) {
+    int n = img.under;
+    if (!(strong[0] | strong[1] | strong[2] | strong[3])) return;
+    ovl_image_tint(rgba, w, h, version, sx, sy, sw, sh, x, y, dw, dh, 0xFFFFFFFFu, 0);
+    if (img.under == n) return;
+    static const int corner[6] = {0, 1, 2, 2, 1, 3};
+    for (int k = 0; k < 6; k++) img.v[n * 6 + k].color = 0xFFFFFFu | (unsigned)strong[corner[k]] << 24;
+}
+static struct { int n; const unsigned char *rgba; unsigned w, h, version; Vertex v[OVL_GLOW_PARTS * 6]; } glow;
+void ovl_glow(const unsigned char *rgba, unsigned w, unsigned h, unsigned version, float sx, float sy, float sw, float sh, float x,
+              float y, float dw, float dh, const unsigned char strong[4]) {
+    if (!rgba || !w || !h || dw <= 0 || dh <= 0 || sw <= 0 || sh <= 0 || glow.n == OVL_GLOW_PARTS || !(strong[0] | strong[1] | strong[2] | strong[3])) return;
+    if (glow.n && (rgba != glow.rgba || version != glow.version)) return;
+    glow.rgba = rgba; glow.w = w; glow.h = h; glow.version = version;
+    Vertex *o = &glow.v[glow.n++ * 6];
+    static const int corner[6] = {0, 1, 2, 2, 1, 3};
+    for (int k = 0; k < 6; k++) {
+        int r = corner[k] & 1, b = corner[k] >> 1;
+        o[k] = (Vertex){x + (r ? dw : 0), y + (b ? dh : 0), (sx + (r ? sw : 0)) / (float)w, (sy + (b ? sh : 0)) / (float)h, 0x01010101u * strong[corner[k]]};
+    }
+}
+unsigned overlay_glow(OverlayVertex v[OVL_GLOW_PARTS * 6], const unsigned char **rgba, unsigned *w, unsigned *h, unsigned *version) {
+    if (!glow.n) return 0;
+    *rgba = glow.rgba; *w = glow.w; *h = glow.h; *version = glow.version;
+    memcpy(v, glow.v, (size_t)glow.n * 6 * sizeof *glow.v);
+    return (unsigned)glow.n * 6;
 }
 /* (the parts in drawing order: under, then over) */
 static unsigned image_parts(Vertex *v) {
@@ -468,7 +498,7 @@ void overlay_present(ID3D11Device *dev, ID3D11DeviceContext *ctx, ID3D11RenderTa
     if (!state) state = init(dev) ? 1 : -1;
     if (state < 0) return;
     nverts = 0;
-    img.n = img.under = 0;
+    img.n = img.under = glow.n = 0;
     if (show && !menu_blocks_input()) hud(detail);   /* (an open menu instead of the overlay) */
     if (ping) badge((float)w);
     if (fping) fight_ping((float)w, (float)h);
@@ -495,7 +525,7 @@ unsigned overlay_quads(unsigned w, unsigned h, int show, const char *detail, con
     int menu = menu_visible(), ping = !menu && badge_wanted(), fping = !menu && fight_ping_wanted(), msg = message[0] != 0;
     int tab = !menu && menu_tab_visible();   /* (the NEWS tab on the main menu: the badges stay) */
     *verts = (const OverlayVertex *)verts_out();
-    img.n = img.under = 0;   /* (before the early return: the card is drawn without quads, so a closed one must not linger) */
+    img.n = img.under = glow.n = 0;   /* (before the early return: the card is drawn without quads, so a closed one must not linger) */
     int arena = !menu_blocks_input() && arena_panel_wanted();   /* (a message leaves it up) */
     if (!show && !menu && !tab && !ping && !fping && !msg && !arena) return 0;
     nverts = 0;
@@ -554,27 +584,30 @@ static void hud(const char *detail) {
     if (detail) text(x, y, RGBA(210, 225, 255, 255), detail);
 }
 
-/* ovl_image's texture: made again when the picture's version changes; 0 when there is none. */
-static int image_ready(ID3D11Device *dev) {
-    if (!img.n || !ips) return 0;
-    if (img_srv && img_made == img.version) return 1;
-    if (img_srv) { ID3D11ShaderResourceView_Release(img_srv); img_srv = NULL; }
-    D3D11_TEXTURE2D_DESC td = {img.w, img.h, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0}, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE, 0, 0};
-    D3D11_SUBRESOURCE_DATA sd = {img.rgba, img.w * 4, 0};
+/* ovl_image's texture, and ovl_glow's: made again when the picture's version changes; 0 when there is none. */
+static int image_ready(ID3D11Device *dev, int n, const unsigned char *rgba, unsigned w, unsigned h, unsigned version, ID3D11ShaderResourceView **srv, unsigned *is) {
+    if (!n || !ips) return 0;
+    if (*srv && *is == version) return 1;
+    if (*srv) { ID3D11ShaderResourceView_Release(*srv); *srv = NULL; }
+    D3D11_TEXTURE2D_DESC td = {w, h, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0}, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE, 0, 0};
+    D3D11_SUBRESOURCE_DATA sd = {rgba, w * 4, 0};
     ID3D11Texture2D *tex;
     if (FAILED(ID3D11Device_CreateTexture2D(dev, &td, &sd, &tex))) return 0;
-    HRESULT hr = ID3D11Device_CreateShaderResourceView(dev, (ID3D11Resource *)tex, NULL, &img_srv);
+    HRESULT hr = ID3D11Device_CreateShaderResourceView(dev, (ID3D11Resource *)tex, NULL, srv);
     ID3D11Texture2D_Release(tex);
-    if (FAILED(hr)) { img_srv = NULL; return 0; }
-    img_made = img.version;
+    if (FAILED(hr)) { *srv = NULL; return 0; }
+    *is = version;
     return 1;
 }
 
-/* ovl_image's parts under the quads, every queued quad, its parts over them: over the game's picture at (x0, y0), w x h. */
+/* ovl_image's parts under the quads, ovl_glow's, every queued quad, its parts over them: over the game's picture at (x0, y0), w x h. */
 static void draw(ID3D11Device *dev, ID3D11DeviceContext *ctx, ID3D11RenderTargetView *rtv, unsigned x0, unsigned y0, unsigned w, unsigned h) {
     D3D11_MAPPED_SUBRESOURCE m;
-    unsigned quads = nverts, pic = image_ready(dev) && nverts + img.n * 6 <= MAX_QUADS * 6 ? (unsigned)img.n * 6 : 0, under = pic ? (unsigned)img.under * 6 : 0;
+    unsigned quads = nverts, pic = image_ready(dev, img.n, img.rgba, img.w, img.h, img.version, &img_srv, &img_made) && nverts + img.n * 6 <= MAX_QUADS * 6 ? (unsigned)img.n * 6 : 0, under = pic ? (unsigned)img.under * 6 : 0;
     if (pic) nverts += image_parts(&verts[nverts]);
+    unsigned shine = light && image_ready(dev, glow.n, glow.rgba, glow.w, glow.h, glow.version, &glow_srv, &glow_made) && nverts + glow.n * 6 <= MAX_QUADS * 6 ? (unsigned)glow.n * 6 : 0;
+    memcpy(&verts[nverts], glow.v, shine * sizeof *verts);
+    nverts += shine;
     if (FAILED(ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)vbuf, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return;
     memcpy(m.pData, verts, nverts * sizeof *verts);
     ID3D11DeviceContext_Unmap(ctx, (ID3D11Resource *)vbuf, 0);
@@ -600,6 +633,13 @@ static void draw(ID3D11Device *dev, ID3D11DeviceContext *ctx, ID3D11RenderTarget
         ID3D11DeviceContext_PSSetShader(ctx, ips, NULL, 0);
         ID3D11DeviceContext_PSSetShaderResources(ctx, 0, 1, &img_srv);
         ID3D11DeviceContext_Draw(ctx, under, quads);
+    }
+    if (shine) {
+        ID3D11DeviceContext_OMSetBlendState(ctx, light, NULL, 0xFFFFFFFF);
+        ID3D11DeviceContext_PSSetShader(ctx, ips, NULL, 0);
+        ID3D11DeviceContext_PSSetShaderResources(ctx, 0, 1, &glow_srv);
+        ID3D11DeviceContext_Draw(ctx, shine, quads + pic);
+        ID3D11DeviceContext_OMSetBlendState(ctx, blend, NULL, 0xFFFFFFFF);
     }
     ID3D11DeviceContext_PSSetShader(ctx, ps, NULL, 0);
     ID3D11DeviceContext_PSSetShaderResources(ctx, 0, 1, &atlas);

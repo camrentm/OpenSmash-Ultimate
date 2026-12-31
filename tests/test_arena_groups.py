@@ -13,6 +13,210 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (ROOT / "runtime/hle_arena_groups.c").read_text(encoding="utf-8")
 
+CLOCK_HARNESS = r'''
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+typedef uint64_t u64; typedef uint32_t u32; typedef uint8_t u8;
+#define RINGS 4u
+#define ARENA_CLASH_LOOP 150
+#define ARENA_CLASH_REACH 0.45f
+#ifdef _MSC_VER
+#define __atomic_load_n(p, how) (*(p))
+#endif
+enum { RING_EMPTY, RING_ALONE, RING_FULL, RING_READY, RING_FIGHT };
+typedef struct { u32 on, ready; u8 seat[RINGS][2]; struct { u32 state; } of[RINGS]; } Panel;
+static Panel panel[2];
+static volatile u32 panel_at, way_mask;
+static int up = 1;
+static u64 clock_ns = 1000000000u;
+static u64 rt_now_ns(void) { return clock_ns; }
+static int slots_up(const Panel *p) { return p->on > 1 && up; }
+static float arena_clash_run(float f) {   /* (as the game's: rest, in, press, out, rest) */
+    return f <= 30 || f >= 120 ? 0 : f < 50 ? 35 * (f - 30) * (f - 30) / 400 : f < 100 ? 35 + (f - 50) / 10 : f < 110 ? 40 - (f - 100) * 3.5f : 5 - (f - 110) / 2;
+}
+CODE
+static float was[8];
+static int run(int frames, float most, int moves) {   /* (no chip goes further than `most` in a frame; moves: whether any may, must) */
+    int any = 0;
+    for (int n = 0; n < frames; n++) {
+        clock_ns += 16666667u + (u64)(n % 3) * 900000u - 900000u;
+        clash_frame();
+        for (u32 i = 0; i < 8; i++) {
+            float x = clash_x(i);
+            if (fabsf(x - was[i]) > most) { printf("chip %u jumps from %.2f to %.2f in frame %d\\n", i, was[i], x, n); return 0; }
+            if (fabsf(x) > 0.01f) any = 1;
+            was[i] = x;
+        }
+    }
+    if (moves >= 0 && any != moves) printf("%s\\n", any ? "it moves" : "nothing moves");
+    return moves < 0 || any == moves;
+}
+#define MUST(x) do { if (!(x)) { printf("line %d: %s\\n", __LINE__, #x); return 1; } } while (0)
+int main(void) {
+    Panel *p = panel;
+    p->on = 4;
+    for (u8 g = 0; g < 3; g++) { p->seat[g][0] = (u8)(1 + 2 * g); p->seat[g][1] = (u8)(2 + 2 * g); p->of[g].state = RING_READY; }
+    MUST(run(200, 0, 0));
+    p->of[0].state = RING_FIGHT; way_mask = 2;
+    MUST(run(100, 0, 0));                                  /* (one is still on its way there) */
+    way_mask = 0;
+    MUST(run(45, 0, 0));                                   /* (the game's start, and its rest) */
+    MUST(run(40, 2, 1) && was[0] > 14 && was[1] < -14);    /* (at each other) */
+    p->of[1].state = RING_FIGHT;
+    MUST(run(45, 2, 1) && was[2] == 0);                    /* (each ring by itself) */
+    while (clash[1].frame < 70) MUST(run(1, 2, -1));
+    MUST(was[2] > 14);
+    p->of[1].state = RING_FULL;
+    MUST(run(8, 3, 1));
+    p->of[1].state = RING_FIGHT;                           /* (the next fight, before they are home) */
+    MUST(run(300, 3, 1));
+    p->seat[1][1] = 0; p->of[1].state = RING_ALONE;        /* (one leaves in the middle of it) */
+    MUST(run(40, 3, -1));
+    MUST(was[2] == 0 && was[3] == 0 && !clash_of[2] && !clash_of[3]);
+    up = 0; MUST(run(40, 3, -1)); MUST(was[0] == 0);   /* (the results are up) */
+    up = 1; clock_ns += 60000000000u; clash_frame();       /* (back from the own fight: it goes on somewhere in it) */
+    MUST(clash[0].much == 1);
+    float high = 0, last = 0;
+    p->ready = 2;                                          /* (ready: one small hop, from rest to rest, and no second one while it stays so) */
+    for (int n = 0; n < 200; n++) {
+        hop_frame(p, 1);
+        MUST(fabsf(hop_y(1) - last) < 3 && hop_y(0) == 0 && hop_y(1) >= 0);
+        last = hop_y(1);
+        if (last > high) high = last;
+        MUST(n < 40 || last == 0);
+    }
+    MUST(high > 6 && high < 12);
+    p->ready = 0; hop_frame(p, 1); MUST(hop_y(1) == 0);
+    puts("ok");
+    return 0;
+}
+'''
+
+SCENE_HARNESS = r'''
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+typedef uint8_t u8; typedef uint32_t u32; typedef uint64_t u64;
+enum { ROUND_IDLE, ROUND_READY, ROUND_RUN };
+#define ROUND_SCENE_MS SCENE_MS_
+#define S_MATCH_ON 0
+#define S_LIST 0x100
+#define STATION 0x78
+typedef struct { u32 on, round, seen; int over; u32 stands; u8 seat[4][2], wait[8]; } Panel;
+static u64 ms = 100000, id[8]; static int spots = 1, watching, hill_on; static u32 chip_self;
+static struct { int held; } hand;
+static struct { u32 on, phase, who, won, no; u64 until, run_at, phase_at; } round_now;
+static u64 now_ms(void) { return ms; } static u64 rt_now_ns(void) { return ms * 1000000u; }
+static u32 ld8(u64 a) { return 0; } static u64 ld64(u64 a) { return id[(a - S_LIST - 8 - 1) / STATION]; }
+#define fprintf(...) ((void)0)
+SCENE
+#undef fprintf
+#define MUST(x) do { if (!(x)) { printf("line %d: %s (seed %u)\n", __LINE__, #x, seed); return 1; } } while (0)
+static u32 dice; static u32 chance(u32 n) { dice = dice * 1103515245u + 12345u; return (dice >> 16) % n; }
+/* the places of this moment: 1 .. 8 in seats, then the line */
+static void seats(Panel *p, const u8 *who, u32 n) { memset(p->seat, 0, 8); p->seen = 0; for (u32 k = 0; k < n; k++) if (k < 2 * p->on) p->seat[k >> 1][k & 1] = who[k]; else p->wait[p->seen++] = who[k]; }
+int main(int argc, char **argv) {
+    u32 part = (u32)atoi(argv[1]), scenes = 0, swept = 0, tags = 0, out_ = 0; float worst = 0;
+    for (u32 seed = 1 + part; seed <= 3000; seed += 3) {
+        Panel p; u8 who[8]; dice = seed * 7919; memset(&p, 0, sizeof p);
+        u32 n = 2 + chance(7), won = 0; p.on = 2 + chance(3); hill_on = (int)chance(2); hand.held = 0; chip_self = 8;
+        for (u32 i = 0; i < 8; i++) { who[i] = (u8)(i + 1); id[i] = i < n ? seed * 16 + i + 1 : 0; }
+        for (u32 i = n - 1; i; i--) { u32 k = chance(i + 1); u8 x = who[i]; who[i] = who[k]; who[k] = x; }
+        seats(&p, who, n); p.round = 1 + ROUND_RUN; round_now.phase = ROUND_RUN; round_now.no++; round_now.run_at = ms; round_now.won = 0;
+        scene_look(1, &p); ms += 60000;
+        for (u32 g = 0; g < p.on; g++) if (p.seat[g][0] && p.seat[g][1]) won |= 1u << (p.seat[g][chance(2)] - 1);
+        round_now.won = won;
+        Panel stood = p;
+        if (n > 2 * p.on && chance(4) == 0) { p.stands = 1u << (p.wait[0] - 1); p.seen--; memmove(p.wait, p.wait + 1, 7); }   /* (one goes to the stands while they fight) */
+        scene_look(1, &p); MUST(!scene_at);
+        u8 old[8]; scene_places(&p, old);
+        int early = chance(2);   /* (the places come before the word that the round is over) */
+        if (!early) { p.round = 1 + ROUND_READY; round_now.phase = ROUND_READY; round_now.phase_at = ms; }
+        /* the next round: king of the hill as the host does it, or anyhow */
+        u8 next[8]; u32 m = 0; u32 r_ = p.on; Panel b = p;
+        for (u32 k = 0; k < 2 * r_; k++) if (p.seat[k >> 1][k & 1]) next[m++] = p.seat[k >> 1][k & 1];
+        for (u32 k = 0; k < p.seen; k++) next[m++] = p.wait[k];
+        for (u32 i = m - 1; i && m; i--) { u32 k = chance(i + 1); u8 x = next[i]; next[i] = next[k]; next[k] = x; }
+        seats(&b, next, m);
+        scene_look(1, &b);
+        if (!scene_at) { u8 a_[8]; scene_places(&b, a_); u32 moved = 0; for (u32 i = 0; i < 8; i++) moved |= scene_slot(a_[i]) && old[i] != a_[i]; MUST(early && !moved); continue; }
+        scenes++;
+        if (early) { ms += 40; b.round = 1 + ROUND_READY; round_now.phase = ROUND_READY; round_now.phase_at = ms; scene_look(1, &b); MUST(scene_at); }
+        u64 from = scene_at; u32 left = 0, act = chance(6), at = 200 + chance(5000), who_ = chance(n), done = 0; ScenePt was[8]; int had[8] = {0};
+        while (scene_at) {
+            ms += 16; MUST(ms - from <= ROUND_SCENE_MS + 60);
+            if (!done && ms - from >= at) {
+                done = 1;
+                if (act == 1) { id[who_] = 0; for (u32 k = 0; k < 2 * r_; k++) if (b.seat[k >> 1][k & 1] == who_ + 1) b.seat[k >> 1][k & 1] = 0; for (u32 k = 0; k < b.seen; k++) if (b.wait[k] == who_ + 1) { b.seen--; memmove(b.wait + k, b.wait + k + 1, 7 - k); } b.stands &= ~(1u << who_); left = 1; }
+                if (act == 2 && n < 8) { id[n] = 5; b.wait[b.seen++] = (u8)(n + 1); left = 1; }
+                if (act == 3 && !(b.stands >> who_ & 1)) { for (u32 k = 0; k < 2 * r_; k++) if (b.seat[k >> 1][k & 1] == who_ + 1) b.seat[k >> 1][k & 1] = 0; for (u32 k = 0; k < b.seen; k++) if (b.wait[k] == who_ + 1) { b.seen--; memmove(b.wait + k, b.wait + k + 1, 7 - k); } b.stands |= 1u << who_; left = 1; }
+                if (act == 4) { chip_self = who_; hand.held = 1; left = 1; }
+            }
+            scene_look(1, &b);
+            u8 to[8]; scene_places(&b, to);
+            ArenaScene s; float t;
+            if (!scene_now(&s, &t)) continue;
+            for (u32 i = 0; i < 8; i++) {
+                float x, y, size, dim;
+                if (!scene_chip(i, &x, &y, &size, &dim)) { had[i] = 0; continue; }
+                MUST(x == x && y == y && fabsf(x) < 1200 && fabsf(y) < 700 && size >= 1 && size < 1.2f && dim > 0.5f && dim <= 1);
+                if (s.planned) MUST(to[i] == s.to[i] && !(hand.held && i == chip_self));   /* (who got another place is not held by the scene) */
+                if (had[i]) MUST(hypotf(x - was[i].x, y - was[i].y) < 80);          /* (nobody jumps) */
+                was[i].x = x; was[i].y = y; had[i] = 1;
+            }
+            if (s.planned && t > (float)s.start[SCENE_NEW]) for (u32 i = 0; i < 8; i++) if (!(s.loose >> i & 1)) {   /* (all stand where the host has them) */
+                u32 l = 0; for (u32 j = 0; j < 8; j++) l += s.to[j] >= PLACE_LINE && s.to[j] < PLACE_STANDS;
+                ScenePt q = arena_scene_chip(&s, i, t), h = scene_place(s.rings, to[i], l); MUST(fabsf(q.x - h.x) + fabsf(q.y - h.y) < 1);
+            }
+            if (s.planned && !left) for (u32 i = 0; i < 8; i++) {   /* (and only true things are said) */
+                u32 a = s.from[i], c = s.to[i], ra = (a - 1) >> 1, rc = (c - 1) >> 1, g = s.tag[i], foe = 8, had_ = 8;
+                for (u32 j = 0; j < 8; j++) if (j != i) { if (scene_slot(s.to[j]) && scene_slot(c) && (s.to[j] - 1) >> 1 == rc) foe = j; if (scene_slot(s.from[j]) && scene_slot(a) && (s.from[j] - 1) >> 1 == ra) had_ = j; }
+                tags += g != 0;
+                if (g == TAG_UP) MUST(s.hill && rc < ra && s.num[i] == rc + 1);
+                if (g == TAG_DOWN) MUST(s.hill && rc > ra && s.num[i] == rc + 1);
+                if (g == TAG_TOP) MUST(s.hill && !ra && !rc && s.won >> i & 1);
+                if (g == TAG_LINE) { MUST(scene_slot(a) && c >= PLACE_LINE && c < PLACE_STANDS); out_++; }
+                if (g == TAG_NEXT) MUST(a >= PLACE_LINE && scene_slot(c));
+                if (g == TAG_NEW) MUST(!s.hill && foe < 8 && foe != had_);
+                if (g == TAG_WAITS) MUST(foe == 8);
+                if (scene_slot(c) && a) MUST(g != TAG_NONE);
+            }
+        }
+        swept += left; (void)stood; (void)worst;
+        ms += 1000; scene_look(1, &b); MUST(!scene_at);   /* (once) */
+    }
+    if (scenes < 660 || swept < 260 || !tags || !out_) { printf("too little: %u %u\n", scenes, swept); return 1; }
+    printf("ok\n"); return 0;
+}
+'''
+CLASH_HARNESS = r'''
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include "CLASH"
+#include "ROOM"
+int tex_decode_rgba8(int f, const void *s, int w, int h, uint8_t *d) { memset(d, 9, (size_t)w * h * 4); return 0; }
+size_t tex_bl_size(int w, int h, int d, int a, int b) { return (size_t)w * h; }
+void tex_bl_to_linear(void *d, const void *s, int w, int h, int e, int a, int b) { memcpy(d, s, (size_t)w * h); }
+int main(void) {   /* (nonsense that begins as the real one does, in blocks of just its size) */
+    unsigned seed = 7;
+    for (int n = 0; n < 4000; n++) {
+        size_t size = (size_t)(n % 700);
+        unsigned char *b = malloc(size + 1);
+        for (size_t i = 0; i < size; i++) { seed = seed * 1103515245u + 12345u; b[i] = (unsigned char)(n & 1 ? seed >> 16 : (seed >> 16) % 9); }
+        if (size > 4) memcpy(b, "SARC", 4);
+        if (size > 20) { b[4] = 20; b[5] = 0; }
+        if (!arena_clash_read(b, size) || !arena_room_read(b, size) || arena_art_pixels(4, &seed) || arena_sprite(0) || arena_clash_sheet() || arena_clash_run(60) != 0) return 1;
+        free(b);
+    }
+    puts("ok");
+    return 0;
+}
+'''
+
 HARNESS = r'''
 #include <math.h>
 #include <stdint.h>
@@ -20,6 +224,7 @@ HARNESS = r'''
 #include <stdlib.h>
 #include <string.h>
 typedef uint64_t u64; typedef uint32_t u32; typedef uint8_t u8; typedef int32_t i32;
+#define SEAT 0x1e0u
 #define STATIONS 16
 #define STATION 0x78u
 #define NO_GROUP 0xffu
@@ -111,12 +316,12 @@ static int one(int rings, char **in, const char *loser, int hold) {
 }
 /* ---- spots ---- Players do what they like: come, take a spot, hop, go to the spectators, say "play next", look on elsewhere
  * from their spot, leave; rings with both players there fight, and end with a loser or without. */
-static u8 watch = 1;
-static void blank(ArenaLine *l) { memset(l, 0, sizeof *l); memset(l->group, 0xff, sizeof l->group); memset(l->beaten_by, 0xff, sizeof l->beaten_by); l->ring = 2; l->watch = watch; }
+static u8 watch = 1, hill;
+static void blank(ArenaLine *l) { memset(l, 0, sizeof *l); memset(l->group, 0xff, sizeof l->group); memset(l->beaten_by, 0xff, sizeof l->beaten_by); l->ring = 2; l->watch = watch; l->hill = hill; }
 static int comes(ArenaLine *l, u8 *kept, u32 rings, u32 i) { int got = arena_ask(l, kept, 2, rings, i, ASK_COME); arena_enter(l, kept, 2, rings, i); return got; }
 static void busy(ArenaLine *l, u32 g, int is) { for (u32 k = 0; k < STATIONS; k++) if (l->in[k] && l->group[k] == g && (l->watch || arena_holds(l, k))) l->busy[k] = (u8)is; }
 static void begins(ArenaLine *l, u32 g) { for (u32 k = 0; k < STATIONS; k++) if (arena_holds(l, k) && l->group[k] == g) l->last[k] = 0; }
-static void spots_right(const ArenaLine *at, const u8 *kept, u32 rings, int now, int players) {
+static void spots_right_(const ArenaLine *at, const u8 *kept, u32 rings, int now, int players, int hill) {
     ArenaLine l = *at;
     for (u32 g = 0; g < RINGS; g++) MUST(arena_used(&l, kept, g) <= (g < rings ? 2u : 0u));
     for (u32 i = 0; i < STATIONS; i++) {
@@ -126,13 +331,14 @@ static void spots_right(const ArenaLine *at, const u8 *kept, u32 rings, int now,
         MUST((spot != NO_GROUP) + (is == LOOKS || is == NEXT) == 1);   /* (one place each: a spot, or with the spectators) */
         MUST((arena_rank(&l, i) < 2) == arena_holds(&l, i));           /* (the game's own ring: those who hold its spots, nobody else) */
         if (!l.busy[i]) {
-            MUST(is != NEXT || arena_spot_for(&l, kept, 2, rings) == NO_GROUP);                        /* (no free spot while somebody wants it) */
+            MUST(hill || is != NEXT || arena_spot_for(&l, kept, 2, rings) == NO_GROUP);                        /* (no free spot while somebody wants it) */
             MUST(spot == NO_GROUP || arena_holds(&l, i) || arena_used(&l, kept, spot) < 2);            /* (an opponent is there: back at once) */
         }
         MUST(is != LOOKS || !l.since[i]);   /* (who only looks on is matched with nobody) */
         for (u32 k = 0; k < i; k++) if (l.in[k]) MUST(l.ticket[i] != l.ticket[k]);   /* (the game would send one of the two to the end) */
     }
 }
+static void spots_right(const ArenaLine *at, const u8 *kept, u32 rings, int now, int players) { spots_right_(at, kept, rings, now, players, 0); }
 static int spots_play(int players, u32 rings, int turns, unsigned from) {
     ArenaLine l; u8 kept[STATIONS] = {0}; int fighting[RINGS] = {0}, now = 0; u32 most = 0, hops = 0, trades = 0, away = 0;
     seed = from; blank(&l);
@@ -173,19 +379,16 @@ static int spots_play(int players, u32 rings, int turns, unsigned from) {
             MUST(l.in[k] == before.in[k]);
             if (!l.in[k]) continue;
             if (before.busy[k]) MUST(before.group[k] == l.group[k] && before.ticket[k] == l.ticket[k]);
-            if (k != loser && k != next) MUST(arena_spot_of(&before, k) == arena_spot_of(&l, k) || arena_next(&before, k) || l.last[k]);   /* (nobody else is moved, but for a new opponent) */
-            if (arena_is(&before, k) == LOOKS) MUST(arena_is(&l, k) == LOOKS);
+            if (k != loser && k != next && (loser == NO_GROUP || (arena_spot_of(&before, k) != lost_in && !still.since[k]))) MUST(arena_spot_of(&before, k) == arena_spot_of(&l, k) || arena_next(&before, k) || l.last[k] || rings == 1);   /* (nobody else is moved, but for a new opponent) */
+            if (rings > 1 && arena_is(&before, k) == LOOKS) MUST(arena_is(&l, k) == LOOKS);
         }
         if (loser != NO_GROUP && next == NO_GROUP) MUST(arena_spot_of(&l, loser) != NO_GROUP);   /* (nobody waits: a spot all the same) */
         if (next != NO_GROUP) {
-            u32 there = arena_spot_of(&still, next);
             trades++;
             MUST(arena_holds(&l, next) && l.group[next] == lost_in);
-            MUST(there == NO_GROUP ? arena_next(&l, loser) : arena_spot_of(&l, loser) == there);
+            MUST(arena_spot_of(&l, loser) != NO_GROUP || arena_next(&l, loser));
         }
         arena_settle(&l, kept, 2, rings, NO_GROUP);   /* (the host's next step) */
-        u32 same = 0, on_ = 0;
-        for (u32 k = 0; k < RINGS; k++) { same += arena_just_fought(&l, k) == 2; on_ |= arena_group_busy(&l, k) || l.locked[k]; } MUST(on_ || same < 2);   /* (nobody fights: never two such rings) */
         spots_right(&l, kept, rings, now, players);
         for (u32 k = 0; k < rings; k++) on += (u32)fighting[k];
         if (on > most) most = on;
@@ -222,43 +425,13 @@ static int spots_wait(int players, u32 rings, int turns, unsigned from) {
     printf("%%d %%d\n", fights, worst);
     return 0;
 }
-/* Rounds: every full ring fights, they end in any order, nobody starts before all are back. Who met whom, the times two met
- * again at once, and the fewest and most different opponents anybody had in the first (players - 1) rounds. */
-static int spots_mix(int players, u32 rings, int rounds, unsigned from) {
-    ArenaLine l; u8 kept[STATIONS] = {0}; u32 again = 0, was[STATIONS] = {0}, seen[STATIONS] = {0}, least = 99;
-    seed = from; blank(&l);
-    for (int i = 0; i < players; i++) { comes(&l, kept, rings, (u32)i); arena_settle(&l, kept, 2, rings, NO_GROUP); }
-    for (int r = 0; r < rounds; r++) {
-        u32 left_ = 0;
-        for (u32 g = 0; g < rings; g++) {
-            if (arena_holders(&l, g) < 2) continue;
-            u32 a = arena_nth(&l, g, 0), b = arena_nth(&l, g, 1);
-            busy(&l, g, 1); begins(&l, g); left_ |= 1u << g;
-            again += was[a] == b + 1 && was[b] == a + 1; was[a] = b + 1; was[b] = a + 1;
-            if (r < players - 1) { seen[a] |= 1u << b; seen[b] |= 1u << a; }
-            if (r < 6) printf("%%c%%c ", 'a' + (int)(a < b ? a : b), 'a' + (int)(a < b ? b : a));
-        }
-        while (left_) {
-            u32 g = (u32)chance((int)rings);
-            if (!(left_ >> g & 1)) continue;
-            left_ &= ~(1u << g); busy(&l, g, 0);
-            arena_settle(&l, kept, 2, rings, arena_nth(&l, g, (u32)chance(2)));
-            spots_right(&l, kept, rings, r, players);
-        }
-        arena_settle(&l, kept, 2, rings, NO_GROUP);
-        if (r < 6) printf("/ ");
-    }
-    for (int i = 0; i < players; i++) { u32 n = (u32)__builtin_popcount(seen[i]); if (n < least) least = n; }
-    printf("| %%u %%u\n", again, least);
-    return 0;
-}
 /* what happens, a word each, and who is where after it: a letter is a player; a ring's spots, (x>2): x's, who watches ring 2;
  * then the spectators, each with the ring watched, + plays next */
 static int spots_tell(u32 rings, int n, char **w) {
     ArenaLine l; u8 kept[STATIONS] = {0};
     blank(&l);
     for (int k = 0; k < n; k++) {
-        static const char *const SAY[] = {"?", "yes", "taken", "busy", "none", "paired"};
+        static const char *const SAY[] = {"?", "yes", "taken", "busy", "none", "paired", "ladder"};
         u32 i = (u32)(w[k][0] - 'a'), loser = NO_GROUP, g = l.group[i], ask = 0; char what = w[k][1];
         if (what >= '1' && what <= '9') ask = ASK_RING + (u32)(what - '1');
         else if (what == 'w') ask = ASK_WATCH + (u32)(w[k][2] - '1');
@@ -271,12 +444,15 @@ static int spots_tell(u32 rings, int n, char **w) {
         else if (what == 'r') { busy(&l, g, 1); l.locked[g] = 1; }                 /* getting ready */
         else if (what == '!') { busy(&l, g, 0); loser = i; }
         else if (what == '=') { busy(&l, g, 0); loser = arena_longest(&l, arena_nth(&l, g, 0), arena_nth(&l, g, 1)); }
+        else if (what == '~') { busy(&l, g, 0); loser = i; l.tie = 1; }                 /* no loser */
+        else if (what == 't') l.now += 31000;
         if (ask) {
             int got = arena_ask(&l, kept, 2, rings, i, ask);
             printf("%%s ", SAY[got]);
             if (got == SPOT_YOURS && !l.in[i] && w[k][strlen(w[k]) - 1] != 'x') arena_enter(&l, kept, 2, rings, i);   /* (x: it does not join yet) */
         }
         arena_settle(&l, kept, 2, rings, loser);
+        l.tie = 0;
     }
     putchar('|');
     for (u32 g = 0; g < rings; g++) {
@@ -288,11 +464,144 @@ static int spots_tell(u32 rings, int n, char **w) {
     for (u32 i = 0; i < STATIONS; i++) if (l.in[i] && arena_spot_of(&l, i) == NO_GROUP) printf(" %%c>%%u%%s", 'a' + (int)i, l.group[i] + 1, arena_next(&l, i) ? "+" : "");
     printf("\n"); return 0;
 }
+/* ---- rounds ---- A second a step. Fights take one to five minutes, some end without a loser. wild: players come and leave, before a fight
+ * and in it, some press + late and one in five never does for a while; else everybody is ready within seconds. */
+static int rounds_play(int hill, int players, u32 rings, int secs, unsigned from, int wild) {
+    int now = 0, gap = 0, worst_gap = 0, fights = 0, again = 0, rounds = 0, longest = 0, most_sat = 0, ups = 0, twice = 0;
+    ArenaLine l; ArenaRound r; int ends[RINGS] = {0}, press[STATIONS] = {0}, line[STATIONS] = {0}, sat[STATIONS] = {0}, off[STATIONS] = {0}, cool[STATIONS] = {0};
+    u32 last[STATIONS] = {0}, seen[STATIONS] = {0}, first_all = 0, was_ready = 0; u8 kept[STATIONS] = {0};
+    memset(&r, 0, sizeof r); seed = from; blank(&l); l.hill = (u8)hill; l.watch = 0;
+    for (int i = 0; i < players; i++) arena_round_out(&l, (u32)i);
+    for (now = 1; now < secs; now++) {
+        l.now = 1000ull * (u32)now;
+        ArenaLine was = l; ArenaRound before = r;
+        int changed = 0;
+        for (u32 g = 0; g < rings; g++) if (ends[g] && now >= ends[g]) {   /* a fight is over */
+            u32 a = arena_nth(&l, g, 0), b = arena_nth(&l, g, 1);
+            ends[g] = 0;
+            if (a != NO_GROUP && !arena_holds(&l, a)) a = NO_GROUP;
+            if (b != NO_GROUP && !arena_holds(&l, b)) b = NO_GROUP;
+            if (a != NO_GROUP) l.busy[a] = l.hot[a] = 0;
+            if (b != NO_GROUP) l.busy[b] = l.hot[b] = 0;
+            if (a == NO_GROUP || b == NO_GROUP) continue;   /* (the other one has left) */
+            l.tie = !chance(12);
+            arena_round_over(&l, &r, l.tie || chance(2) ? a : b);
+            l.tie = 0;
+        }
+        for (u32 i = 0; wild && i < (u32)players; i++) {
+            if (chance(900)) continue;
+            changed = 1;
+            if (l.in[i]) {
+                if (l.hot[i]) for (u32 g = 0; g < rings; g++) if (g == l.group[i] && ends[g]) ends[g] = now + 3;
+                l.in[i] = 0; l.busy[i] = l.hot[i] = 0; l.group[i] = 0xff; off[i] = 0; last[i] = 0;
+            } else if (arena_round_ask(&l, &r, kept, rings, i, ASK_COME) == SPOT_YOURS) { arena_round_out(&l, i); }
+        }
+        if (wild && !chance(150)) {   /* (a chip is carried to the stands, the waiting area or a section) */
+            u32 i = (u32)chance(players), to = (u32)chance((int)rings + 2);
+            if (l.in[i]) { changed = 1; if (arena_round_ask(&l, &r, kept, rings, i, to == rings ? ASK_SECTION : to > rings ? ASK_NEXT : ASK_RING + to) == SPOT_YOURS) press[i] = 0; }
+        }
+        for (u32 i = 0; i < (u32)players; i++) {   /* + */
+            if (!l.in[i] || r.ready >> i & 1 || now < off[i]) { press[i] = 0; continue; }
+            if (arena_is(&l, i) == LOOKS) { if (!chance(60)) arena_round_ask(&l, &r, kept, rings, i, chance(2) ? ASK_READY : ASK_NEXT); continue; }
+            if (r.phase != ROUND_READY || !arena_holds(&l, i)) { press[i] = 0; continue; }
+            if (!press[i]) { if (wild && !chance(5)) { off[i] = now + 200; continue; } press[i] = now + 2 + chance(wild ? 20 : 8); }
+            if (now >= press[i]) { MUST(arena_round_ask(&l, &r, kept, rings, i, ASK_READY) == SPOT_YOURS); press[i] = 0; }
+        }
+        u32 on = 0, full = 0;
+        for (u32 g = 0; g < rings; g++) { if (!arena_holders(&l, g)) ends[g] = 0; on |= (u32)!!ends[g] << g; }   /* (both have left) */
+        ArenaLine pre = l;
+        was_ready = r.ready;
+        int ran = r.phase == ROUND_RUN;
+        arena_round_step(&l, &r, rings, on);
+        for (u32 g = 0; g < rings; g++) { u32 h = arena_holders(&l, g); MUST(h <= 2); full |= (u32)(h == 2) << g; }
+        for (u32 i = 0; i < STATIONS; i++) {
+            MUST(l.in[i] == pre.in[i]);
+            if (!l.in[i]) continue;
+            MUST(arena_holds(&l, i) || arena_next(&l, i) || arena_is(&l, i) == LOOKS);
+            if (arena_is(&pre, i) == LOOKS) MUST(arena_is(&l, i) == LOOKS);   /* (nobody is called in from the stands) */
+            if (!wild) MUST(arena_is(&l, i) != LOOKS);
+            for (u32 k = 0; k < STATIONS; k++) if (k != i && arena_next(&l, i) && arena_next(&l, k)) MUST((l.ticket[i] < l.ticket[k]) == (l.since[i] < l.since[k]));
+            MUST((arena_rank(&l, i) < 2) == arena_holds(&l, i));
+            for (u32 k = 0; k < i; k++) if (l.in[k]) MUST(l.ticket[i] != l.ticket[k]);
+            if (pre.hot[i] || on || (ran && r.phase == ROUND_RUN)) MUST(arena_holds(&pre, i) == arena_holds(&l, i) && (!arena_holds(&l, i) || pre.group[i] == l.group[i]));   /* (nobody is moved while a fight is on) */
+        }
+        for (u32 g = 1; g < rings && r.phase == ROUND_READY && r.no > 1; g++) MUST(!(full >> g & 1) || full >> (g - 1) & 1);   /* (no gap: the one alone is at the bottom) */
+        if (!changed && hill && ran && r.phase == ROUND_READY) for (u32 i = 0; i < STATIONS; i++) if (arena_holds(&pre, i) && arena_holds(&l, i) && before.result[i]) {
+            u32 a = pre.group[i], b = l.group[i], whole = 1;
+            for (u32 g = 0; g < rings; g++) whole &= arena_holders(&pre, g) == 2 || (!arena_holders(&pre, g) && (g + 1 == rings || !arena_holders(&pre, g + 1)));
+            if (whole && before.result[i] == WON) MUST(b == (a ? a - 1 : 0));
+            if (whole && before.result[i] == LOST) MUST(b == a + 1 || b == a);
+            ups += b < a;
+        }
+        if (!ran && r.phase == ROUND_RUN) {   /* all start */
+            u32 all = 0;
+            MUST(r.open == full && full && !on && l.now >= r.scene);
+            for (u32 i = 0; i < STATIONS; i++) if (arena_holds(&l, i) && full >> l.group[i] & 1) { MUST(was_ready >> i & 1); all++; }
+            rounds++;
+            for (u32 g = 0; g < rings; g++) if (full >> g & 1) {
+                u32 a = arena_nth(&l, g, 0), b = arena_nth(&l, g, 1);
+                ends[g] = now + 60 + chance(240); busy(&l, g, 1); l.hot[a] = l.hot[b] = 1; fights++;
+                if (last[a] == b + 1 && last[b] == a + 1) { again++; if (all > 2) twice++; }
+                last[a] = b + 1; last[b] = a + 1; seen[a] |= 1u << b; seen[b] |= 1u << a; sat[a] = sat[b] = 0;
+            }
+            if (rounds == (players & 1 ? players : players - 1)) { first_all = 1; for (int i = 0; i < players; i++) first_all &= __builtin_popcount(seen[i]) == players - 1; }
+            for (u32 i = 0; i < (u32)players; i++) if (l.in[i] && !l.busy[i] && arena_is(&l, i) != LOOKS) { if (++sat[i] > most_sat) most_sat = sat[i]; } else sat[i] = 0;
+        }
+        gap = r.phase == ROUND_READY ? gap + 1 : 0;
+        if (gap > worst_gap) worst_gap = gap;
+        MUST(gap <= 102);   /* (never stuck: 90 s and the moves before, and a little when somebody leaves in that very second) */
+        for (u32 i = 0; i < (u32)players; i++) { line[i] = l.in[i] && arena_next(&l, i) && arena_is(&l, i) != LOOKS ? line[i] + 1 : 0; if (line[i] > longest) longest = line[i]; }
+        cool[0] = 0; (void)was;
+    }
+    printf("%%d %%d %%d %%d %%d %%d %%d %%u %%d\n", rounds, fights, worst_gap, longest, most_sat, again, twice, first_all, ups);
+    return 0;
+}
+/* King of the hill or not, a word each: who comes (a, b, ..), then rounds "1a 2d": those who have lost, "=2": nobody in section 2; who is where after it */
+static int rounds_tell(int hill, u32 rings, int n, char **w) {
+    ArenaLine l; ArenaRound r; u32 on = 0;
+    memset(&r, 0, sizeof r); blank(&l); l.hill = (u8)hill; l.watch = 0;
+    for (int k = 0; k < n; k++) {
+        const char *t = w[k];
+        for (l.now += ROUND_SCENE_MS; *t; t++) {
+            u32 i = (u32)(*t - 'a');
+            if (*t == '+') { arena_round_step(&l, &r, rings, 0); for (u32 j = 0; j < STATIONS; j++) if (l.in[j] && !strchr(t, (int)('a' + j))) r.ready |= 1u << j; break; }          /* all are ready but these */
+            if (*t == '.') { l.now += READY_ALL_MS; break; }
+            if (*t == '-') { l.in[t[1] - 'a'] = 0; l.group[t[1] - 'a'] = 0xff; break; }
+            if (*t == '^') {   /* (^a2: as in the game, he is out of the line while his chip is in his hand; ^as: to the stands) */
+                u8 kept[STATIONS] = {0}; u32 j = (u32)(t[1] - 'a');
+                arena_round_step(&l, &r, rings, on); l.in[j] = 0; l.group[j] = 0xff; l.now += 100; arena_round_step(&l, &r, rings, on);
+                printf("%%d ", arena_round_ask(&l, &r, kept, rings, j, t[2] == 's' ? ASK_SECTION : ASK_RING + (u32)(t[2] - '1')));
+                l.in[j] = 1; l.group[j] = 0; l.ticket[j] = LINE_FIRST; arena_round_came(&l, &r, kept, rings, j); break;
+            }
+            if (*t == '=') { u32 a = arena_nth(&l, (u32)(t[1] - '1'), 0); l.tie = 1; arena_round_over(&l, &r, a); l.tie = 0; break; }
+            if (t[1] == '>') { u8 kept[STATIONS] = {0}; printf("%%d ", arena_round_ask(&l, &r, kept, rings, i, t[2] == 's' ? ASK_SECTION : t[2] == 'w' ? ASK_NEXT : ASK_RING + (u32)(t[2] - '1'))); break; }   /* (carried: a>2, to the stands: a>s, the waiting area: a>w) */
+            if (!l.in[i]) arena_round_out(&l, i); else arena_round_over(&l, &r, i);
+        }
+        arena_round_step(&l, &r, rings, on);
+        l.now += ROUND_TOLD_MS; arena_round_step(&l, &r, rings, on);
+    }
+    printf("%%s", r.phase == ROUND_RUN ? "on" : r.phase == ROUND_READY ? "ready" : "idle");
+    for (u32 g = 0; g < rings; g++) { putchar(' '); u32 any = 0; for (u32 k = 0; k < STATIONS; k++) if (arena_holds(&l, k) && l.group[k] == g) { putchar('a' + (int)k); any = 1; } if (!any) putchar('-'); }
+    u8 who[STATIONS]; u32 m = arena_round_line(&l, &r, who);
+    printf(" |"); for (u32 k = 0; k < m; k++) putchar('a' + who[k]);
+    printf("|"); for (u32 k = 0; k < STATIONS; k++) if (arena_is(&l, k) == LOOKS) putchar('a' + (int)k);
+    printf("\n"); return 0;
+}
 int main(int argc, char **argv) {
+    if (!strcmp(argv[1], "rounds")) return rounds_play(atoi(argv[2]), atoi(argv[3]), (u32)atoi(argv[4]), atoi(argv[5]), (unsigned)atoi(argv[6]), atoi(argv[7]));
+    if (!strcmp(argv[1], "round")) return rounds_tell(atoi(argv[2]), (u32)atoi(argv[3]), argc - 4, argv + 4);
+    if (!strcmp(argv[1], "word")) {   /* the round on its way */
+        ArenaRound r; memset(&r, 0, sizeof r); u8 m[RULE_BYTES]; ArenaMark b;
+        r.phase = ROUND_READY; r.ready = 0x85; r.until = 21500;
+        u32 v = arena_round_pack(&r, 2000); ArenaMark a = { 4, v & 255, v >> 8, 2, 0, 1 };
+        arena_mark(m, a);
+        if (arena_mark_read(m, &b) != 4 || b.tally != 2 || !b.hill) return 1;
+        v = b.turn | b.what << 8; printf("%%u %%x %%u ", v & 3, v >> 2 & 255, v >> 10);
+        r.phase = ROUND_RUN; r.result[1] = WON; r.result[2] = LOST; v = arena_round_pack(&r, 2000); printf("%%u %%x %%u\n", v & 3, v >> 2 & 255, v >> 10); return 0;
+    }
     if (argv[1][0] == '-') { watch = 0; argv[1]++; }   /* (-tell: no spectators) */
     if (!strcmp(argv[1], "spots")) return spots_play(atoi(argv[2]), (u32)atoi(argv[3]), atoi(argv[4]), (unsigned)atoi(argv[5]));
     if (!strcmp(argv[1], "wait")) return spots_wait(atoi(argv[2]), (u32)atoi(argv[3]), atoi(argv[4]), (unsigned)atoi(argv[5]));
-    if (!strcmp(argv[1], "mix")) return spots_mix(atoi(argv[2]), (u32)atoi(argv[3]), atoi(argv[4]), (unsigned)atoi(argv[5]));
     if (!strcmp(argv[1], "tell")) return spots_tell((u32)atoi(argv[2]), argc - 3, argv + 3);
     if (!strcmp(argv[1], "play")) return play(atoi(argv[2]), (u32)atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), (unsigned)atoi(argv[6]));
     if (!strcmp(argv[1], "one")) return one(argc - 4, argv + 2, argv[argc - 2], atoi(argv[argc - 1]));
@@ -300,7 +609,8 @@ int main(int argc, char **argv) {
         u8 m[RULE_BYTES]; u32 max = (u32)atoi(argv[2]), wrong = 0;
         ArenaMark a = { max, 7, 3 }, b;
         a.one = 1; arena_mark(m, a); if (max >= 1 && max <= RINGS && (arena_mark_read(m, &b) != max || !b.one || b.tally)) { puts("LOST: one ring"); return 0; }
-        a.one = 0; arena_mark(m, a); arena_mark_read(m, &b); if (b.one) { puts("one ring from nowhere"); return 0; }
+        a.one = 0; arena_mark(m, a); arena_mark_read(m, &b); if (b.one || b.hill) { puts("one ring from nowhere"); return 0; }
+        a.hill = 1; arena_mark(m, a); if (max >= 1 && max <= RINGS && (arena_mark_read(m, &b) != max || !b.hill)) { puts("LOST: the hill"); return 0; } a.hill = 0; arena_mark(m, a);
         for (u32 i = 0; i < RULE_BYTES; i++) for (u32 v = 1; v < 256; v++) { u8 x[RULE_BYTES]; memcpy(x, m, sizeof x); x[i] ^= (u8)v; wrong += arena_mark_read(x, &b) != 0; }
         u32 max_read = arena_mark_read(m, &b); printf("%%u %%u%%s\n", max_read, wrong, max_read && (b.turn != 7 || b.what != 3 || b.tally) ? " LOST" : ""); return 0;
     }
@@ -355,6 +665,18 @@ int main(int argc, char **argv) {
         printf("%%u\n", done ? pass : 0); return 0;
     }
     if (!strcmp(argv[1], "two")) { u8 kind[8], place[8]; for (int i = 0; i < 8; i++) { kind[i] = argv[2][i] == '-' ? 2 : 0; place[i] = argv[2][i] == '-' ? 8 : (u8)(argv[2][i] - '0'); } printf("%%d\n", arena_two_places(kind, place)); return 0; }
+    if (!strcmp(argv[1], "seat")) {   /* kept so far, now: as fighter, + 2, + 0x4c -> is the new one kept; and the new one mended out of the old */
+        u8 seat[2][SEAT]; memset(seat, 0, sizeof seat);
+        for (int i = 0; i < 2; i++) {
+            u64 f = strtoull(argv[2 + 3 * i], NULL, 16); u32 w = (u32)strtoul(argv[4 + 3 * i], NULL, 16), state = i ? 1 : 8;
+            memcpy(seat[i] + 0x30, &f, 8); memcpy(seat[i] + 0x4c, &w, 4); memcpy(seat[i] + 0x48, &state, 4);
+            seat[i][0] = 4; seat[i][2] = (u8)atoi(argv[3 + 3 * i]); seat[i][4] = i ? 0x30 : 2;
+        }
+        printf("%%d%%d %%d ", arena_seat_whole(seat[0]), arena_seat_whole(seat[1]), arena_seat_better(seat[1], seat[0]));
+        arena_seat_mend(seat[1], seat[0]);
+        u64 f; u32 w, state; memcpy(&f, seat[1] + 0x30, 8); memcpy(&w, seat[1] + 0x4c, 4); memcpy(&state, seat[1] + 0x48, 4);
+        printf("%%llx %%u %%x %%u %%u\n", (unsigned long long)f, seat[1][2], w, state, seat[1][4]); return 0;
+    }
     if (!strcmp(argv[1], "salt")) { printf("%%u\n", arena_salt(strtoull(argv[2], NULL, 0), strtoull(argv[3], NULL, 0))); return 0; }
     if (!strcmp(argv[1], "who")) {   /* games 1..n tell each other who they are, some words get lost: what game 1 makes of each */
         int n = atoi(argv[2]); static ArenaWho w[9][STATIONS]; const char *lost = argv[3];
@@ -368,8 +690,17 @@ int main(int argc, char **argv) {
         for (int b = 2; b <= n; b++) printf("%%u%%u ", arena_who_ip(w[1], 100 + (u64)b, 101, 3000 + (u64)atoi(argv[4])), arena_who_ip(w[b], 101, 100 + (u64)b, 3000 + (u64)atoi(argv[4])));
         printf("\n"); return 0;
     }
-    if (!strcmp(argv[1], "glide")) {   /* from x y, to x y: where the chip is every 50 ms, three of the game's frames */
-        for (u64 ms = 0; ms <= GLIDE_MS + 50; ms += 50) { float x, y; arena_glide((float)atof(argv[2]), (float)atof(argv[3]), (float)atof(argv[4]), (float)atof(argv[5]), ms, &x, &y); printf("%%.2f,%%.2f ", x, y); }
+    if (!strcmp(argv[1], "glide")) {   /* from x y, to x y, own?, then after so many frames to another x y: where the chip is each frame */
+        float x = (float)atof(argv[2]), y = (float)atof(argv[3]), tx = (float)atof(argv[4]), ty = (float)atof(argv[5]), fx = x, fy = y, vx = 0, vy = 0, sx = 0, sy = 0;
+        int own = atoi(argv[6]), turn = argc > 7 ? atoi(argv[7]) : -1;
+        u32 n = 0, frames = arena_glide_frames(tx - x, ty - y, own);
+        printf("%%.3f,%%.3f ", x, y);
+        for (int k = 0; k < 60 && n < frames; k++) {
+            if (k == turn) { fx = x; fy = y; sx = vx; sy = vy; tx = (float)atof(argv[8]); ty = (float)atof(argv[9]); n = 0; frames = arena_glide_frames(tx - x, ty - y, own); }
+            n++;
+            x = arena_glide(fx, sx, tx, n, frames, &vx); y = arena_glide(fy, sy, ty, n, frames, &vy);
+            printf("%%.3f,%%.3f ", x, y);
+        }
         printf("\n"); return 0;
     }
     if (!strcmp(argv[1], "stale")) {   /* now, moved, pressed, state */
@@ -412,12 +743,12 @@ int main(int argc, char **argv) {
 
 SPOTS = (
     (4, "ac bc cc dc ec", "| ab cd e - |"),
-    (2, "ac bc cc dc ec", "| ab cd | e>1"),
-    (2, "ac bc cc dc ec en fc a* a!", "yes | be cd | a>1+ f>2"),
-    (2, "ac bc cc dc ec en a* c* a! c!", "yes | be da | c>2+"),
-    (2, "ac bc cc dc ec fc en fn a* c* a! d!", "yes yes | be cf | a>1+ d>2+"),
-    (2, "ac bc cc dc ec en en a* a!", "yes yes | ab cd | e>1"),
-    (2, "ac bc cc dc ec ew2 en c* c!", "yes yes | ab de | c>2+"),
+    (2, "ac bc cc dc ec", "| ab cd | e>1+"),
+    (2, "ac bc cc dc ec fc a* a!", "| ef cd | a>1+ b>1+"),
+    (2, "ac bc cc dc ec a* c* a! c!", "| be da | c>2+"),
+    (2, "ac bc cc dc ec fc a* c* a! d!", "| be fa | c>2+ d>2+"),
+    (2, "ac bc cc dc ec en a* a!", "yes | ab cd | e>1"),
+    (2, "ac bc cc dc ec ew2 c* c!", "yes | ab de | c>2+"),
     (2, "ac bc cc cw1 a* a!", "yes | bc a |"),
     (2, "ac bc cc cw1 a* dc", "yes | ab d(c>1) |"),
     (2, "ac bc cc cw1 a* dc a!", "yes | ab dc |"),
@@ -431,7 +762,7 @@ SPOTS = (
     (2, "ac bc cc as aw2", "yes yes | b c | a>2"),
     (2, "ac bc a* as", "busy | ab - |"),
     (2, "ac bc cs c+", "yes | ab c |"),
-    (1, "ac bc cc dc a* a!", "| bc | a>1+ d>1+"),
+    (1, "ac bc cc dc a* a!", "| cd | a>1+ b>1+"),
     (1, "ac bc cc dc a* b! c* a!", "| cd | a>1+ b>1+"),
     (2, "ac bc a* a!", "| ab - |"),
     (2, "ac bc cc a* a=", "| bc a |"),
@@ -440,9 +771,9 @@ SPOTS = (
     (4, "a1x b1 c1", "yes yes taken | b - - - |"),
     (4, "ac b1 c2 c1", "yes yes taken | ab c - - |"),
     (2, "ac bc a* a2 cc", "busy | ab c |"),
-    (2, "ac bc cc dc ec en a-", "yes | be cd |"),
-    (2, "ac bc cc dc ec en ew1 a* c-", "yes yes | ab d | e>1+"),
-    (2, "ac bc cc dc ec en ew1 a* c- a!", "yes yes | ab de |"),
+    (2, "ac bc cc dc ec a-", "| be cd |"),
+    (2, "ac bc cc dc ec ew1 a* c-", "yes | ab d | e>1+"),
+    (2, "ac bc cc dc ec ew1 a* c- a!", "yes | ab de |"),
     (2, "a5", "none | - - |"),
 )
 
@@ -458,7 +789,7 @@ class ArenaGroups(unittest.TestCase):
         command = None
         found = shutil.which("clang") or shutil.which("gcc") or shutil.which("cc")
         if found:
-            command = lambda out, src: [found, "-Wall", "-Werror", "-o", out, src]
+            command = lambda out, src: [found, "-Wall", "-Werror", "-o", out, src, "-lm"]
         elif os.name == "nt":   # (the build's own compiler)
             sys.path.insert(0, str(ROOT / "tools"))
             try:
@@ -493,6 +824,15 @@ class ArenaGroups(unittest.TestCase):
 
     def run_it(self, *args):
         return subprocess.run([str(self.exe), *map(str, args)], capture_output=True, text=True, check=True).stdout.strip()
+
+    def test_a_half_seat_is_not_kept_and_is_mended(self):
+        """as read out of two games that both said "ready" and never began: the fighter there, the rest of the seat not"""
+        me, none, new = "c1002c0ef976808c", "c1ffff0000000000", "c100341013cb83d3"
+        mended = me + " 2 501 1 48"   # (its place, and how far its player is, stay)
+        self.assertEqual(self.run_it("seat", me, 2, "501", me, 1, "1"), "10 0 " + mended)
+        self.assertEqual(self.run_it("seat", me, 2, "501", none, 1, "1"), "10 0 " + mended)
+        self.assertEqual(self.run_it("seat", me, 2, "501", new, 1, "1"), "10 1 " + mended)   # (another fighter: his new choice)
+        self.assertEqual(self.run_it("seat", me, 1, "1", me, 2, "501")[:4], "01 1")
 
     def test_who_starts_a_group(self):
         for group, host, here, starter in ((0, 0, 0xf, 0), (1, 0, 0xf, 1), (1, 0, 0xd, 3), (1, 0, 0x5, 255), (0, 3, 0xe, 2), (1, 3, 0xe, 3), (1, 255, 0xf, 1)):
@@ -605,6 +945,73 @@ class ArenaGroups(unittest.TestCase):
                         self.assertLess(worst, without + 1)
                     self.assertLess(worst, 60, (players, rings))   # (more rings: not free while watching another one)
 
+    def round(self, hill, rings, what):
+        return self.run_it("round", hill, rings, *what.split())
+
+    def test_king_of_the_hill(self):   # ("+": everybody is ready; "a": a has lost; "=1": nobody has, in section 1)
+        for rings, what, after in (
+                (2, "abcd + a", "on ab cd ||"),                    # (the other fight is on: nobody moves)
+                (2, "abcd + a c", "ready bd ac ||"),
+                (2, "abcd + c a", "ready bd ac ||"),
+                (2, "abcd + =1 c", "ready ad bc ||"),              # (nobody lost: who has been here longer counts as the winner)
+                (3, "abcdef + a c e", "ready bd af ce ||"),
+                (2, "abcdef + a c", "ready bd ae |fc|"),           # (the lowest loser goes for the first in line)
+                (3, "abcde + a c", "ready bd ae c ||"),
+                (3, "abcdef + b -d f", "ready ac be f ||"),        # (d has left the fight: c has won)
+                (2, "abcd +", "on ab cd ||")):
+            self.assertEqual(self.round(1, rings, what), after, what)
+
+    def test_everybody_starts_together(self):   # ("+a": all but a are ready; ".": their time is up; behind the sections: the line, then the stands)
+        for hill in (0, 1):
+            for what, after in (("abcd +a", "ready ab cd ||"), ("abcd +a .", "ready ab cd ||"),   # (nobody waits: a is called in again, with 15 s more)
+                                ("abcd +a . .", "on cd b ||a"),                                   # (too late twice: to the stands)
+                                ("abcde +ae .", "ready be cd |a|"), ("abcde +ae . +", "on be cd |a|"),
+                                ("ab c +", "on ab c ||"), ("a", "idle a - ||"), ("ab +ab . .", "idle - - ||ab")):
+                self.assertEqual(self.round(hill, 2, what), after, (hill, what))
+
+    def test_the_line_and_the_stands(self):   # (a chip on the waiting area: the back of the line; on the stands: out, until he says so)
+        for hill in (0, 1):
+            for what, after in (("abcde a>s", "1 ready be cd ||a"), ("abcde a>s a>w", "1 1 ready be cd |a|"), ("abcde a>w", "1 ready be cd |a|"),
+                                ("abcd a>s e", "1 ready be cd ||a"), ("abc a>s .", "1 ready bc - ||a"), ("abc a>s a>2", "1 1 ready b ac ||"),
+                                ("abcd + a>s", "3 on ab cd ||"), ("abcd + a a>s", "1 on b cd ||a")):
+                self.assertEqual(self.round(hill, 2, what), after, (hill, what))
+
+    def test_a_chip_is_carried_between_rounds(self):   # (1: yes, 2: taken, 3: busy, 6: the next round decides)
+        for hill in (0, 1):
+            for what, after in (("ab b>3", "1 idle a - b ||"), ("ab b>3 .", "1 ready ab - - ||"), ("abcd a>2", "2 ready ab cd - ||"), ("abcd + a>3", "3 on ab cd - ||"), ("abcd + a c a>3", "6 ready ")):
+                self.assertIn(after, self.round(hill, 3, what), (hill, what))
+
+    def test_a_chip_in_the_hand_is_out_of_the_line(self):   # (it was put back at once: he counted as somebody new)
+        for hill in (0, 1):
+            self.assertIn("1 ready a cd b || ", self.round(hill, 3, "abcd ^b3") + " ", hill)
+            self.assertIn("1 ready ab cd ", self.round(hill, 2, "abcd ^b2"), hill)                       # (no room there: back to his place)
+            self.assertIn("on ab cd ", self.round(hill, 2, "abcd + b ^a2"), hill)                       # (the others still fight: the same)
+            self.assertNotIn("a", self.round(hill, 2, "abcd ^as").split("||")[0].replace("ready", ""), hill)
+
+    def test_normal_rotation(self):
+        self.assertIn(self.round(0, 2, "abcd + a c"), ("ready ac bd ||", "ready ad bc ||"))
+        self.assertEqual(self.round(0, 2, "abcdef + a c").split("|")[1], "ac")          # (two come in: for the two losers, all have fought as often)
+        self.assertEqual(self.round(0, 1, "abc + a").split("|")[1], "a")
+
+    def test_rounds_with_any_number_of_players(self):   # (the harness looks at every second: see rounds_play)
+        for hill in (0, 1):
+            for players in range(2, 9):
+                for rings in range(2, 5):
+                    for wild in (0, 1):
+                        with self.subTest(hill=hill, players=players, rings=rings, wild=wild):
+                            for seed in range(4):
+                                rounds, fights, gap, line, sat, again, twice, met, ups = map(int, self.run_it("rounds", hill, players, rings, 20000, seed, wild).split())
+                                self.assertGreater(rounds, 5)
+                                if not wild:
+                                    self.assertLess(gap, 15)
+                                    if not hill and players > 2:
+                                        self.assertEqual(again, 0)
+                                    if not hill and 2 * rings >= players:
+                                        self.assertEqual(met, 1)   # (everybody meets everybody before any rematch)
+
+    def test_the_round_on_its_way(self):
+        self.assertEqual(self.run_it("word"), "1 85 20 2 2 0")
+
     def tell(self, cases):
         for rings, what, after in cases:
             self.assertEqual(self.run_it("tell", rings, *what.split()), after, what)
@@ -626,17 +1033,13 @@ class ArenaGroups(unittest.TestCase):
         for rings, what, after in (
                 (4, "ac bc cc dc ec", "| ab cd e - |"),
                 (2, "ac bc cc dc ec", "| ab cd | e>1+"),
-                (2, "ac bc cc dc ec fc a* c* a! c!", "| be df | a>1+ c>2+"),
+                (2, "ac bc cc dc ec fc a* c* a! c!", "| ef db | a>1+ c>2+"),
                 (2, "ac bc cc dc ec a* c* c! a!", "| bc de | a>1+"),
                 (2, "ac bc cc cw1 a* a!", "none | bc a |"),
                 (2, "ac bc cc as", "none | ab c |"),
                 (2, "ac bc a* a!", "| ab - |"),
                 (2, "ac bc cc dc ec c-", "| ab de |"),
                 (2, "ac bc cc dc a* c* a!", "| ab cd |"),            # (the other fight is on)
-                (2, "ac bc cc dc a* c* a! c!", "| ac db |"),         # (both are over: new opponents)
-                (2, "ac bc cc dc a* c* a! a* c!", "| ab cd |"),      # (they play again: nobody is moved)
-                (2, "ac bc cc dc a* c* a! a* c! a!", "| ac db |"),   # (until all are back)
-                (3, "ac bc cc dc ec fc a* c* e* a! c!", "| ab cd ef |"),
                 (2, "ac bc cc dc a* a! c2 b2", "yes taken | ab cd |"),
                 (3, "ac bc cc dc a* c* a! a3 b3 c!", "yes yes | - cd ab |")):   # (their own choice stands)
             self.assertEqual(self.run_it("-tell", rings, *what.split()), after, what)
@@ -669,21 +1072,6 @@ class ArenaGroups(unittest.TestCase):
         self.assertNotIn("ZR", slots)
         self.assertIn("!p->busy", between(SOURCE, "static int slots_up(", "\n"))   # (the game's own fighter panels are never covered)
 
-    def test_new_opponents_every_round(self):
-        for players in range(3, 9):
-            for rings in range(1, 5):
-                for seed in range(6):
-                    said = self.run_it("-mix", players, rings, 60, seed)
-                    again, least = map(int, said.split("|")[1].split())
-                    self.assertEqual(again, 0, (players, rings, seed, said))   # (never the same two twice running)
-                    if players == 4 and rings > 1:
-                        self.assertEqual(least, 3, said)   # (all the others in three rounds)
-                        pairs = [set(r.split()) for r in said.split("|")[0].split("/")[:6]]
-                        self.assertEqual(pairs[:3], pairs[3:], said)   # (and then the same pattern again)
-                    if players % 2 == 0 and rings >= players // 2:
-                        self.assertGreaterEqual(least, players // 2, said)
-        self.assertIn("last_foe[i] = 0; turn[i].fought = 1;", SOURCE)   # (a fight that is on is not one that is over)
-
     def test_a_on_an_empty_slot(self):
         pad = between(SOURCE, "void arena_rule_pad(", "\n}\n")
         line = "else if (press & A && hand.on && hand.went && slot_empty(now_up, hand.x, hand.y)) { chip_down(now_up, hand.x, hand.y); kept_from[id] |= A; }"
@@ -701,26 +1089,32 @@ class ArenaGroups(unittest.TestCase):
         self.assertLess(down.index("why = 0"), down.index("ASK_RING + g"))   # (a taken slot, a ring in a fight: refused before anything is asked)
         self.assertLess(down.index("state >= RING_READY"), down.index("ASK_RING + g"))
         self.assertLess(down.index("y < 95) why = 4"), down.index("return 1;   /* (the waiting"))   # (never into the bar)
-        self.assertIn("if (now_ms() - over_at > 600 && (!hand.on || hand.still", between(SOURCE, "static int slots_draw(", "\n}\n"))   # (nothing over a menu or a question; a fight's results have no hand)
+        self.assertIn("int up = !p->busy && (now - over_at <= 600 || (hand.on && !hand.still", between(SOURCE, "static void slots_draw(", "\n}\n"))   # (nothing over a menu or a question; a fight's results have no hand)
         self.assertIn("set_down.until = 0;", between(SOURCE, "static void spots_step(", "\n}\n"))   # (the host says no: the chip goes back)
         chip = between(SOURCE, "static void chip_hook(Cpu *c) {", "\n}\n")
         self.assertIn("if (i == chip_self) {", chip)   # (only the own chip is ever in this hand)
         self.assertIn("else if (moved >> i & 1) { stf(chip + 0x160, 0); stf(chip + 0x164, 0);", chip)   # (the normal arena: where the game has it)
 
-    def test_a_chips_way_to_its_new_slot(self):   # (it jumped there, or was there all at once)
-        way = lambda *a: [tuple(map(float, p.split(","))) for p in self.run_it("glide", *map(str, a)).split()]
-        go = way(-300, 100, 400, 200)
-        self.assertEqual((go[-1], go[-2]), ((400, 200), (400, 200)))
-        x, game = -300, []
-        for frame in range(19):   # (the game's own: 3/10 of what is left, every frame)
-            x += (400 - x) * 0.3
-            if frame % 3 == 0: game.append(x)
-        for (at, y), own in zip(go[:-2], game):
-            self.assertAlmostEqual(at, own, delta=1)
-            self.assertAlmostEqual((y - 100) / 100, (at + 300) / 700, delta=0.02)   # (straight)
-        self.assertLess(400 - go[3][0], 0.05 * 700)   # (as good as there in 150 ms)
-        self.assertLess(400 - game[-1], 1)   # (no jump at the end)
-        self.assertEqual(set(way(50, 60, 50, 60)), {(50, 60)})
+    def test_a_chips_way_to_its_new_slot(self):   # (it jumped there: a third of the way in the first picture)
+        way = lambda *a: [tuple(map(float, p.split(","))) for p in self.run_it("glide", *a).split()]
+        far = lambda a, b: ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** .5
+        for start, end, own, frames in (((-300, 100), (260, 290), 0, 20), ((-150, 100), (0, 100), 0, 14), ((40, 30), (0, 0), 1, 8), ((400, 0), (0, 0), 1, 20)):
+            go = way(*start, *end, own)
+            steps = [far(a, b) for a, b in zip(go, go[1:])]
+            self.assertEqual((len(steps), go[0], go[-1]), (frames, start, end))
+            self.assertLess(max(steps), 1.55 * far(start, end) / frames)   # (no picture has much more of the way than another)
+            self.assertLess(max(steps), 55 * 1.5)   # (55 pixels of 1280)
+            for edge in (steps[:3], steps[:-4:-1]):   # (a soft start, a soft stop)
+                self.assertLess(edge[0], 0.25 * max(steps) if frames > 8 else 0.4 * max(steps))
+                self.assertEqual(edge, sorted(edge))
+            for x, y in go:   # (straight)
+                self.assertAlmostEqual((x - start[0]) * (end[1] - start[1]), (y - start[1]) * (end[0] - start[0]), delta=1)
+        self.assertEqual(way(50, 60, 50, 60, 0), [(50, 60)])
+        for other in ((400, -200), (-300, 100)):   # (another place on the way there: no jump, and no jump in its speed)
+            go = way(-300, 100, 400, 100, 0, 9, *other)
+            self.assertEqual(go[-1], other)
+            speed = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(go, go[1:])]
+            self.assertLess(max(map(far, speed, speed[1:])), 0.3 * max(map(lambda v: far(v, (0, 0)), speed)))
 
     def test_back_from_a_fight_everybody_is_there(self):   # (only the own ring's two were shown, then the others came one by one)
         back = between(SOURCE, "static void panel_return(", "\n}\n")
@@ -730,20 +1124,215 @@ class ArenaGroups(unittest.TestCase):
         look = between(SOURCE, "static void panel_look(u64 s) {", "\n}\n")
         self.assertLess(look.index("panel_return(s, &p, sat);"), look.index("chips_place(&p, self);"))
         chip = between(SOURCE, "static void chip_way(", "\n}\n")
-        self.assertIn("now - way_changed >= 120", chip)   # (all start together)
+        self.assertIn("else if (!own && !swap.go && swap_due && !swap_held) {", chip)   # (after fights they wait for each other, else each goes at once ...
+        self.assertIn("swap.frame - swap.last >= 8 || swap.frame - swap.first >= 20", SOURCE)   # ... and nobody holds the others for long)
+        self.assertIn("2 * chip_to[i].ring", chip)   # (ring by ring)
+        hook = between(SOURCE, "static void chip_hook(", "\n}\n")
+        self.assertIn("(placed || loose) && kernel_read64(chip + 0x80", hook)   # (a chip that comes from the waiting area is never moved by the game: it would jump)
+        self.assertIn("way[i].held = 10;", chip)
 
-    def test_the_slots_places(self):
+    def test_nothing_blinks_as_a_chip_moves(self):
+        draw = between(SOURCE, "static void slots_draw(", "\n}\n")
+        board = (ROOT / "runtime/gpu_arena_board.h").read_text(encoding="utf-8")
+        board = board[board.index("typedef struct ArenaBoard {"):board.index("} ArenaBoard;")]
+        for word in ("hand", "moving", "holding", "taken"):   # (what is painted does not change with them: it would come late, and in jumps)
+            self.assertNotIn(word, board)
+        self.assertNotIn("moving", between(draw, "for (u32 k = 0; k < b.rings * 2; k++) {", "lay_part("))   # (an empty slot stays while a chip moves)
+        self.assertIn("u32 on = art_wanted;", between(SOURCE, "int arena_art_rings(void) {", "\n}\n"))
+
+    def test_a_fights_animation_in_every_ring(self):
+        clock = between(SOURCE, "static void clash_frame(void) {", "\n}\n")
+        self.assertIn("p->of[g].state == RING_FIGHT && one < 8 && two < 8", clock)   # (not while they get ready, nor with one of them gone)
+        self.assertIn("for (u32 g = 0; g < RINGS; g++)", clock)
+        self.assertIn("if (clash_of[i] && clash[(clash_of[i] - 1) >> 1].much <= 0) clash_of[i] = 0;", clock)   # (a chip whose fight is over glides home first)
+        hook = between(SOURCE, "static void chip_hook(", "\n}\n")
+        self.assertIn("stf(chip + 0x140, way[i].x + run);", hook)
+        self.assertIn("ld8(chip + 0x184) ? to[0] : way[i].x + run", hook)   # (the chip in the hand is where the hand is)
+        draw = between(SOURCE, "static void slots_draw(", "\n}\n")
+        self.assertNotIn('"VS"', (ROOT / "runtime/gpu_arena_board.c").read_text(encoding="utf-8"))   # (no word between the two, in no state)
+        self.assertIn("tag[i].x + clash_x(i)", draw)                      # (its wins go with it)
+        self.assertLess(draw.index("arena_clash_sheet()"), draw.index("fade(&hint, holding"))
+        read = (ROOT / "runtime/gpu_arena_clash.c").read_text(encoding="utf-8")
+        self.assertNotIn("fopen", read)   # (nothing of the game is kept on the disk)
+        self.assertIn('"anim/online_buddy_anim_fight_loop_00.bflan"', read)
+
+    def test_the_chips_never_jump_in_a_fight(self):   # (start, end in the middle of it, a new fight at once, one who leaves, back from the own fight)
+        code = between(SOURCE, "static struct { volatile float frame, much; int on; } clash[RINGS];", "static void chip_frame(")
+        with tempfile.TemporaryDirectory() as d:
+            source, exe = Path(d) / "run.c", Path(d) / ("run.exe" if os.name == "nt" else "run")
+            source.write_text(CLOCK_HARNESS.replace("CODE", code), encoding="utf-8")
+            made = subprocess.run(self.command(str(exe), str(source)), capture_output=True, text=True)
+            self.assertEqual(made.returncode, 0, (made.stdout + made.stderr)[-1500:])
+            ran = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
+            self.assertEqual((ran.returncode, ran.stdout.strip()), (0, "ok"))
+
+    def test_a_layout_that_is_cut_short_is_no_stop(self):   # (what is read there comes from the player's own file: checked at every step)
+        with tempfile.TemporaryDirectory() as d:
+            source, exe = Path(d) / "clash.c", Path(d) / ("clash.exe" if os.name == "nt" else "clash")
+            source.write_text(CLASH_HARNESS.replace("CLASH", (ROOT / "runtime/gpu_arena_clash.c").as_posix()).replace("ROOM", (ROOT / "runtime/gpu_arena_room.c").as_posix()), encoding="utf-8")
+            made = subprocess.run(self.command(str(exe), str(source)), capture_output=True, text=True)
+            self.assertEqual(made.returncode, 0, (made.stdout + made.stderr)[-1500:])
+            ran = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
+            self.assertEqual((ran.returncode, ran.stdout.strip()), (0, "ok"))
+
+    def test_who_is_ready_is_heard_of_every_ring(self):
+        hook = between(SOURCE, "static void room_msg_hook(", "\n}\n")
+        self.assertLess(hook.index("sure_heard(type, from"), hook.index("dropped(c,"))   # (before the other rings' messages are left out)
+        heard = between(SOURCE, "static void sure_heard(", "\n}\n")
+        self.assertIn("if (type == 0x190) { sure_none(g);", heard)      # (asked anew: nobody has answered)
+        self.assertIn("!(ld32(data) >> 31)) sure_none(g);", heard)      # (called off: gone for both at once)
+        self.assertIn("sure[i].id == ld64(", between(SOURCE, "static int is_sure(", "\n}\n"))   # (another player in that station is not)
+        look = between(SOURCE, "static void panel_look(u64 s) {", "\n}\n")
+        self.assertIn("if (is_sure(s, i)) { ready++; p.ready |= 1u << i; }", look)
+        self.assertIn("if (n < 2 || fight) p.ready &=", look)           # (nor who has no opponent, or fights already)
+        self.assertIn("h.ready = 0;", between(SOURCE, "static void panel_return(", "\n}\n"))
+
+    def test_the_words_follow_the_ring(self):
+        board = (ROOT / "runtime/gpu_arena_board.c").read_text(encoding="utf-8")
+        ring = between(board, "static void ring_draw(", "\n}\n")
+        self.assertNotIn("Not started", ring)
+        self.assertLess(ring.index("Starting!\" : "), ring.index("Press + to ready up"))   # (both are ready: nobody is asked to press anything)
+        self.assertIn("&& own ?", ring)
+
+    def test_who_is_ready_is_shown_on_the_chips(self):
+        """No window and no fighter: a ring around each chip, the word below its name, and the colour on the mat, below the game's own chips and names."""
+        draw = between(SOURCE, "static void slots_draw(", "\n}\n")
+        self.assertIn("int there = b.ring[k].state == RING_READY && p->seat[k][0] && p->seat[k][1]", draw)   # (a fight, a start called off, a player who leaves: it goes)
+        self.assertIn("if (!fight) fade(&go[k].lit[n], there && p->ready >> (seat - 1) & 1, ms, READY_IN, READY_OUT);", draw)
+        self.assertLess(draw.index("lay_turn(&l, PART_DONE"), draw.index("lay_part(&l, PART_CHIP"))   # (medal and flame stay to be seen)
+        self.assertIn("arena_art_ready(ready);", draw)
+        room = (ROOT / "runtime/gpu_arena_room.c").read_text(encoding="utf-8")
+        ring = between(room, "static void ring_paint(", "\n}\n")
+        self.assertLess(ring.index("ready_paint("), ring.index("ROPE_FRONT) + 12"))   # (the front ropes pass over it)
+        way = between(SOURCE, "static float ease(float t) {", "}")
+        ease = eval("lambda t: " + re.search(r"return (.*);", way)[1])
+        steps = [ease((i + 1) / 18) - ease(i / 18) for i in range(18)]
+        self.assertAlmostEqual(sum(steps), 1)
+        self.assertLess(max(steps), 1.95 / 18)
+        self.assertIn("l->chip", between(SOURCE, "static float lay_clear(", "\n}\n"))   # (a chip carried over it is seen)
+        after, frames = (int(re.search(r"#define HOP_%s (\d+)" % n, SOURCE)[1]) for n in ("AFTER", "FRAMES"))
+        self.assertTrue(after * 1000 / 60 < int(re.search(r"#define READY_IN (\d+)", SOURCE)[1]) < (after + frames) * 1000 / 60)   # (it hops as the ring closes)
+        faces = (ROOT / "runtime/gpu_arena_faces.c").read_text(encoding="utf-8")
+        self.assertNotIn("fopen", faces)   # (nothing of the game is kept on the disk)
+        self.assertNotIn("chara_1", faces)
+        self.assertIn("CreateThread", faces)
+
+    def test_a_chip_shows_one_thing(self):
+        wins = between((ROOT / "runtime/gpu_arena_board.c").read_text(encoding="utf-8"), "static void wins_draw(", "\n}\n")
+        self.assertIn("b->chip[i].streak); continue; }", wins)
+        self.assertIn("if (!b->chip[i].won && !b->chip[i].wins) continue;", wins)   # (no "0 wins")
+
+    def test_the_chips_have_room_in_their_section(self):
+        """One big ring cut into sections: chips, names, wins, flame, the run at each other and the ready-up windows all inside their own section."""
         header = (ROOT / "runtime/gpu_arena_board.h").read_text(encoding="utf-8")
-        near = int(re.search(r"ARENA_SLOT_NEAR (\d+)", header)[1])
-        half, across, down = (float(re.search(what, header)[1]) for what in (r"seat \? (\d+)\.f", r"([\d.]+)f \* \(float\)\(ring & 1\)", r"([\d.]+)f \* \(float\)\(ring >> 1\)"))
-        gap = min(2 * half, across - 2 * half, down)
-        self.assertGreater(gap, 110)   # (two chips side by side do not touch: a chip is 110 across)
-        self.assertGreater(2 * near, 110)   # (all of a slot counts)
+        code = "#pragma clang diagnostic ignored \"-Wunused-function\"\n#include <stdio.h>\n#include <math.h>\n" + header.replace("#pragma once", "") + """
+volatile int arena_art_shown;
+static float edge(const float x[4], const float y[4], int right, float at) { int a = right ? 1 : 0, b = right ? 2 : 3; return x[a] + (x[b] - x[a]) * (at - y[a]) / (y[b] - y[a]); }
+static int bad(int line, unsigned n, unsigned k) { printf("line %d: %u sections, number %u\\n", line, n, k + 1); return 1; }
+#define NEED(a) do { if (!(a)) return bad(__LINE__, n, k); } while (0)
+int main(void) {
+    for (unsigned n = 2; n < 5; n++) {
+        float area = 0;
+        for (unsigned k = 0; k < n; k++) {
+            const ArenaMat *m = &ARENA_MAT[n][k];
+            float x[4], y[4], ax, ay, bx, by, head = 4 + ARENA_HEAD_H;
+            arena_section(n, k, x, y);
+            arena_slot_place(n, k, 0, &ax, &ay); arena_slot_place(n, k, 1, &bx, &by);
+            float l = edge(x, y, 0, ay), r = edge(x, y, 1, ay), low = y[2] == ARENA_BIG_LOW ? ARENA_ROPES : y[2];
+            area += (y[2] - y[0]) * (x[1] - x[0] + x[2] - x[3]) / 2;
+            NEED(ay == by && m->top == y[0] && fabsf(m->half * 2 - (r - l)) < 3);                       /* (the table and the shapes say the same) */
+            NEED(fabsf((ax - l) - (r - bx)) <= 26);                                                       /* (in the middle) */
+            NEED(ax - ARENA_CHIP_R - l >= 30 && r - bx - ARENA_CHIP_R >= 30);
+            NEED(r - bx - ARENA_FLAME_OUT >= 8 && bx - ax - 2 * ARENA_CHIP_R >= 80);                         /* (the flame; room to run at each other) */
+            NEED(ay - ARENA_WINS_UP - (y[0] + head) >= 8);                                               /* (wins below the strip) */
+            NEED(low - (ay + ARENA_NAME_DOWN) >= 24);                                                    /* (names off the line, or the front ropes) */
+            NEED(ay - ARENA_TURN_R - 8 >= y[0] + head && ax - ARENA_TURN_R - 8 >= l && bx + ARENA_TURN_R + 8 <= r && bx - ax > 2 * ARENA_TURN_R + 16);   /* (the rings around the chips) */
+            NEED(ay + ARENA_READY_DOWN + 14 + 2 <= low && ay + ARENA_READY_DOWN - 14 >= ay + ARENA_NAME_DOWN);   /* (READY: below the name, off the line or the ropes) */
+        }
+        unsigned k = 0;
+        NEED(fabsf(area - (ARENA_BIG_LOW - ARENA_BIG_TOP) * (arena_mat_half(ARENA_BIG_TOP) + arena_mat_half(ARENA_BIG_LOW))) < 2);   /* (all of the mat, nothing twice) */
+        NEED(arena_band_y(n) - 33 > ARENA_BIG_LOW + 40 && arena_band_y(n) + 33 < 846);                    /* (the game's band, 66 high: on the ring's front) */
+        NEED(1410 - ARENA_CHIP_R > ARENA_BIG_X + 398 + 9);                                              /* (who is in no line: the game's first place for them is off the ring) */
+    }
+    puts("ok");
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "room.c").write_text(code, encoding="utf-8")
+            exe = Path(folder) / "room.exe"
+            built = subprocess.run(self.command(str(exe), str(Path(folder) / "room.c")), capture_output=True, text=True)
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            done = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(done.stdout.strip(), "ok")
+
+    def test_between_two_rounds(self):
+        """The scene ends where the host has everybody, whoever leaves, comes or takes his chip meanwhile; nobody jumps, and its tags are true."""
+        scene = between(SOURCE, '#include "gpu_arena_scene.h"', "static float ldf(").replace('#include "gpu_arena_scene.h"', '#include "%s"' % (ROOT / "runtime/gpu_arena_scene.h").as_posix()).replace('_Static_assert(SCENE_ALL_MS <= ROUND_SCENE_MS, "a start has to wait for it");', "")
+        length = re.search(r"#define ROUND_SCENE_MS (\d+u)", SOURCE).group(1)
+        with tempfile.TemporaryDirectory() as folder:
+            source, exe = Path(folder) / "scene.c", Path(folder) / "scene.exe"
+            source.write_text(SCENE_HARNESS.replace("SCENE_MS_", length).replace("\nSCENE\n", "\n" + scene + "\n"), encoding="utf-8")
+            built = subprocess.run(self.command(str(exe), str(source)), capture_output=True, text=True)
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            parts = [subprocess.Popen([str(exe), str(k)], stdout=subprocess.PIPE, text=True) for k in range(3)]
+            self.assertEqual([(p.communicate()[0].strip(), p.returncode) for p in parts], [("ok", 0)] * 3)
+        self.assertIn('_Static_assert(SCENE_ALL_MS <= ROUND_SCENE_MS', SOURCE)
+
+    def test_only_the_mat_changes(self):
+        """What goes on in a section changes the big ring's mat and nothing around it: only that part goes to the graphics card again."""
+        code = """#include <stdio.h>
+#include <stdlib.h>
+#include "%s"
+int tex_decode_rgba8(int f, const void *s, int w, int h, uint8_t *d) { memset(d, 9, (size_t)w * h * 4); return 0; }
+size_t tex_bl_size(int w, int h, int d, int a, int b) { return (size_t)w * h; }
+void tex_bl_to_linear(void *d, const void *s, int w, int h, int e, int a, int b) { memcpy(d, s, (size_t)w * h); }
+int main(void) {
+    unsigned char *a = malloc(W * H * 4), *b = malloc(W * H * 4), one[4] = {0}, two[4] = {4, 2, 3, 6};
+    ArenaReady off[4] = {{{0}}}, on[4] = {{{15, 7}, 15, 0}, {{0, 15}, 9, 8}, {{15, 15}, 15, 15}, {{3, 0}, 15, 1}}, same[4] = {{{0, 0}, 15, 0}, {{9, 3}, 0, 0}};
+    unsigned count = 0, was;
+    plate = calloc(W * H, 4); there = 1;
+    for (int n = 2; n < 5; n++) {
+        int inside = 0;
+        if (!arena_room_paint(a, n, one, -1, NULL, 0) || !arena_room_paint(b, n, two, 1, on, n == 3 ? 15 : 0)) return 1;
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (memcmp(a + (y * W + x) * 4, b + (y * W + x) * 4, 4)) {
+            if (x < ARENA_MAT_X0 || x >= ARENA_MAT_X1 || y < ARENA_MAT_Y0 || y >= ARENA_MAT_Y1) return 2;
+            inside++;
+        }
+        if (inside < 100000) return 3;
+        arena_art_state(one, -1); arena_art_ready(off); arena_art_open(0);
+        const unsigned char *p = arena_art_pixels(n, &count);   /* (at once: other rings) */
+        if (!p || memcmp(p, a, W * H * 4)) return 4;
+        was = count;
+        if (arena_art_pixels(n, &count) != p || count != was) return 5;
+        arena_art_ready(same);
+        if (arena_art_pixels(n, &count) != p || count != was) return 8;   /* (nothing to see of it: not painted anew) */
+        arena_art_state(two, 1); arena_art_ready(on); arena_art_open(n == 3 ? 15 : 0);
+        for (int i = 0; i < 400 && count == was; i++) { p = arena_art_pixels(n, &count); if (!p) return 6; Sleep(5); }   /* (never without one meanwhile) */
+        if (count != was + 1 || memcmp(p, b, W * H * 4)) return 7;
+    }
+    puts("ok");
+    return 0;
+}
+""" % (ROOT / "runtime/gpu_arena_room.c").as_posix()
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "mat.c").write_text(code, encoding="utf-8")
+            exe = Path(folder) / "mat.exe"
+            built = subprocess.run(self.command(str(exe), str(Path(folder) / "mat.c")), capture_output=True, text=True)
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            done = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual((done.returncode, done.stdout.strip()), (0, "ok"))
+
+    def test_the_games_own_band_and_label(self):
+        place = between(SOURCE, "static void panes_place(u64 chip) {", "\n}\n")
+        self.assertIn("!on ? one[k].was :", place)       # (one ring, or the game's own picture: where the game has them)
+        self.assertIn("!pane_is(one[k].at, NAME[k])) continue;", place)   # (never written to what is another pane by now)
+        self.assertIn("one[k].at != had[k]", place)      # (where it was: read before it is moved)
 
     def test_the_background_of_several_rings(self):
-        """The painted rings: every slot on its own ring and none touching another; our picture only with two to four rings."""
+        """The big ring's slots: every one found where it is and none touching another; with one ring the game's own picture stays."""
         header = (ROOT / "runtime/gpu_arena_board.h").read_text(encoding="utf-8")
-        code = "#include <stdio.h>\n#include <string.h>\n" + header.replace("#pragma once", "") + """
+        code = "#pragma clang diagnostic ignored \"-Wunused-function\"\n#include <stdio.h>\n#include <string.h>\n" + header.replace("#pragma once", "") + """
 volatile int arena_art_shown;
 int main(void) {
     for (int art = 0; art < 5; art++) for (unsigned n = 2; n < 5; n++) {
@@ -752,15 +1341,22 @@ int main(void) {
         for (unsigned i = 0; i < 2 * n; i++) arena_slot_place(n, i >> 1, i & 1, &x[i], &y[i]);
         for (unsigned i = 0; i < 2 * n; i++) {
             if (arena_slot_at(n, x[i], y[i]) != (int)i + 1 || arena_slot_at(n, x[i] + 50, y[i]) != (int)i + 1 || arena_slot_at(n, x[i], y[i] - 50) != (int)i + 1) return 1;
-            if (x[i] < ARENA_BOARD_X + 92 || x[i] > ARENA_BOARD_X + ARENA_BOARD_W - 92 || y[i] < 230 || y[i] > 560) return 2;   /* (its frame is in the layer, and above the Smash! band) */
+            if (x[i] < ARENA_BOARD_X + 92 || x[i] > ARENA_BOARD_X + ARENA_BOARD_W - 92 || y[i] < 200 || y[i] > 600) return 2;
             for (unsigned k = 0; k < i; k++) if ((x[i] - x[k]) * (x[i] - x[k]) + (y[i] - y[k]) * (y[i] - y[k]) < 116 * 116) return 3;
         }
-        if (n == 3 && art == 3 && x[4] + x[5] != 1770) return 4;   /* (a third ring stands in the middle) */
+        if (n == 3 && art == 3 && x[0] + x[1] != 2 * ARENA_BIG_X) return 4;   /* (of three the first goes across) */
+    }
+    if (arena_band_y(1) != 657 || arena_band_y(2) != ARENA_BAND_Y) return 13;
+    for (int i = 0; i < ARENA_PARTS; i++) {   /* (the picture's parts: in it, below the board, none over another) */
+        int a[6], b[6];
+        arena_part(i, a, a + 1, a + 2, a + 3, a + 4, a + 5);
+        if (a[0] < 0 || a[1] < ARENA_BOARD_H || a[0] + a[2] > ARENA_BOARD_W || a[1] + a[3] > ARENA_PIC_H) return 10;
+        for (int k = 0; k < i; k++) { arena_part(k, b, b + 1, b + 2, b + 3, b + 4, b + 5); if (a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]) return 11; if (i >= PART_READY && a[0] < b[0] + b[2] + 2 && b[0] < a[0] + a[2] + 2 && a[1] < b[1] + b[3] + 2 && b[1] < a[1] + a[3] + 2) return 12; }   /* (the later ones with a gap: at its edge a part shows a little of what is beside it) */
     }
     for (unsigned n = 1; n < 7; n++) for (unsigned i = 0; i < n; i++) {   /* (and who waits is on the screen, none over another) */
         float x, y, a, b;
         arena_wait_place(n, i, &x, &y);
-        if (x < 1430 || x > 1850 || y < 400 || y > 600) return 8;
+        if (x < 1500 || x > 1840 || y < 260 || y > 540) return 8;   /* (right of the rings, below the arena's number, on the walkway or behind it) */
         for (unsigned k = 0; k < i; k++) { arena_wait_place(n, k, &a, &b); if ((x - a) * (x - a) + (y - b) * (y - b) < 120 * 120) return 9; }
     }
     if (arena_art_which(1920, 1080, 0xdd404a5c717a6cf3ull) != ARENA_ART_ROOM || arena_art_which(258, 760, 0xe0bc10b51b4b4a25ull) != ARENA_ART_POST) return 5;
@@ -778,12 +1374,12 @@ int main(void) {
             done = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual((done.returncode, done.stdout.strip()), (0, "ok"))
         rings = between(SOURCE, "int arena_art_rings(void) {", "\n}\n")
-        self.assertIn("if (!rings_on || !spots) return 0;", rings)   # (switched off: the game's own picture)
-        self.assertIn("return on > 1 && on <= 4 && arena_board_ready() ? (int)on : 0;", rings)   # (one ring: the same)
-        for n in (2, 3, 4):   # (a JPEG of the size the game's has: its frame header)
-            data = (ROOT / f"media/arena_rings{n}.jpg").read_bytes()
-            at = next(m.start() for m in re.finditer(rb"\xff[\xc0\xc2]\x00\x11\x08", data))
-            self.assertEqual((int.from_bytes(data[at + 5:at + 7], "big"), int.from_bytes(data[at + 7:at + 9], "big")), (1080, 1920))
+        self.assertIn("return rule_ready && spots && rings_on && on > 1 && on <= 4 && arena_board_ready() ? (int)on : 0;", rings)   # (one ring, or switched off: all of it the game's own)
+        room = (ROOT / "runtime/gpu_arena_room.c").read_text(encoding="utf-8")
+        for name in ("online_buddy_bg_00^u", "online_buddy_bg_01^u"):   # (made of the game's own picture, read where the player has it ...
+            self.assertIn(name, room)
+        self.assertNotIn("fopen", room)                                 # ... and not kept on the disk)
+        self.assertEqual(list((ROOT / "media").glob("arena_rings*")), [])
 
     def test_the_game_gets_its_buttons(self):   # (1: A, 2: B, 100: ZL. A kept from it with the picker closed: no fighter confirmed, no fight)
         for moments, seen in (("001 000 002", "1 0 2"),                       # closed: all of them

@@ -9208,12 +9208,9 @@ static Alloc atlas_alloc;
 static VkImageView atlas_view;
 static int compose_state;   /* 0 not tried, 1 ready, -1 failed (then the plain blit, as before) */
 static VkShaderModule full_vs, down_ps, ovl_vs, ovl_ps, img_ps;
-static VkPipeline down_pipe, ovl_pipe, img_pipe;
-static int img_state;   /* ovl_image's picture: 0 not tried, 1 ready, -1 failed */
-static VkImage img_image;
-static Alloc img_alloc;
-static VkImageView img_view;
-static unsigned img_made;   /* the picture's version img_image holds */
+static VkPipeline down_pipe, ovl_pipe, img_pipe[2];   /* (img_pipe: ovl_image's, ovl_glow's) */
+static int img_state;   /* ovl_image's picture and ovl_glow's: 0 not tried, 1 ready, -1 failed */
+static struct { VkImage image; Alloc alloc; VkImageView view; unsigned made; } imgs[2];   /* (made: the picture's version it holds) */
 static VkFormat win_srgb_format;
 
 static const char FULL_VS[] =
@@ -9263,8 +9260,8 @@ static VkPipeline small_pipeline(VkShaderModule vs, VkShaderModule ps, VkFormat 
     VkPipelineMultisampleStateCreateInfo ms = {VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, NULL, 0, VK_SAMPLE_COUNT_1_BIT};
     VkPipelineDepthStencilStateCreateInfo ds = {VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
     VkPipelineColorBlendAttachmentState at = {VK_FALSE, 0, 0, 0, 0, 0, 0, 15};
-    if (blend)   /* (gpu_overlay.c's blend state) */
-        at = (VkPipelineColorBlendAttachmentState){VK_TRUE, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD,
+    if (blend)   /* (gpu_overlay.c's blend states; 2: light) */
+        at = (VkPipelineColorBlendAttachmentState){VK_TRUE, blend == 2 ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD,
                                                    VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD, 15};
     VkPipelineColorBlendStateCreateInfo cb = {VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, NULL, 0, VK_FALSE, VK_LOGIC_OP_COPY, 1, &at};
     VkDynamicState dyn[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
@@ -9310,22 +9307,22 @@ static int compose_ready(VkCommandBuffer c) {
     return 1;
 }
 
-/* ovl_image's picture as an image (recorded into c: its upload), made again when its version changes; 0 when it cannot be. */
-static int img_ready(VkCommandBuffer c, const unsigned char *rgba, unsigned w, unsigned h, unsigned version) {
+/* ovl_image's picture (i 0) or ovl_glow's (1) as an image (recorded into c: its upload), made again when its version changes; 0 when it cannot be. */
+static int img_ready(VkCommandBuffer c, int i, const unsigned char *rgba, unsigned w, unsigned h, unsigned version) {
     if (img_state < 0) return 0;
     if (!img_state) {
         img_state = -1;
-        if (!(img_ps = small_module(IMG_PS, "ps_5_0", SHADER_PIXEL)) || !(img_pipe = small_pipeline(ovl_vs, img_ps, swap_format, 1))) {
+        if (!(img_ps = small_module(IMG_PS, "ps_5_0", SHADER_PIXEL)) || !(img_pipe[0] = small_pipeline(ovl_vs, img_ps, swap_format, 1)) || !(img_pipe[1] = small_pipeline(ovl_vs, img_ps, swap_format, 2))) {
             fprintf(stderr, "[vulkan] the news picture's pipeline could not be made: no picture\n");
             return 0;
         }
         img_state = 1;
     }
-    if (img_image && img_made == version) return 1;
-    if (img_image) {
-        bury_view(img_view);
-        bury_grave((Grave){img_image, VK_NULL_HANDLE, VK_NULL_HANDLE, img_alloc});
-        img_image = VK_NULL_HANDLE; img_view = VK_NULL_HANDLE;
+    if (imgs[i].image && imgs[i].made == version) return 1;
+    if (imgs[i].image) {
+        bury_view(imgs[i].view);
+        bury_grave((Grave){imgs[i].image, VK_NULL_HANDLE, VK_NULL_HANDLE, imgs[i].alloc});
+        imgs[i].image = VK_NULL_HANDLE; imgs[i].view = VK_NULL_HANDLE;
     }
     VkImageCreateInfo ici = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, NULL, 0, VK_IMAGE_TYPE_2D, VK_FORMAT_R8G8B8A8_UNORM, {w, h, 1}, 1, 1,
                              VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_TILING_OPTIMAL, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
@@ -9333,18 +9330,18 @@ static int img_ready(VkCommandBuffer c, const unsigned char *rgba, unsigned w, u
     VkBuffer buf;
     VkDeviceSize off;
     u8 *p = arena((VkDeviceSize)w * h * 4, 16, &buf, &off);
-    if (!p || !(img_image = make_image(&ici, &img_alloc))) return 0;
+    if (!p || !(imgs[i].image = make_image(&ici, &imgs[i].alloc))) return 0;
     memcpy(p, rgba, (size_t)w * h * 4);
-    image_layout(c, img_image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+    image_layout(c, imgs[i].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
     VkBufferImageCopy r = {off, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {w, h, 1}};
-    vkCmdCopyBufferToImage(c, buf, img_image, VK_IMAGE_LAYOUT_GENERAL, 1, &r);
+    vkCmdCopyBufferToImage(c, buf, imgs[i].image, VK_IMAGE_LAYOUT_GENERAL, 1, &r);
     sync_all(c);
-    if (!(img_view = make_view(img_image, VK_IMAGE_VIEW_TYPE_2D, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_ASPECT_COLOR_BIT, 1, 1, NULL))) {
-        bury_grave((Grave){img_image, VK_NULL_HANDLE, VK_NULL_HANDLE, img_alloc});
-        img_image = VK_NULL_HANDLE;
+    if (!(imgs[i].view = make_view(imgs[i].image, VK_IMAGE_VIEW_TYPE_2D, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_ASPECT_COLOR_BIT, 1, 1, NULL))) {
+        bury_grave((Grave){imgs[i].image, VK_NULL_HANDLE, VK_NULL_HANDLE, imgs[i].alloc});
+        imgs[i].image = VK_NULL_HANDLE;
         return 0;
     }
-    img_made = version;
+    imgs[i].made = version;
     return 1;
 }
 
@@ -9409,18 +9406,18 @@ static VkDescriptorSet win_set(VkBuffer pbuf, VkBufferView raw, VkImageView tex)
     return set;
 }
 
-/* Parts of ovl_image's picture (img_ready done): n vertices, over the picture's place. */
-static void img_pass(VkCommandBuffer c, VkBuffer pbuf, const uint32_t *offs, const OverlayVertex *iv, unsigned n, float x, float y, float w,
+/* Parts of ovl_image's picture or ovl_glow's (img_ready done): n vertices, over the picture's place. */
+static void img_pass(VkCommandBuffer c, int i, VkBuffer pbuf, const uint32_t *offs, const OverlayVertex *iv, unsigned n, float x, float y, float w,
                      float h) {
     VkBuffer ibuf;
     VkDeviceSize ioff, ibytes = ((VkDeviceSize)n * sizeof *iv + 15) & ~15ull;
     u8 *ip = arena(ibytes, texel_align, &ibuf, &ioff);
     VkBufferView iraw = ip ? texel_view(ibuf, ioff, ibytes) : VK_NULL_HANDLE;
     VkDescriptorSet ivset = iraw ? win_set(pbuf, iraw, VK_NULL_HANDLE) : VK_NULL_HANDLE;
-    VkDescriptorSet ipset = ivset ? win_set(pbuf, VK_NULL_HANDLE, img_view) : VK_NULL_HANDLE;
+    VkDescriptorSet ipset = ivset ? win_set(pbuf, VK_NULL_HANDLE, imgs[i].view) : VK_NULL_HANDLE;
     if (!ipset) return;
     memcpy(ip, iv, (size_t)n * sizeof *iv);
-    win_pass(c, win_unorm, img_pipe, ivset, ipset, offs, x, y, w, h, n);
+    win_pass(c, win_unorm, img_pipe[i], ivset, ipset, offs, x, y, w, h, n);
 }
 
 static u64 vk_stat_downscaled;
@@ -9467,7 +9464,10 @@ static int compose(VkCommandBuffer c, Surface *src, int show_overlay, const char
     OverlayVertex iv[OVL_IMAGE_PARTS * 6];
     const unsigned char *rgba;
     unsigned iw, ih, iver, iunder = 0, in = overlay_image(iv, &iunder, &rgba, &iw, &ih, &iver);
-    if (nv || in) {
+    OverlayVertex gv[OVL_GLOW_PARTS * 6];
+    const unsigned char *grgba;
+    unsigned gw, gh, gver, gn = overlay_glow(gv, &grgba, &gw, &gh, &gver);
+    if (nv || in || gn) {
         VkBuffer vbuf = VK_NULL_HANDLE, pbuf;
         VkDeviceSize voff, poff;
         VkDeviceSize vbytes = ((VkDeviceSize)nv * sizeof *v + 15) & ~15ull;
@@ -9477,9 +9477,11 @@ static int compose(VkCommandBuffer c, Surface *src, int show_overlay, const char
             float inv[4] = {1.0f / (float)fw, 1.0f / (float)fh, 0, 0};
             memcpy(k, inv, sizeof inv);
             uint32_t offs[2] = {(uint32_t)poff, (uint32_t)poff};
-            int pic = in && img_ready(c, rgba, iw, ih, iver);
+            int pic = in && img_ready(c, 0, rgba, iw, ih, iver);
             if (pic && iunder)
-                img_pass(c, pbuf, offs, iv, iunder, (float)fx, (float)fy, (float)fw, (float)fh);
+                img_pass(c, 0, pbuf, offs, iv, iunder, (float)fx, (float)fy, (float)fw, (float)fh);
+            if (gn && img_ready(c, 1, grgba, gw, gh, gver))
+                img_pass(c, 1, pbuf, offs, gv, gn, (float)fx, (float)fy, (float)fw, (float)fh);
             if (nv) {
                 VkBufferView raw = texel_view(vbuf, voff, vbytes);
                 VkDescriptorSet vset = raw ? win_set(pbuf, raw, VK_NULL_HANDLE) : VK_NULL_HANDLE;
@@ -9490,7 +9492,7 @@ static int compose(VkCommandBuffer c, Surface *src, int show_overlay, const char
                 }
             }
             if (pic && in > iunder)
-                img_pass(c, pbuf, offs, iv + iunder, in - iunder, (float)fx, (float)fy, (float)fw, (float)fh);
+                img_pass(c, 0, pbuf, offs, iv + iunder, in - iunder, (float)fx, (float)fy, (float)fw, (float)fh);
         }
     }
     return 1;

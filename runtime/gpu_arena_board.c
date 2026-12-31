@@ -1,9 +1,9 @@
 /* The slots for every ring's fight on the arena's own screen (hle_arena_groups.c, on an arena with more than one ring): a
- * frame for each ring with two round slots in it. The players' chips and the hand are the game's own, below this layer: it
+ * strip for each ring with its number and what goes on there, and two round slots. The players' chips and the hand are the game's own, below this layer: it
  * is clear where they lie. It is painted into one picture by a thread of its own whenever what it shows changes, and the
  * overlay draws that (ovl_image).
  *
- * Nothing of the game is in here: the menus' font comes from the player's own copy, unpacked to <dump>/arena_ui (eb.otf,
+ * Nothing of the game is in here: its small pictures (arena_sprite) and the menus' font come from the player's own copy, unpacked to <dump>/arena_ui (eb.otf,
  * ub.otf). Without it, or off Windows, arena_board_ready() is 0 and the caller draws its plain list instead. */
 #define _CRT_SECURE_NO_WARNINGS
 #include <math.h>
@@ -18,13 +18,12 @@ volatile int arena_art_shown;
 int arena_board_ready(void) { return 0; }
 void arena_board_show(const ArenaBoard *b) { (void)b; }
 const unsigned char *arena_board_picture(unsigned *version) { (void)version; return NULL; }
-const unsigned char *arena_art_pixels(int rings) { (void)rings; return NULL; }
 #else
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
 #define W ARENA_BOARD_W
-#define H ARENA_BOARD_H
+#define H ARENA_PIC_H
 typedef unsigned char u8;
 typedef unsigned int u32;
 typedef unsigned long long u64;
@@ -190,82 +189,154 @@ static void hoop(float cx, float cy, float r0, float r1, int dashes, u32 col) {
             put(i, j, col, c < 1 ? c : 1);
         }
 }
-static void ring_draw(const ArenaBoard *b, int k) {
-    static const char *const WORD[] = {"Free", "1 free slot", "Not started", "Ready!", "Fighting", "Waiting", "Fight over"};
-    int state = (int)b->ring[k].state, own = (int)b->ring[k].own, shut = state >= 3;
-    float ax, ay, bx, by;
-    arena_slot_place(b->rings, (unsigned)k, 0, &ax, &ay);
-    arena_slot_place(b->rings, (unsigned)k, 1, &bx, &by);
-    float x = ax - 88, y = ay - 92, w = bx - ax + 176, h = 164, bar = 32;
-    u32 edge = own ? ORANGE : SLATE, word = state == 4 ? RGB_(214, 32, 28) : state == 3 ? RGB_(36, 150, 70) : SLATE;
-    char t[24];
-    /* the frame: four sides, or it would lie on the chips */
-    rect(x - 4, y - 4, w + 8, bar + 4, edge);
-    if (!b->art || own) { rect(x - 4, y + bar, 4, h - bar, edge); rect(x + w, y + bar, 4, h - bar, edge); rect(x - 4, y + h, w + 8, 4, edge); }
-    rect(x, y, w, bar - 2, PALE);
-    fill(lean(x, y, 104, bar - 2, 0, 18), edge, edge, 0, 0.10f);
-    snprintf(t, sizeof t, "Ring %d", k + 1);
-    text(x + 12, y + bar / 2 - 1, 0, 24, EB, 0, WHITE, 0, 0, t);
-    if (shut && state != 5) fill(lean(x + w - 150, y, 150, bar - 2, 18, 0), word, word, 0, 0.08f);
-    text(x + w - 12, y + bar / 2 - 1, 150, 22, EB, 2, shut && state != 5 ? WHITE : SLATE, 0, 0, WORD[state]);
-    for (int n = 0; n < 2; n++) {
-        float cx = n ? bx : ax, cy = n ? by : ay;
-        if (b->ring[k].taken[n]) continue;
-        int open = b->holding && !shut, over = open && b->over == k * 2 + n + 1;
-        if (open) {
-            if (!over) hoop(cx, cy, 0, 50, 0, RGBA(255, 200, 40, 70));   /* (or it would lie on the chip in the hand) */
-            hoop(cx, cy, 48, over ? 60 : 55, 0, over ? RGB_(255, 226, 20) : ORANGE);
-        } else {
-            hoop(cx, cy, 0, 49, 0, RGBA(47, 62, 70, 34));
-            hoop(cx, cy, 48, 53, 16, RGBA(47, 62, 70, shut ? 110 : 220));
+/* One of the game's own small pictures, w x h around x, y, turned to the left by `turn`. */
+static void picture(int which, float x, float y, float w, float h, float turn, float a) {
+    const ArenaSprite *s = arena_sprite(which);
+    if (!s) return;
+    float c = cosf(turn), d = sinf(turn), r = fabsf(c) * w / 2 + fabsf(d) * h / 2, q = fabsf(d) * w / 2 + fabsf(c) * h / 2;
+    int n = (int)ceilf(fmaxf((float)s->w / w, (float)s->h / h));
+    n = n < 2 ? 2 : n > 8 ? 8 : n;
+    for (int j = (int)(y - q - 1); j <= (int)(y + q + 1); j++)
+        for (int i = (int)(x - r - 1); i <= (int)(x + r + 1); i++) {
+            float sum[4] = {0};
+            for (int k = 0; k < n * n; k++) {
+                float px = (float)i + ((float)(k % n) + 0.5f) / (float)n - x, py = (float)j + ((float)(k / n) + 0.5f) / (float)n - y;
+                int u = (int)floorf(((px * c - py * d) / w + 0.5f) * (float)s->w), v = (int)floorf(((px * d + py * c) / h + 0.5f) * (float)s->h);
+                if (u < 0 || v < 0 || u >= s->w || v >= s->h) continue;
+                const u8 *p = s->px + ((size_t)v * s->w + u) * 4;
+                for (int e = 0; e < 3; e++) sum[e] += (float)p[e] * (float)p[3];
+                sum[3] += (float)p[3];
+            }
+            if (sum[3] > 0) put(i, j, RGB_((u32)(sum[0] / sum[3] + 0.5f), (u32)(sum[1] / sum[3] + 0.5f), (u32)(sum[2] / sum[3] + 0.5f)), a * sum[3] / (255.f * (float)(n * n)));
         }
-    }
-    if (!b->moving) text((ax + bx) / 2, ay + 2, 0, 24, UB, 1, state == 4 ? YELLOW : WHITE, 4, BLACK, "VS");
+}
+static void ring_draw(const ArenaBoard *b, int k) {   /* (along the section's upper edge: its number, and what goes on in it) */
+    static const char *const WORD[] = {"Free", "Waiting for opponents...", "Not ready yet", "Getting ready", "Battle in progress", "Waiting", "Fight over"};   /* (the game's own words where it has some) */
+    int state = (int)b->ring[k].state, own = (int)b->ring[k].own, both = state == 3 && b->ring[k].both, holds = (int)b->ring[k].holds, asks = both || ((state == 2 || state == 3) && own && !holds);
+    static const char *const HOLDS[] = {"Waiting for the other fights", "Ready! Waiting for the others", "You are ready", "Plays in the next round", "Round over", "New match"};
+    const char *said = both ? "Starting!" : holds ? HOLDS[holds - 1] : (state == 2 || state == 3) && own ? "Press + to ready up" : WORD[state];
+    u32 back = asks ? RGB_(255, 140, 47) : state == 4 ? RGB_(0, 0, 100) : state ? RGB_(38, 84, 104) : RGB_(196, 212, 218), ink = asks || (state && state != 4) ? WHITE : state ? RGB_(255, 235, 40) : SLATE;
+    float x[4], y[4], h = ARENA_HEAD_H, lean_ = 0.1357f * ARENA_HEAD_H;
+    arena_section(b->rings, (unsigned)k, x, y);
+    float l0 = x[0] + 4, l1 = l0 - (x[0] < ARENA_BIG_X ? lean_ : 0), r0 = x[1] - 4, r1 = r0 + (x[1] > ARENA_BIG_X ? lean_ : 0), t0 = y[0] + 4;
+    Quad all = {{l0, r0, r1, l1}, {t0, t0, t0 + h, t0 + h}}, tab = {{l0, l0 + 46, l0 + 40, l1}, {t0, t0, t0 + h, t0 + h}};
+    char t[8];
+    fill(all, back, back, 0, 0);
+    fill(tab, own ? RGB_(255, 214, 30) : RGB_(16, 38, 52), own ? RGB_(255, 214, 30) : RGB_(16, 38, 52), 0, 0);
+    snprintf(t, sizeof t, "%d", k + 1);
+    text(l0 + 20, t0 + h / 2, 0, 30, UB, 1, own ? RGB_(16, 38, 52) : WHITE, 0, 0, t);
+    int left_ = (int)b->ring[k].left_;
+    if (left_) { snprintf(t, sizeof t, "%d", left_); text(r0 - 24, t0 + h / 2, 0, 28, UB, 1, left_ <= 10 && !asks ? RGB_(255, 214, 30) : WHITE, asks ? 2 : 0, RGB_(120, 50, 0), t); }   /* (the clock) */
+    text((l0 + 44 + r0 - (left_ ? 44 : 0)) / 2, t0 + h / 2, r0 - l0 - (left_ ? 108 : 64), 26, EB, 1, ink, asks ? 2 : 0, RGB_(120, 50, 0), said);
 }
 /* ---- wins --------------------------------------------------------------------------------------- */
-static float tongue(float u, float v, float lean_, float wide) {   /* a flame's tongue, its foot at v 0 and its tip at 1: how far inside (< 0: outside) */
-    if (v < 0 || v > 1) return -1;
-    float half = wide * sqrtf(sinf(3.14159f * powf(v * 0.93f + 0.07f, 0.62f))) * (1 - 0.35f * v), mid = lean_ * v * v + 0.09f * sinf(v * 6.f);
-    return half - fabsf(u - mid);
-}
-/* A flame, drawn here from nothing but sines, `h` high with its foot's middle at x, y, and the wins in a row in it. */
+#define FLAME_ALL 1.133f   /* (its picture, turned: its size for what there is of it to see, and its foot from its middle) */
+#define FLAME_X -0.063f
+#define FLAME_Y 0.527f
+/* The game's flame, upright, its foot's middle at x, y and `h` high to its tip, and the wins in a row in it. */
 static void flame(float x, float y, float h, u32 streak) {
     char t[12];
-    for (int j = (int)(y - h - 4); j <= (int)(y + 4); j++)
-        for (int i = (int)(x - h * 0.6f); i <= (int)(x + h * 0.6f); i++) {
-            float edge = 0, out = 0, in = 0, v = 0;
-            for (int s = 0; s < 9; s++) {
-                float u = ((float)i + (float)(s % 3) / 3 + 0.17f - x) / h;
-                v = (y - (float)j - (float)(s / 3) / 3 - 0.17f) / h;
-                float a = tongue(u, v, 0.10f, 0.36f), b = tongue(u + 0.20f, v / 0.72f, -0.10f, 0.20f), c_ = tongue(u - 0.22f, v / 0.58f, 0.12f, 0.17f), m = fmaxf(a, fmaxf(b, c_));
-                edge += tongue(u, (v + 0.05f) / 1.12f, 0.10f, 0.43f) > 0 || tongue(u + 0.20f, (v + 0.05f) / 0.84f, -0.10f, 0.27f) > 0 || tongue(u - 0.22f, (v + 0.05f) / 0.70f, 0.12f, 0.24f) > 0;
-                out += m > 0; in += tongue(u, (v - 0.03f) / 0.66f, 0.05f, 0.23f) > 0;
-            }
-            put(i, j, RGB_(70, 10, 0), edge / 9);
-            put(i, j, mix(RGB_(255, 140, 0), RGB_(226, 28, 12), v), out / 9);
-            put(i, j, mix(RGB_(255, 240, 110), RGB_(255, 190, 20), v * 1.6f), in / 9);
-        }
+    float all = h * FLAME_ALL;   /* (its picture is wider than what there is of it to see) */
+    picture(SPRITE_FLAME, x + all * FLAME_X, y - all * FLAME_Y, all, all, 0.7853982f, 1);
     snprintf(t, sizeof t, "%u", streak);
-    text(x, y - h * 0.27f, h * 0.8f, (int)(h * 0.5f), UB, 1, WHITE, 3, BLACK, t);
+    text(x, y - h * 0.2f, h * 0.6f, 26, UB, 1, WHITE, 3, BLACK, t);
 }
-static void wins_draw(const ArenaBoard *b) {
+static void part_middle(int k, float *cx, float *cy) {   /* (as if on the screen: put) */
+    int x, y, w, h, mx, my;
+    arena_part(k, &x, &y, &w, &h, &mx, &my);
+    *cx = (float)(ARENA_BOARD_X + x + mx); *cy = (float)(ARENA_BOARD_Y + y + my);
+}
+static void slots_paint(void) {
+    float x, y;
+    part_middle(PART_FREE, &x, &y);   /* (the rim of the game's own chips, faint) */
+    if (arena_sprite(SPRITE_RIM)) picture(SPRITE_RIM, x, y, 116, 116, 0, 0.45f); else hoop(x, y, 46, 53, 0, RGBA(47, 62, 70, 120));
+    part_middle(PART_SHUT, &x, &y);
+    if (arena_sprite(SPRITE_RIM)) picture(SPRITE_RIM, x, y, 116, 116, 0, 0.25f); else hoop(x, y, 46, 53, 0, RGBA(47, 62, 70, 60));
+    part_middle(PART_OPEN, &x, &y);
+    if (arena_sprite(SPRITE_OWN)) picture(SPRITE_OWN, x, y, 116, 116, 0, 0.8f); else hoop(x, y, 46, 54, 0, ORANGE);
+    part_middle(PART_OVER, &x, &y); hoop(x, y, 48, 60, 0, RGB_(255, 226, 20));   /* (not filled: that would lie on the chip in the hand) */
+}
+static void wins_draw(const ArenaBoard *b) {   /* (one thing a chip: just won, else the flame of a row of wins, else how many, from the first on) */
     for (int i = 0; i < 8; i++) {
         char t[24];
-        float x = (float)b->chip[i].x, y = (float)b->chip[i].y, at = b->chip[i].low ? y + 72 : y - 48;
-        if (!b->chip[i].x) continue;
-        snprintf(t, sizeof t, b->chip[i].wins == 1 ? "%u win" : "%u wins", b->chip[i].wins);
-        fill(lean(x - 39, at - 12, 78, 24, 5, 5), BLACK, BLACK, 0, 0);
-        if (b->chip[i].won) snprintf(t, sizeof t, "Winner!");
-        u32 back = b->chip[i].won ? RGB_(214, 32, 28) : RGB_(38, 50, 58);
-        fill(lean(x - 37, at - 10, 74, 20, 4, 4), back, back, 0, 0);
-        text(x + 2, at, 68, 19, EB, 1, b->chip[i].wins ? YELLOW : WHITE, 0, 0, t);
-        if (b->chip[i].streak >= 3) flame(x + (float)b->chip[i].side * 66, y + 14, 52, b->chip[i].streak);
+        float x, y, at;
+        if (!b->chip[i].on) continue;
+        part_middle(PART_CHIP + i, &x, &y);
+        if (!b->chip[i].won && b->chip[i].streak >= 3) { flame(x + (float)b->chip[i].side * 58, y + 30, 94, b->chip[i].streak); continue; }
+        if (!b->chip[i].won && !b->chip[i].wins) continue;
+        at = b->chip[i].low ? y + 72 : y - 47;
+        if (b->chip[i].won) { text(x, at, 150, 24, EB, 1, YELLOW, 3, BLACK, "Winner!"); continue; }
+        snprintf(t, sizeof t, "%u", b->chip[i].wins);
+        picture(SPRITE_MEDAL, x - 14, at, 36, 36, 0, 1);
+        text(x + 4, at, 60, 24, EB, 0, WHITE, 3, BLACK, t);
     }
+}
+/* ---- who is ready ------------------------------------------------------------------------------- */
+static const u32 SIDE[2] = {RGB_(226, 40, 36), RGB_(36, 104, 232)};   /* (the game's own colours of its first and second player) */
+static void turn(float cx, float cy, float half, u32 col) {   /* (round the chip but for where its name is, with round ends) */
+    const float open = ARENA_TURN_OPEN * 6.2831853f, r = ARENA_TURN_R, ex = r * sinf(open), ey = r * cosf(open);
+    for (int y = (int)(cy - r - half - 2); y <= (int)(cy + r + half + 2); y++)
+        for (int x = (int)(cx - r - half - 2); x <= (int)(cx + r + half + 2); x++) {
+            float dx = (float)x + 0.5f - cx, dy = (float)y + 0.5f - cy, off = fabsf(atan2f(dx, dy)) >= open ? fabsf(hypotf(dx, dy) - r) : hypotf(fabsf(dx) - ex, dy - ey), a = half + 0.5f - off;
+            if (a > 0) put(x, y, col, a > 1 ? 1 : a);
+        }
+}
+static void ready_paint(void) {   /* (around the chips and below their names: nothing of this lies on them) */
+    float x, y;
+    part_middle(PART_WAIT, &x, &y);
+    turn(x, y, 3.5f, RGBA(255, 255, 255, 235));
+    turn(x, y, 1.5f, RGB_(38, 84, 104));
+    for (int s = 0; s < 2; s++) {
+        part_middle(PART_DONE + s, &x, &y);
+        turn(x, y, 6.5f, WHITE);
+        turn(x, y, 4.5f, SIDE[s]);
+        part_middle(PART_READY + s, &x, &y);
+        fill(lean(x - 53, y - 14, 98, 28, 8, 8), WHITE, WHITE, 0, 0);
+        fill(lean(x - 50, y - 11.5f, 93, 23, 7, 7), SIDE[s], SIDE[s], 0, 0.10f);
+        text(x, y, 84, 23, UB, 1, WHITE, 0, 0, "READY");
+    }
+}
+/* ---- between two rounds (gpu_arena_scene.h) ------------------------------------------------------- */
+static void arrow(float x, float y, float r, int up, u32 col) {   /* (its middle; up or down) */
+    float d = up ? -1.f : 1.f;
+    Quad head = {{x - r, x, x + r, x}, {y, y + d * r, y, y}}, back = {{x + r, x, x - r, x}, {y, y + d * r, y, y}};
+    fill(up ? head : back, col, col, 0, 0);
+    rect(x - r * 0.36f, up ? y - 1 : y - r * 0.85f, r * 0.72f, r * 0.85f + 1, col);
+}
+static void crown(float x, float y, float r, u32 col) {
+    Quad l = {{x - r, x - r * 0.2f, x + r * 0.2f, x - r * 0.8f}, {y - r * 0.55f, y + r * 0.2f, y + r * 0.5f, y + r * 0.5f}}, m = {{x, x + r * 0.5f, x, x - r * 0.5f}, {y - r * 0.85f, y + r * 0.5f, y + r * 0.5f, y + r * 0.5f}}, q = {{x + r, x + r * 0.8f, x - r * 0.2f, x + r * 0.2f}, {y - r * 0.55f, y + r * 0.5f, y + r * 0.5f, y + r * 0.2f}};
+    fill(l, col, col, 0, 0); fill(m, col, col, 0, 0); fill(q, col, col, 0, 0);
+    rect(x - r * 0.8f, y + r * 0.6f, r * 1.6f, r * 0.26f, col);
+}
+static void tags_paint(const ArenaBoard *b) {
+    static const struct { const char *says; u32 back, ink; } TAG[] = {
+        {"", 0, 0}, {"Up to %u", RGB_(24, 150, 70), WHITE}, {"Down to %u", RGB_(200, 44, 40), WHITE}, {"Stays on top", RGB_(255, 206, 30), RGB_(60, 40, 0)}, {"Stays", SLATE, WHITE},
+        {"To the line", RGB_(70, 74, 84), WHITE}, {"Next up", RGB_(24, 96, 214), WHITE}, {"New opponent", RGB_(240, 118, 10), WHITE}, {"No opponent", SLATE, WHITE}, {"To the stands", RGB_(70, 74, 84), WHITE}};
+    float x, y;
+    for (int i = 0; i < 8; i++) {
+        u32 k = b->chip[i].tag, sign = k == TAG_UP || k == TAG_DOWN || k == TAG_TOP;
+        char t[40];
+        if (!k || k >= sizeof TAG / sizeof *TAG) continue;
+        part_middle(PART_TAG + i, &x, &y);
+        fill(lean(x - 95, y - 19, 182, 38, 8, 8), WHITE, WHITE, 0, 0);
+        fill(lean(x - 91, y - 16, 175, 32, 7, 7), TAG[k].back, TAG[k].back, 0, 0);
+        snprintf(t, sizeof t, TAG[k].says, b->chip[i].num);
+        if (k == TAG_TOP) crown(x - 70, y - 1, 13, TAG[k].ink);
+        else if (sign) arrow(x - 68, y, 13, k == TAG_UP, TAG[k].ink);
+        text(sign ? x + 13 : x, y, sign ? 132 : 164, 28, EB, 1, TAG[k].ink, 0, 0, t);
+    }
+    part_middle(PART_DOT, &x, &y);
+    hoop(x, y, 0, 13, 0, RGB_(24, 150, 70)); hoop(x, y, 0, 9, 0, RGB_(120, 226, 130));
+    part_middle(PART_BAND, &x, &y);
+    rect(x - 474, y - 35, 948, 70, RGB_(12, 20, 70)); rect(x - 474, y - 35, 948, 3, RGB_(255, 206, 30)); rect(x - 474, y + 32, 948, 3, RGB_(255, 206, 30));
+    text(x, y, 900, 38, EB, 1, WHITE, 0, 0, b->hill ? "Winners go up, losers go down" : "New opponents for the next round");
 }
 static void hint_draw(void) {   /* (while the chip is held the game shows nothing there) */
     static const char *const KEY[] = {"A", "B"}, *const DOES[] = {"Set down", "Put back"};
-    float x = 716, y = 657;
-    fill(lean(x - 30, y - 28, 440, 56, 16, 16), RGBA(20, 24, 28, 225), RGBA(20, 24, 28, 225), 0, 0);
+    float x, y;
+    part_middle(PART_HINT, &x, &y);
+    x += 32;
+    fill(lean(x - 30, y - 28, 440, 56, 14, 14), RGBA(20, 24, 28, 225), RGBA(20, 24, 28, 225), 0, 0);
     for (int i = 0; i < 2; i++) {
         button(x + 18, y, 18, KEY[i], WHITE, BLACK);
         x += 48 + text(x + 48, y, 0, 28, EB, 0, WHITE, 0, 0, DOES[i]) + 36;
@@ -282,71 +353,24 @@ static void row_paint(const ArenaBoard *b) {
     snprintf(t, sizeof t, b->rule > 1 ? "%u" : "%u (normal)", b->rule);
     text(x + 500, y + h / 2, 150, b->rule > 1 ? 46 : 34, EB, 1, SLATE, 0, 0, t);
     button(x + w - 44, y + h / 2, 22, "ZL", SLATE, WHITE);
-}
-static void hand_cut(float x, float y) {   /* (the hand is below and a little right of its finger's tip) */
-    for (int j = 0; j < H; j++)
-        for (int i = 0; i < W; i++) {
-            float dx = ((float)(i + ARENA_BOARD_X) - x - 18) / 62, dy = ((float)(j + ARENA_BOARD_Y) - y - 40) / 72, d = dx * dx + dy * dy;
-            if (d < 1) cv[((size_t)j * W + (size_t)i) * 4 + 3] = (u8)((float)cv[((size_t)j * W + (size_t)i) * 4 + 3] * (d < 0.7f ? 0 : (d - 0.7f) / 0.3f));
-        }
+    if (b->rule < 2) return;
+    x = ARENA_TURN_X; y = ARENA_TURN_Y; w = ARENA_TURN_W; h = ARENA_TURN_H;
+    rect(x, y, w, h, SLATE);
+    rect(x + 4, y + 4, w - 8, h - 8, PALE);
+    fill(lean(x + 4, y + 4, 196, h - 8, 0, 25), SLATE, SLATE, 0, 0.10f);
+    text(x + 20, y + h / 2, 180, 28, EB, 0, WHITE, 0, 0, "Rotation");
+    text(x + 380, y + h / 2, 300, 28, EB, 1, SLATE, 0, 0, b->hill ? "King of the hill" : "Normal");
+    button(x + w - 34, y + h / 2, 18, "L", SLATE, WHITE);
 }
 static void board_paint(const ArenaBoard *b) {
     memset(cv, 0, (size_t)W * H * 4);
     if (b->rule) { row_paint(b); return; }
     for (u32 k = 0; k < b->rings && k < 4; k++) ring_draw(b, (int)k);
+    slots_paint();
     wins_draw(b);
-    if (b->holding) hint_draw();
-    if (b->hand_x) hand_cut((float)b->hand_x, (float)b->hand_y);
-}
-
-/* ---- the background ---------------------------------------------------------------------------- */
-typedef struct { UINT32 v; void *cb; BOOL a, b; } GdipIn;
-typedef struct { UINT w, h; INT stride, format; void *px; UINT_PTR r; } GdipBits;
-static u8 *volatile art_px[5];
-static volatile LONG art_asked[5];
-static u8 *art_read(int rings) {   /* (Windows' own picture reader) */
-    HMODULE m = LoadLibraryW(L"gdiplus.dll");
-    if (!m) return NULL;
-#define GDIP(name, ...) int(WINAPI *name)(__VA_ARGS__) = (int(WINAPI *)(__VA_ARGS__))(void *)GetProcAddress(m, #name)
-    GDIP(GdiplusStartup, ULONG_PTR *, const GdipIn *, void *);
-    GDIP(GdipCreateBitmapFromFile, const WCHAR *, void **);
-    GDIP(GdipBitmapLockBits, void *, const INT *, UINT, INT, GdipBits *);
-    GDIP(GdipBitmapUnlockBits, void *, GdipBits *);
-    GDIP(GdipDisposeImage, void *);
-#undef GDIP
-    ULONG_PTR token;
-    GdipIn in = {1, NULL, FALSE, FALSE};
-    void *pic = NULL;
-    WCHAR path[64];
-    GdipBits bits;
-    INT all[4] = {0, 0, 1920, 1080};
-    u8 *px = NULL;
-    if (!GdiplusStartup || !GdipCreateBitmapFromFile || !GdipBitmapLockBits || !GdipBitmapUnlockBits || !GdipDisposeImage || GdiplusStartup(&token, &in, NULL)) return NULL;
-    swprintf(path, 64, L"media/arena_rings%d.jpg", rings);
-    if (GdipCreateBitmapFromFile(path, &pic) || !pic) return NULL;
-    memset(&bits, 0, sizeof bits);
-    if (!GdipBitmapLockBits(pic, all, 1, 0x26200A, &bits)) {   /* (fails for a smaller one) */
-        if (bits.w == 1920 && bits.h == 1080 && (px = malloc(1920 * 1080 * 4)) != NULL)
-            for (int j = 0; j < 1080; j++) memcpy(px + (size_t)j * 1920 * 4, (u8 *)bits.px + (ptrdiff_t)j * bits.stride, 1920 * 4);
-        GdipBitmapUnlockBits(pic, &bits);
-    }
-    GdipDisposeImage(pic);
-    return px;
-}
-static DWORD WINAPI art_reader(void *u) {
-    int rings = (int)(INT_PTR)u;
-    u8 *px = art_read(rings);
-    fprintf(stderr, "[arena] the background with %d rings: %s\n", rings, px ? "ready" : "not available, the game's own instead");
-    InterlockedExchangePointer((void *volatile *)&art_px[rings], px);
-    return 0;
-}
-const unsigned char *arena_art_pixels(int rings) {
-    if (rings < 2 || rings > 4) return NULL;
-    if (!art_asked[rings] && !InterlockedExchange(&art_asked[rings], 1)) {
-        HANDLE t = CreateThread(NULL, 0, art_reader, (void *)(INT_PTR)rings, 0, NULL);
-        if (t) CloseHandle(t);
-    }
-    return art_px[rings];
+    ready_paint();
+    if (b->scene) tags_paint(b);
+    hint_draw();
 }
 
 /* ---- its thread -------------------------------------------------------------------------------- */
@@ -420,17 +444,21 @@ const unsigned char *arena_board_picture(unsigned *v) {
     return made[f];
 }
 
-#ifdef ARENA_BOARD_TEST   /* a picture of it without the game: <out.bmp> <rings> <players> <the slot the held chip is at, or -1> <fights> */
+#ifdef ARENA_BOARD_TEST   /* a picture of it without the game: <out.bmp> <rings> <players> <the slot the held chip is at, or -1> <fights> [art] */
 int main(int n, char **a) {
     ArenaBoard b;
     memset(&b, 0, sizeof b);
     if (n < 6 || !arena_board_ready()) return 1;
-    b.rings = (u32)atoi(a[2]); if (n > 6) b.art = 1, arena_art_shown = (int)b.rings; b.over = atoi(a[4]); b.holding = b.over >= 0;
+    b.rings = (u32)atoi(a[2]); if (n > 6) b.art = 1, arena_art_shown = (int)b.rings;
+    FILE *lay = getenv("ARENA_LAYOUT_ARC") ? fopen(getenv("ARENA_LAYOUT_ARC"), "rb") : NULL;   /* (the game's, for its small pictures) */
+    if (lay) {
+        static u8 arc[24 << 20];
+        const char *wrong = arena_room_read(arc, fread(arc, 1, sizeof arc, lay));
+        fclose(lay);
+        if (wrong) puts(wrong);
+    }
     for (u32 i = 0; i < (u32)atoi(a[3]) && i / 2 < b.rings; i++) {
-        float x, y;
-        b.ring[i / 2].taken[i & 1] = 1;
-        arena_slot_place(b.rings, i / 2, i & 1, &x, &y);
-        b.chip[i].x = (int)x; b.chip[i].y = (int)y; b.chip[i].side = i & 1 ? 1 : -1; b.chip[i].wins = i * 3 % 13; b.chip[i].streak = i * 3 % 13;
+        b.chip[i].on = 1; b.chip[i].side = i & 1 ? 1 : -1; b.chip[i].wins = i * 3 % 13; b.chip[i].streak = i % 4 == 1 ? i * 3 % 13 : 0;
         b.ring[i / 2].state = i / 2 < (u32)atoi(a[5]) ? 4 : (i & 1) + 1; b.ring[i / 2].own |= i == 3;
     }
     cv = made[0];

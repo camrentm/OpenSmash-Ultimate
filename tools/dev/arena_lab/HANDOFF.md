@@ -1,14 +1,18 @@
 # Arenas with several rings: handoff (29 December 2026)
 
 Branch `claude/arena-groups-trial`. One Battle Arena with up to four rings, a 1-on-1 in each at the same time, all on
-rollback. It is a trial, on only with `SSBU_ARENA_GROUPS=1`.
+rollback. It is a trial. It is in unless `SSBU_ARENA_GROUPS=0`: the rule is on the Create Arena screen, and an arena with "Max fights at
+once" 1 is the game's own. `SSBU_ARENA_GROUPS=1` to `4` sets the rule beforehand and adds log lines.
 
 ## What works (tried on one PC, over 127.0.0.1)
 
 - The rule "Max fights at once" on the Create Arena screen (ZL), 1 to 4.
 - Everybody keeps the game's own chip and sets it in a ring's slot; new opponents once everybody is back.
 - Win counts on the chips, a flame with the number from three wins in a row.
-- The chips glide to their new places at the game's own speed; the return shows everybody, and no ring says "Not started".
+- The chips glide to their new places, counted in the game's frames, with a soft start and stop (8 frames into the own slot, 14
+  for a short way, 20 for a long one); after fights ring by ring. Empty slots stay drawn, the wins fade out and in. The return
+  shows everybody, and no ring says "Not started". There is no list of rings on ZL any more: the hand moves the own chip. The
+  list is only what a PC without the slots' font gets (`arena_board_ready`).
 - Six games in three rings with Ice Climbers, Olimar, Steve, Pokemon Trainer, Kirby and Rosalina: 9 fights without lag, all
   in sync, all results and win counts right. 6 fights with 120 ms, 1 % loss and 5 ms jitter: all in sync, 5 with the right
   result, 1 stuck (below). About 37 more sudden deaths with that lag: none stuck, none out of sync.
@@ -18,7 +22,7 @@ rollback. It is a trial, on only with `SSBU_ARENA_GROUPS=1`.
 1. **A sudden death can get stuck** (once in some 40, with lag). Both of the arena host's messages 0xc0 never reached the
    ring's other game; both stand for 30 s and the fight has no result. Why they get lost is not known. The last code commit
    says the word again after a second (`waits_again`, `wait_repeat` in `runtime/hle_arena_groups.c`). It builds and the
-   source tests pass, but **no fight has been played with it**. To try it: `SSBU_ARENA_TEST_LOSE_THERE=1` on two games of
+   source tests pass, and normal fights have been played with it since, but **none with a lost message**. To try it: `SSBU_ARENA_TEST_LOSE_THERE=1` on two games of
    the stand loses the first messages on purpose; every sudden death must still go on. Then play the six fighters again
    with lag.
 2. A ready ring that did not start, seen in two old runs only, cause not known. The log says what holds a start back.
@@ -38,7 +42,7 @@ rollback. It is a trial, on only with `SSBU_ARENA_GROUPS=1`.
 ## What another PC needs
 
 - Its own game files (13.0.5) in `dump/`, as for any build. Nothing of the game is on this branch.
-- The pictures and fonts of the slots in `dump/arena_ui`, made there from the PC's own game files with `unpack.py`.
+- The pictures and fonts of the slots in `dump/arena_ui`, made there from the PC's own game files with `unpack.py` (it needs `bntx.py`, beside it).
 - Python with Pillow and numpy; Git Bash for the `.sh` files.
 - For the stand: `pad/livepad.c` built as `build/xinput1_4.dll` (a test pad; take it out again before playing), and a save.
 

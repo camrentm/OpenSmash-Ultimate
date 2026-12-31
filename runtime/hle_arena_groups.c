@@ -25,6 +25,7 @@
  * Log: "[arena] station i: group g, ticket t, in the ring yes/no", when one of them changes. */
 #define _CRT_SECURE_NO_WARNINGS
 #include "gpu_arena_board.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,6 +34,9 @@
 
 #define ARENA_LINE      0x71016eade0ull   /* (L, group, out vector): a group's tickets, sorted */
 #define ARENA_REGISTER  0x71016f75f0ull   /* (L, station, request): the host's place for a station */
+#define ARENA_OWN_GROUP 0x7101686610ull  /* (S) -> the own group */
+#define ARENA_ALL_AT    0x71016a2da0ull   /* (S, state, whatever is queued) -> 1: the ring's players are all that far */
+#define ARENA_SAY_STATE 0x710168db60ull   /* (S, state): the own player is that far; told to everybody, with the seat */
 #define ARENA_IN_RING   0x710168eb40ull   /* (S, group, seat) -> 1: in the ring */
 #define ARENA_SEAT      0x71016f6a40ull   /* (L, group, seat) -> the seat's entry: + 0 its station */
 
@@ -86,9 +90,11 @@ static GuestFn *line_orig, *register_orig, *in_ring_orig;
 static int log_only;
 static int split;   /* 1: rings of their own; 0: the log only */
 #define RINGS 4u       /* at the most: eight players in an arena, two in a ring */
+static u32 hill_pick, hill_on;   /* the rotation King of the hill (else Normal): as this player sets it, and in this arena */
 static u32 rule_pick = 1;    /* the rule as this player sets it, for the next arena made here */
 static u32 arena_max = 1;    /* this arena's: its host's */
 static int rings_on;         /* this arena has more than one: the hooks below do something */
+static int rule_ready;       /* the feature is on and all of it hooked */
 
 /* ---- the rule and the line (tests/test_arena_groups.py runs these) ---- */
 static u8 arena_ring[STATIONS] = { NO_GROUP, NO_GROUP, NO_GROUP, NO_GROUP, NO_GROUP, NO_GROUP, NO_GROUP, NO_GROUP,
@@ -109,12 +115,28 @@ typedef struct ArenaLine {
     i32 ticket[STATIONS];
     u32 left[STATIONS][RINGS], turn;   /* when each last lost in each ring, counted in fights (0 never) */
     u32 ring, since[STATIONS], fights[STATIONS], clock;   /* (spots; ring 0: none of that) players a ring; since when each waits; fights in a row */
-    u32 met[STATIONS][STATIONS], mets;   /* when each two last fought, counted in fights (0 never) */
     u8 last[STATIONS];   /* station + 1 of whom each just fought, until it fights again or chooses a spot by hand (0 nobody) */
     u8 locked[RINGS];   /* getting ready: nobody in or out, not even to look on */
+    u8 hill;            /* the rule "King of the hill"; else the players go round */
+    u8 tie;             /* (for arena_settle: the fight that is over has no loser) */
+    u8 hot[STATIONS];   /* in a fight, at its results or at its start: not to be moved (busy: that, or choosing a fighter, or new here) */
+    u64 now;            /* ms */
     u8 watch;           /* spectators are on (SSBU_ARENA_WATCH=1); else who has no spot only waits, and is in no ring's fight */
 } ArenaLine;
 #define LINE_FIRST 100   /* (spots, below) from this ticket on: no fighter's place, whoever else is there */
+/* The arena's rounds (below), as the host has them. */
+typedef struct ArenaRound {
+    u8 up, phase, open, began;   /* (up: it goes by them; a bit a section: its fight of this round is not over yet, has begun) */
+    u32 ready, missed;           /* a bit a station: said that it is ready; was not in time, and has said nothing since: the next time it goes to the stands */
+    u8 result[STATIONS], was[STATIONS];                  /* of the round's fight; the section of the round before + 1 */
+    u32 came[STATIONS], comes, no, bye[STATIONS], met[STATIONS][STATIONS];   /* who has been here longest; the round's number; and in which one each last sat out, and each two last fought (0 never) */
+    u64 seated;                  /* ms: when somebody last came in */
+    u64 out_at[STATIONS];        /* ms: since when he is not in the line (0: he is) */
+    u8 at[STATIONS];             /* the section he has, or had when he went out of the line, + 1 */
+#define ROUND_FORGET_MS 3000u
+    u64 done, scene;             /* ms: since when all fights are over; until when the screens show the moves */
+    u64 since, until;            /* ms: since when they get ready, and until when; for the phase ROUND_RUN: since when */
+} ArenaRound;
 static u32 arena_missing(const ArenaLine *l, u32 group) {   /* a ring's empty places, if somebody looks on behind them */
     u32 n = 0;
     for (u32 i = 0; i < STATIONS; i++) n += l->in[i] && l->group[i] == group && l->ticket[i] < LINE_FIRST;
@@ -231,8 +253,8 @@ static void arena_rotate(ArenaLine *l, u32 ring, u32 rings, u32 loser, u32 hold)
  * With one ring (an old game is here) it is the game's own line: who has no spot plays next.
  * kept: a place kept for a moment for one that is on its way: the ring + 1, or KEPT_SECTION. */
 #define RING_TICKETS 24   /* ring g's holders have g * 24 .. g * 24 + 23: no ticket is there twice (arena_to_back) */
-enum { SPOT_YOURS = 1, SPOT_TAKEN, SPOT_BUSY, SPOT_NONE, SPOT_PAIRED };
-enum { ASK_RING = 1, ASK_WATCH = 0x11, ASK_SECTION = 0x20, ASK_NEXT, ASK_COME };   /* (+ the ring; next: on and off; come: a newcomer) */
+enum { SPOT_YOURS = 1, SPOT_TAKEN, SPOT_BUSY, SPOT_NONE, SPOT_PAIRED, SPOT_ROUND };
+enum { ASK_RING = 1, ASK_WATCH = 0x11, ASK_SECTION = 0x20, ASK_NEXT, ASK_COME, ASK_READY, ASK_NOT_READY, ASK_OVER, ASK_WON, ASK_LOST };   /* (+ the ring; next: on and off; come: a newcomer; ready: for the round, or to play again; over: back from its fight, the results are away) */
 enum { LOOKS, NEXT, AWAY };
 #define KEPT_SECTION 0x20
 static int arena_holds(const ArenaLine *l, u32 i) { return l->in[i] && l->group[i] < RINGS && l->ticket[i] < LINE_FIRST; }
@@ -293,6 +315,7 @@ static void arena_sit(ArenaLine *l, u32 station, u32 group, u32 is) {   /* among
     while (taken >> n & 1) n = (n + 1) % 32;
     l->in[station] = 1; l->group[station] = (u8)group; l->ticket[station] = (i32)(LINE_FIRST + 8 * n + is);
 }
+enum { WON = 1, LOST };
 /* The spot for one that comes, or that joins on the game's own ring: with a player who is alone, else in the first empty ring;
  * NO_GROUP: all are taken. */
 static u32 arena_spot_for(const ArenaLine *l, const u8 *kept, u32 ring, u32 rings) {
@@ -332,37 +355,9 @@ static u32 arena_first(const ArenaLine *l, int only_next, u32 but) {   /* who ha
     return best;
 }
 static u32 arena_longest(const ArenaLine *l, u32 a, u32 b) { return l->fights[b] > l->fights[a] ? b : a; }
-/* New opponents, once no fight is on: a ring whose two have just fought each other, and nobody waited for the loser's spot. Two such rings
- * exchange a player each, so that those meet who have not met for longest: four players go ab cd, ac bd, ad bc, ab cd ...
- * One such ring by itself exchanges with one that has new opponents and has not begun. */
-static int arena_just_fought(const ArenaLine *l, u32 group) {   /* 2: each other; 1: others, and may still be moved; 0: leave them */
-    if (arena_holders(l, group) != 2 || arena_group_busy(l, group) || l->locked[group]) return 0;
-    u32 a = arena_nth(l, group, 0), b = arena_nth(l, group, 1);
-    return l->last[a] == b + 1 && l->last[b] == a + 1 ? 2 : l->last[a] && l->last[b];
-}
-static void arena_mix(ArenaLine *l, u32 rings) {
-    for (u32 g = 0; g < RINGS; g++) if (arena_group_busy(l, g) || l->locked[g]) return;   /* (once everybody is back: until then who likes plays again) */
-    for (u32 turn = 0; turn < RINGS; turn++) {
-        u32 to = NO_GROUP, from = 0, stays = 0, goes = 0, late = 0, early = 0;
-        for (u32 g = 0; g < rings; g++)
-            for (u32 o = 0; o < rings; o++) {
-                int is = arena_just_fought(l, o);
-                if (o == g || arena_just_fought(l, g) != 2 || !is || (is == 2 && o < g)) continue;
-                u32 a = arena_nth(l, g, 0), b = arena_nth(l, g, 1);
-                for (u32 k = 0; k < 2; k++) {
-                    u32 x = arena_nth(l, o, k), y = arena_nth(l, o, 1 - k), p = l->met[a][x], q = l->met[b][y], hi = p > q ? p : q, lo = p > q ? q : p;
-                    if (l->last[a] == x + 1 || l->last[b] == y + 1 || l->last[x] == a + 1 || l->last[y] == b + 1) continue;
-                    if (is == 1) hi += l->mets;   /* (two that are both over: rather) */
-                    if (to != NO_GROUP && (hi > late || (hi == late && lo >= early))) continue;
-                    to = g; from = o; stays = b; goes = x; late = hi; early = lo;
-                }
-            }
-        if (to == NO_GROUP) return;
-        arena_put(l, stays, from); arena_put(l, goes, to);
-    }
-}
-/* After every change. loser: of the fight that is over (or NO_GROUP). Nobody who is busy is moved, and nobody at all but the
- * loser, who takes the loser's spot, who plays next, who gets a new opponent (arena_mix), and who comes back to the own spot because an opponent is there. */
+/* After every change. loser: of the fight that is over (or NO_GROUP; with none, l->tie: one of the two). Nobody who is busy is moved.
+ * For one ring, and with spectators on: with two or more waiting both leave for them; with one, who has fought more in a row does, else the
+ * loser; King of the hill: the loser alone. Several sections go by rounds (arena_round_step). */
 static void arena_settle(ArenaLine *l, const u8 *kept, u32 ring, u32 rings, u32 loser) {
     for (u32 i = 0; i < STATIONS; i++) {   /* (one too many in a ring, or its ring is closed) */
         u32 g = arena_spot_of(l, i);
@@ -374,34 +369,43 @@ static void arena_settle(ArenaLine *l, const u8 *kept, u32 ring, u32 rings, u32 
     for (u32 g = 0; g < RINGS; g++)   /* (a number the game gave) */
         for (u32 i = 0; i < STATIONS; i++) if (arena_holds(l, i) && l->group[i] == g && (u32)l->ticket[i] / RING_TICKETS != g && !arena_group_busy(l, g)) arena_number(l, g);
     arena_clock(l, kept);
+    int over = loser < STATIONS && arena_holds(l, loser) && !l->busy[loser];
+    u32 g = over ? l->group[loser] : 0, other = NO_GROUP;
+    if (over) for (u32 i = 0; i < STATIONS; i++) if (i != loser && arena_holds(l, i) && l->group[i] == g) other = i;
     for (u32 i, g; (i = arena_first(l, 1, NO_GROUP)) != NO_GROUP && (g = arena_spot_for(l, kept, ring, rings)) != NO_GROUP; ) { arena_put(l, i, g); arena_clock(l, kept); }
     for (u32 i = 0; i < STATIONS; i++) {   /* (an opponent is there: back) */
         u32 g = arena_spot_of(l, i);
         if (g != NO_GROUP && !arena_holds(l, i) && !l->busy[i] && arena_used(l, kept, g) >= 2) arena_put(l, i, g);
     }
-    if (loser >= STATIONS || !arena_holds(l, loser) || l->busy[loser]) { arena_mix(l, rings); return; }
-    u32 g = l->group[loser], i = arena_first(l, 0, g);
-    for (u32 k = 0; k < STATIONS; k++) if (arena_holds(l, k) && l->group[k] == g) l->fights[k]++;
-    if (arena_holders(l, g) == 2) {
-        u32 a = arena_nth(l, g, 0), b = arena_nth(l, g, 1);
-        l->met[a][b] = l->met[b][a] = ++l->mets; l->last[a] = (u8)(b + 1); l->last[b] = (u8)(a + 1);
+    if (over) {
+        l->fights[loser]++;
+        if (other != NO_GROUP) {
+            l->fights[other]++;
+            l->last[loser] = (u8)(other + 1); l->last[other] = (u8)(loser + 1);
+        }
     }
-    if (i == NO_GROUP) { arena_mix(l, rings); return; }
-    u32 there = arena_spot_of(l, i);
-    if (there == NO_GROUP) arena_sit(l, loser, g, NEXT); else arena_put(l, loser, there);
-    arena_put(l, i, g);
-    arena_clock(l, kept);   /* (arena_mix: at the host's next step) */
+    u32 first = over ? arena_first(l, 0, g) : NO_GROUP;
+    if (first == NO_GROUP) return;
+    u32 second = NO_GROUP, goes = !l->hill && other != NO_GROUP && l->fights[other] > l->fights[loser] ? other : loser;
+    for (u32 i = 0; i < STATIONS; i++) if (i != first && l->in[i] && l->since[i] && !l->busy[i] && arena_spot_of(l, i) != g && (second == NO_GROUP || l->since[i] < l->since[second])) second = i;
+    int both = !l->hill && other != NO_GROUP && second != NO_GROUP && !(l->last[first] == second + 1 && l->last[second] == first + 1);   /* (these two just fought each other: one at a time) */
+    for (u32 k = both ? 0 : 1; k < 2; k++) {   /* (both: the winner stands before the loser) */
+        u32 out = !both ? goes : k ? loser : other, in = both && k ? second : first, there = arena_spot_of(l, in);
+        if (there == NO_GROUP) arena_sit(l, out, g, NEXT); else arena_put(l, out, there);
+        arena_put(l, in, g);
+        arena_clock(l, kept);
+    }
 }
 /* What a player asks for (ASK_*). Somebody not in the arena's line yet has it kept (kept) and then joins. */
 static int arena_ask(ArenaLine *l, u8 *kept, u32 ring, u32 rings, u32 station, u32 what) {
     u32 to = what >= ASK_WATCH && what < ASK_WATCH + RINGS ? what - ASK_WATCH : what - ASK_RING, has;
-    if (!l->watch && what >= ASK_WATCH && what < ASK_COME) return SPOT_NONE;
+    if (!l->watch && what >= ASK_WATCH && what < ASK_COME) return SPOT_NONE;   /* (the game's own stands: out of the arena's line) */
     if (station >= STATIONS || (what < ASK_SECTION && to >= rings) || what > ASK_COME) return SPOT_NONE;
     kept[station] = 0;
     has = arena_spot_of(l, station);
     if (what == ASK_COME || !l->in[station]) {
         if (l->in[station]) return SPOT_YOURS;
-        if (what == ASK_COME) { to = arena_spot_for(l, kept, ring, rings); kept[station] = to == NO_GROUP ? KEPT_SECTION : (u8)(to + 1); return SPOT_YOURS; }
+        if (what == ASK_COME) { to = arena_spot_for(l, kept, ring, rings); kept[station] = to == NO_GROUP ? 0 : (u8)(to + 1); return SPOT_YOURS; }
         if (what >= ASK_WATCH) { kept[station] = KEPT_SECTION; return SPOT_YOURS; }
     }
     if (what < ASK_WATCH && arena_holds(l, station) && has == to) return SPOT_YOURS;
@@ -410,7 +414,7 @@ static int arena_ask(ArenaLine *l, u8 *kept, u32 ring, u32 rings, u32 station, u
         if (has != NO_GROUP) return SPOT_YOURS;
         arena_sit(l, station, l->group[station], arena_next(l, station) ? LOOKS : NEXT);
     } else if (what == ASK_SECTION) {
-        if (has == NO_GROUP) return SPOT_YOURS;
+        if (has == NO_GROUP) { if (arena_next(l, station)) arena_sit(l, station, l->group[station], LOOKS); return SPOT_YOURS; }
         l->in[station] = !arena_holds(l, station);
         to = l->in[station] ? l->group[station] : arena_watch(l, rings);
         arena_sit(l, station, to, LOOKS);
@@ -433,11 +437,355 @@ static void arena_enter(ArenaLine *l, u8 *kept, u32 ring, u32 rings, u32 station
     kept[station] = 0;
     if (l->in[station] && l->busy[station]) return;
     if (has != NO_GROUP) { if (!arena_holds(l, station)) arena_put(l, station, has); return; }
-    if (to == KEPT_SECTION) { arena_sit(l, station, arena_watch(l, rings), l->watch ? LOOKS : NEXT); return; }
+    if (to == KEPT_SECTION) { arena_sit(l, station, arena_watch(l, rings), LOOKS); return; }
     if (to && arena_used(l, kept, to - 1) < ring && to <= rings) { arena_put(l, station, to - 1); return; }
     to = arena_spot_for(l, kept, ring, rings);
     if (to != NO_GROUP) arena_put(l, station, to);
     else arena_sit(l, station, l->in[station] ? l->group[station] : arena_watch(l, rings), NEXT);
+}
+
+/* ---- rounds ---- With several sections both rotations go by rounds. All sections with two players start together, once everybody in
+ * them has said that he is ready (+); none starts before. When the round's last fight is back in the arena, everybody moves at once:
+ *   - King of the hill: the winners a section up, the losers one down; the first section's winner stays, the lowest section's
+ *     loser goes to the back of the line for the first in it;
+ *   - Normal: as many from the line as have a place come in, for those with the most fights in a row (the losers first), and all
+ *     get new opponents: whom each has not met for longest (arena_pair).
+ * Then they have READY_ALL_MS. Who is not ready by then goes to the back of the line, and the second time running to the stands; who
+ * is below moves up, the line fills in at the bottom, and the new ones have READY_NEW_MS. Nobody is seated so late that it would take longer
+ * than READY_MOST_MS in all. One who is left alone, at the bottom, sits the round out. A fight without a result: who stood higher in the
+ * round before counts as its winner, else who has been here longer. Who leaves holds up nobody: the other one has won. */
+#define READY_ALL_MS 30000u
+#define READY_NEW_MS 15000u
+#define READY_MOST_MS 90000u
+#define SETTLES_MS 3000u  /* not a start sooner than this after somebody has come in: who presses + a moment later is in this round as well */
+#define ROUND_TOLD_MS 700u   /* the last fight is over: so long everybody hears who has won, before anybody moves */
+#define ROUND_SCENE_MS 6700u /* and so long the screens show how all move (gpu_arena_scene.h): the clock and a start wait for it */
+#define START_MS 30000u   /* a section that was told to start and has not begun by then: its two sit this one out */
+enum { ROUND_IDLE, ROUND_READY, ROUND_RUN };
+static u32 arena_round_line(const ArenaLine *l, const ArenaRound *r, u8 *who) {   /* the line, its first one first; not who was too late, nor who is not there to come */
+    u32 n = 0;
+    for (u32 i = 0; i < STATIONS; i++) {
+        if (!l->in[i] || !arena_next(l, i) || l->busy[i]) continue;
+        u32 k = n++;
+        for (; k && l->since[who[k - 1]] > l->since[i]; k--) who[k] = who[k - 1];
+        who[k] = (u8)i;
+    }
+    return n;
+}
+static void arena_round_out(ArenaLine *l, u32 i) { arena_sit(l, i, 0, NEXT); l->since[i] = ++l->clock; l->fights[i] = 0; }   /* to the back of the line */
+static void arena_round_stands(ArenaLine *l, u32 i) { arena_sit(l, i, 0, LOOKS); l->since[i] = 0; l->fights[i] = 0; }   /* to the stands: out of the line, and nobody calls him in */
+/* Everybody of `who` (NO_GROUP: nobody) into the sections, two each from the first on; whoever is there already stays as it is. */
+static void arena_round_seat(ArenaLine *l, const u8 *who, u32 n) {
+    u32 moves = 0;
+    for (u32 k = 0; k < n; k++) if (who[k] != NO_GROUP && !(arena_holds(l, who[k]) && l->group[who[k]] == k / 2)) { moves |= 1u << k; l->in[who[k]] = 0; }
+    for (u32 k = 0; k < n; k++) if (moves >> k & 1) { arena_put(l, who[k], k / 2); l->since[who[k]] = 0; }
+}
+/* Those in the sections from the top, the winner of a section before its loser as they would stand with nobody gone. */
+static u32 arena_round_seated(const ArenaLine *l, const ArenaRound *r, u32 rings, u8 pair[RINGS][2]) {
+    u32 n = 0;
+    for (u32 g = 0; g < rings; g++) {
+        u32 a = NO_GROUP, b = NO_GROUP;
+        for (u32 i = 0; i < STATIONS; i++) if (arena_holds(l, i) && l->group[i] == g) { if (a == NO_GROUP) a = i; else b = i; }
+        if (a == NO_GROUP) continue;
+        if (b != NO_GROUP) {
+            int first = r->result[a] == WON || r->result[b] == LOST ? 1 : r->result[b] == WON || r->result[a] == LOST ? 0
+                : r->was[a] != r->was[b] ? r->was[a] && (!r->was[b] || r->was[a] < r->was[b]) : r->came[a] < r->came[b];
+            if (!first) { u32 t = a; a = b; b = t; }
+        }
+        pair[n][0] = (u8)a; pair[n][1] = (u8)b; n++;
+    }
+    return n;
+}
+/* New opponents: m players (an odd one out with NO_GROUP, which stands for sitting out) in pairs so that nobody meets one he has just met:
+ * of all ways the one whose latest meeting is longest ago, then the next one. While there are pairs that have never met, not a way after
+ * which some of them could no longer be used up: so everybody meets everybody before anybody meets anybody again. Of equal ways
+ * the one that moves the fewest chips. out: the pairs, section by section. */
+typedef struct ArenaPair { const ArenaLine *l; const ArenaRound *r; u8 who[8], new_[8], at[8]; u32 m, best_moves; u64 best; int best_whole, any; u8 out[8]; } ArenaPair;
+static u32 arena_met(const ArenaPair *p, u32 a, u32 b) {
+    u32 x = p->who[a], y = p->who[b];
+    return x == NO_GROUP ? p->r->bye[y] : y == NO_GROUP ? p->r->bye[x] : p->r->met[x][y];
+}
+static int arena_whole(const u8 *open, u32 m, u32 used, u32 day) {   /* can the pairs still open (a bit each) be used up in rounds in which everybody plays? used: who plays in this one */
+    u8 left_[8];
+    u32 a = 0;
+    if (!open[0] && !used) return 1;
+    if (!used) { for (u32 b = 1; b < m; b++) if (open[0] >> b & 1) { day = b; break; } }
+    while (a < m && used >> a & 1) a++;
+    if (a == m) return arena_whole(open, m, 0, 0);
+    for (u32 b = a + 1; b < m; b++) {
+        if (used >> b & 1 || !(open[a] >> b & 1) || (!a && b != day)) continue;
+        memcpy(left_, open, m);
+        left_[a] &= (u8)~(1u << b); left_[b] &= (u8)~(1u << a);
+        if (arena_whole(left_, m, used | 1u << a | 1u << b, day)) return 1;
+    }
+    return 0;
+}
+static void arena_pair_look(ArenaPair *p) {   /* (new_: each pair's two, one after the other) */
+    u32 n = p->m / 2, late[4] = {0}, bye = NO_GROUP;
+    u64 cost = 0;
+    for (u32 k = 0; k < n; k++) {
+        u32 v = arena_met(p, p->new_[2 * k], p->new_[2 * k + 1]), j = k;
+        for (; j && late[j - 1] < v; j--) late[j] = late[j - 1];
+        late[j] = v;
+        if (p->who[p->new_[2 * k]] == NO_GROUP || p->who[p->new_[2 * k + 1]] == NO_GROUP) bye = k;
+    }
+    for (u32 k = 0; k < 4; k++) cost = cost << 16 | (late[k] & 0xffff);
+    if (p->any && cost > p->best) return;
+    int whole = 1;
+    if (!cost && p->m > 4) {
+        u8 open[8] = {0};
+        for (u32 a = 0; a < p->m; a++) for (u32 b = 0; b < p->m; b++) if (a != b && !arena_met(p, a, b)) open[a] |= (u8)(1u << b);
+        for (u32 k = 0; k < n; k++) { u32 a = p->new_[2 * k], b = p->new_[2 * k + 1]; open[a] &= (u8)~(1u << b); open[b] &= (u8)~(1u << a); }
+        for (u32 a = 1; a < p->m; a++) whole &= __builtin_popcount(open[a]) == __builtin_popcount(open[0]);
+        if (whole) whole = arena_whole(open, p->m, 0, 0);
+    }
+    if (p->any && cost == p->best && whole < p->best_whole) return;
+    u32 best = ~0u, order = 0;
+    for (u32 way = 0; way < 256; way++) {   /* (which pair in which section: two bits each) */
+        u32 seen = 0, moves = 0;
+        for (u32 k = 0; k < n; k++) {
+            u32 g = way >> 2 * k & 3;
+            if (g >= n || (k == bye && g != n - 1)) { seen = 0; break; }
+            seen |= 1u << g;
+            for (u32 j = 0; j < 2; j++) moves += p->who[p->new_[2 * k + j]] != NO_GROUP && p->at[p->new_[2 * k + j]] != g;
+        }
+        if (way >> 2 * n || seen != (1u << n) - 1) continue;
+        if (moves < best) { best = moves; order = way; }
+    }
+    if (p->any && cost == p->best && whole == p->best_whole && best >= p->best_moves) return;
+    p->any = 1; p->best = cost; p->best_whole = whole; p->best_moves = best;
+    for (u32 k = 0; k < n; k++) for (u32 j = 0; j < 2; j++) p->out[2 * (order >> 2 * k & 3) + j] = p->who[p->new_[2 * k + j]];
+}
+static void arena_pair_all(ArenaPair *p, u32 used, u32 n) {
+    u32 a = 0;
+    if (n == p->m) { arena_pair_look(p); return; }
+    while (used >> a & 1) a++;
+    for (u32 b = a + 1; b < p->m; b++) if (!(used >> b & 1)) { p->new_[n] = (u8)a; p->new_[n + 1] = (u8)b; arena_pair_all(p, used | 1u << a | 1u << b, n + 2); }
+}
+static u32 arena_pair(const ArenaLine *l, const ArenaRound *r, u8 *who, u32 n) {   /* who: in what order they are given it; back: section by section */
+    ArenaPair p;
+    memset(&p, 0, sizeof p);
+    if (n < 2) return n;
+    p.l = l; p.r = r;
+    for (u32 k = 0; k < n; k++) { p.who[k] = who[k]; p.at[k] = arena_holds(l, who[k]) ? l->group[who[k]] : 0xff; }
+    p.m = n;
+    if (n & 1) { p.who[p.m] = NO_GROUP; p.at[p.m++] = 0xff; }
+    arena_pair_all(&p, 0, 0);
+    memcpy(who, p.out, p.m);
+    if (n & 1 && who[n - 1] == NO_GROUP) { who[n - 1] = who[n]; who[n] = NO_GROUP; }
+    return n;
+}
+/* The next round's places, all at once. */
+static void arena_round_move(ArenaLine *l, ArenaRound *r, u32 rings) {
+    u8 pair[RINGS][2], who[2 * STATIONS], line[STATIONS];
+    u32 n = 0, seats = 2 * rings, k = arena_round_seated(l, r, rings, pair), waits = arena_round_line(l, r, line), at = 0;
+    if (!k) return;
+    if (l->hill) {
+        who[n++] = pair[0][0];
+        for (u32 g = 0; g < k; g++) {
+            if (g + 1 < k) who[n++] = pair[g + 1][0];
+            if (pair[g][1] != NO_GROUP) who[n++] = pair[g][1];
+        }
+        if (n + waits > seats && n == seats) arena_round_out(l, who[--n]);   /* (the lowest section's loser) */
+        while (n < seats && at < waits) who[n++] = line[at++];
+    } else {
+        for (u32 j = 0; j < 2; j++) for (u32 g = 0; g < k; g++) if (pair[g][j] != NO_GROUP) who[n++] = pair[g][j];   /* (the winners first) */
+        u32 out = waits > seats - n ? waits - (seats - n) : 0, goes = 0;
+        if (out > n) out = n;
+        for (; out; out--) {
+            u32 best = NO_GROUP;
+            for (u32 a = 0; a < n; a++) {
+                if (goes >> a & 1) continue;
+                if (best == NO_GROUP) { best = a; continue; }
+                u32 x = who[a], y = who[best], fx = l->fights[x], fy = l->fights[y];
+                if (fx > fy || (fx == fy && ((r->result[x] == LOST) > (r->result[y] == LOST) || ((r->result[x] == LOST) == (r->result[y] == LOST) && r->came[x] < r->came[y])))) best = a;
+            }
+            goes |= 1u << best;
+        }
+        u32 stays = 0;
+        for (u32 a = 0; a < n; a++) if (goes >> a & 1) arena_round_out(l, who[a]); else who[stays++] = who[a];
+        n = stays;
+        while (n < seats && at < waits) who[n++] = line[at++];
+        n = arena_pair(l, r, who, n);
+    }
+    arena_round_seat(l, who, n);
+}
+/* While they get ready: the free places are for the line, and gaps are closed from below. Before the first round everybody may sit where
+ * he likes (arena_round_ask); then only two who are each alone are put together, once nobody else is about to start or their time is up. */
+#define ALONE_MS 10000u
+static int arena_round_fill(ArenaLine *l, const ArenaRound *r, u32 rings) {   /* (1: somebody new has a place) */
+    u8 who[2 * STATIONS], line[STATIONS], alone[RINGS];
+    u32 n = 0, waits = arena_round_line(l, r, line), gap = 0, late = r->since && l->now + READY_NEW_MS > r->since + READY_MOST_MS, lone = 0, m = 0, full = 0;
+    int new_ = 0, first = r->no <= 1;
+    for (u32 i = 0; i < STATIONS; i++) if (arena_holds(l, i) && l->hot[i]) return 0;
+    for (u32 k = 0; first && k < waits; k++) {
+        u32 to = NO_GROUP;
+        if (late && !(r->ready >> line[k] & 1)) continue;
+        for (u32 has = 2; has-- && to == NO_GROUP; ) for (u32 g = 0; g < rings && to == NO_GROUP; g++) if (arena_holders(l, g) == has) to = g;
+        if (to == NO_GROUP) break;
+        l->in[line[k]] = 0; arena_put(l, line[k], to); l->since[line[k]] = 0;
+        new_ = 1;
+    }
+    for (u32 g = 0; g < rings; g++) {
+        u32 has = arena_holders(l, g);
+        if (has && lone) gap = 1;
+        if (has < 2) lone = 1;
+        m += has == 1; full += has == 2;
+    }
+    if (first && !(r->until && l->now >= r->until) && (m < 2 || full || l->now - r->seated < ALONE_MS)) return new_;
+    m = 0;
+    for (u32 g = 0; g < rings; g++) for (u32 k = 0; k < STATIONS; k++) {   /* (the ladder keeps its order; else who has an opponent keeps him) */
+        u32 i = arena_nth(l, g, k);
+        if (i == NO_GROUP || !arena_holds(l, i)) continue;
+        if (arena_holders(l, g) == 1 && (first || !l->hill)) alone[m++] = (u8)i; else who[n++] = (u8)i;
+    }
+    for (u32 k = 0; k < m; k++) who[n++] = alone[k];
+    for (u32 k = 0; !first && k < waits && n < 2 * rings; k++) if (!late || r->ready >> line[k] & 1) { who[n++] = line[k]; new_ = 1; }
+    if (!gap && !new_) return 0;
+    for (u32 k = 0; !l->hill && !first && k + 1 < n; k += 2) if (r->met[who[k]][who[k + 1]] == r->no - 1) { n = arena_pair(l, r, who, n); break; }   /* (these two have just met) */
+    arena_round_seat(l, who, n);
+    return new_;
+}
+/* The line's numbers in its order, then those of the stands: so every screen shows who is next. */
+static void arena_round_number(ArenaLine *l) {
+    for (u32 i = 0; i < STATIONS; i++) {
+        if (!l->in[i] || arena_holds(l, i)) continue;
+        u32 n = 0, next = arena_next(l, i);
+        for (u32 k = 0; k < STATIONS; k++) if (k != i && l->in[k] && !arena_holds(l, k)) n += arena_next(l, k) != next ? !next : next ? l->since[k] < l->since[i] : k < i;
+        l->ticket[i] = (i32)(LINE_FIRST + 8 * n + (next ? NEXT : LOOKS));
+    }
+}
+/* A fight is over (l->tie: nobody has lost it). */
+static void arena_round_over(ArenaLine *l, ArenaRound *r, u32 loser) {
+    u32 g = l->group[loser], other = NO_GROUP;
+    for (u32 i = 0; i < STATIONS; i++) if (i != loser && arena_holds(l, i) && l->group[i] == g) other = i;
+    if (!(r->open >> g & 1)) return;
+    r->open &= (u8)~(1u << g);
+    l->fights[loser]++;
+    r->result[loser] = l->tie ? 0 : LOST;
+    if (other == NO_GROUP) return;
+    l->fights[other]++;
+    r->result[other] = l->tie ? 0 : WON;
+}
+/* What a player asks for. */
+static int arena_round_ask(ArenaLine *l, ArenaRound *r, u8 *kept, u32 rings, u32 station, u32 what) {
+    if (station >= STATIONS) return SPOT_NONE;
+    if (!l->in[station]) {   /* (it joins, or his chip was in his hand: that takes him out of the line for a moment. arena_round_came) */
+        kept[station] = what == ASK_SECTION ? KEPT_SECTION : what < ASK_WATCH && what - ASK_RING < rings ? (u8)(what - ASK_RING + 1) : 0;
+        return SPOT_YOURS;
+    }
+    if (what == ASK_READY) {
+        r->missed &= ~(1u << station);
+        if (arena_is(l, station) == LOOKS) arena_round_out(l, station);
+        if (r->phase != ROUND_RUN) r->ready |= 1u << station;
+        return SPOT_YOURS;
+    }
+    if (what == ASK_NOT_READY) { if (r->phase == ROUND_RUN) return SPOT_BUSY; r->ready &= ~(1u << station); return SPOT_YOURS; }
+    if (what == ASK_COME || (what < ASK_WATCH && arena_spot_of(l, station) == what - ASK_RING)) return SPOT_YOURS;
+    if (what == ASK_SECTION || what == ASK_NEXT) {   /* (to the stands: he sits out, until he presses + or sets his chip elsewhere; to the waiting area: the back of the line) */
+        if (l->hot[station] || (r->phase == ROUND_RUN && arena_holds(l, station) && r->open >> l->group[station] & 1)) return SPOT_BUSY;
+        r->ready &= ~(1u << station); r->missed &= ~(1u << station);
+        if (what == ASK_SECTION) arena_round_stands(l, station); else if (!arena_next(l, station)) arena_round_out(l, station);
+        return SPOT_YOURS;
+    }
+    if (what >= ASK_WATCH) return SPOT_NONE;
+    u32 to = what - ASK_RING, has = to < rings ? arena_holders(l, to) : 2;   /* (another section: the first round's places are free; later only one across from a player who is alone, which is the lowest section's) */
+    if (to >= rings) return SPOT_NONE;
+    if (r->phase == ROUND_RUN) return SPOT_BUSY;
+    if (has >= 2) return SPOT_TAKEN;
+    if (r->no > 1 && has != 1) return SPOT_ROUND;
+    l->in[station] = 0; arena_put(l, station, to); l->since[station] = 0;
+    r->ready &= ~(1u << station); r->missed &= ~(1u << station); r->seated = l->now;
+    return SPOT_YOURS;
+}
+/* He is in the line, and had asked for a place before that: the section he has set his chip in, if that still goes, or the stands. */
+static void arena_round_came(ArenaLine *l, ArenaRound *r, u8 *kept, u32 rings, u32 station) {
+    u32 to = kept[station];
+    kept[station] = 0;
+    if (!to || l->hot[station]) return;
+    if (to == KEPT_SECTION) { arena_round_stands(l, station); return; }
+    to--;
+    if (to >= rings || arena_spot_of(l, station) == to) return;
+    u32 has = arena_holders(l, to);
+    if (r->phase == ROUND_RUN || has >= 2 || (r->no > 1 && has != 1)) {   /* (not there: back to where he was) */
+        to = r->out_at[station] ? r->at[station] - 1u : RINGS;
+        if (to >= rings || arena_holders(l, to) >= 2) return;
+    }
+    l->in[station] = 0; arena_put(l, station, to); l->since[station] = 0;
+    r->seated = l->now;
+}
+/* The host's look at it, often. on: a bit a section whose fight is on. */
+static void arena_round_step(ArenaLine *l, ArenaRound *r, u32 rings, u32 on) {
+    if (!r->up) {   /* (it begins here, or this game has just become the host: the fights that are on are a round) */
+        memset(r, 0, sizeof *r);
+        r->up = 1; r->no = 1; r->since = l->now;
+        r->open = r->began = (u8)on; r->phase = on ? ROUND_RUN : ROUND_IDLE;
+    }
+    for (u32 i = 0; i < STATIONS; i++) {
+        if (!l->in[i]) { r->ready &= ~(1u << i); r->missed &= ~(1u << i);
+            if (!r->out_at[i]) r->out_at[i] = l->now ? l->now : 1;
+            if (l->now < r->out_at[i] + ROUND_FORGET_MS) continue;   /* (his chip may be in his hand) */
+            r->result[i] = r->was[i] = r->at[i] = 0; r->came[i] = 0; r->bye[i] = 0; for (u32 k = 0; k < STATIONS; k++) r->met[i][k] = r->met[k][i] = 0; continue; }
+        r->out_at[i] = 0;
+        r->at[i] = arena_holds(l, i) && l->group[i] < rings ? (u8)(l->group[i] + 1) : 0;
+        if (!r->came[i]) r->came[i] = ++r->comes;
+        if (l->busy[i]) r->ready &= ~(1u << i);   /* (off to choose another fighter) */
+        if (!l->hot[i] && ((!arena_holds(l, i) && !arena_next(l, i) && arena_is(l, i) != LOOKS) || (arena_holds(l, i) && (l->group[i] >= rings || arena_rank(l, i) >= 2)))) arena_round_out(l, i);
+        if (arena_next(l, i) && !l->since[i]) l->since[i] = ++l->clock;
+    }
+    for (u32 g = 0; g < RINGS; g++) {   /* (a number the game gave) */
+        int wrong = 0, hot = 0;
+        for (u32 i = 0; i < STATIONS; i++) if (arena_holds(l, i) && l->group[i] == g) { wrong |= (u32)l->ticket[i] / RING_TICKETS != g; hot |= l->hot[i]; }
+        if (wrong && !hot) arena_number(l, g);
+    }
+    arena_round_number(l);
+    if (r->phase == ROUND_RUN) {
+        int hot = 0;
+        r->began |= (u8)on;
+        for (u32 g = 0; g < rings; g++) {
+            u32 a = NO_GROUP, n = 0, holds = 0;
+            for (u32 i = 0; i < STATIONS; i++) if (arena_holds(l, i) && l->group[i] == g) { a = i; n++; holds |= l->hot[i]; }
+            hot |= holds != 0;
+            if (!(r->open >> g & 1)) continue;
+            if (n == 1 && !holds) { r->open &= (u8)~(1u << g); r->result[a] = WON; l->fights[a]++; }
+            else if (!n || (!(r->began >> g & 1) && !holds && l->now - r->since >= START_MS)) r->open &= (u8)~(1u << g);
+        }
+        if (r->open || (hot && rings > 1)) { r->done = 0; return; }
+        if (!r->done) r->done = l->now ? l->now : 1;
+        if (l->now - r->done < ROUND_TOLD_MS) return;
+        for (u32 i = 0; i < STATIONS; i++) if (arena_holds(l, i)) { u32 g = l->group[i]; if (arena_holders(l, g) < 2 && !r->result[i]) r->bye[i] = r->no; }
+        u8 now_[STATIONS] = {0};
+        for (u32 i = 0; i < STATIONS; i++) if (arena_holds(l, i)) now_[i] = (u8)(l->group[i] + 1);
+        arena_round_move(l, r, rings);
+        memcpy(r->was, now_, sizeof now_);
+        memset(r->result, 0, sizeof r->result);
+        r->no++; r->phase = ROUND_IDLE; r->ready = 0; r->done = 0; r->scene = rings > 1 ? l->now + ROUND_SCENE_MS : 0;
+    }
+    if (r->phase == ROUND_READY && l->now >= r->until) {
+        u32 late = 0;
+        for (u32 i = 0; i < STATIONS; i++) if (arena_holds(l, i) && !l->hot[i] && arena_holders(l, l->group[i]) == 2 && !(r->ready >> i & 1)) late |= 1u << i;
+        for (u32 i = 0; i < STATIONS; i++) if (late >> i & 1) { if (r->missed >> i & 1) arena_round_stands(l, i); else arena_round_out(l, i); r->missed ^= 1u << i; }
+    }
+    if (r->phase == ROUND_IDLE) r->since = 0;   /* (nobody is asked yet) */
+    int new_ = arena_round_fill(l, r, rings);
+    arena_round_number(l);
+    if (new_ || r->phase == ROUND_IDLE) r->seated = l->now;
+    u32 full = 0, wait = 0, all = 0;
+    for (u32 g = 0; g < rings; g++) full |= (u32)(arena_holders(l, g) == 2) << g;
+    for (u32 i = 0; i < STATIONS; i++) if (arena_holds(l, i) && full >> l->group[i] & 1) { all++; wait += !(r->ready >> i & 1); }
+    if (!full) { r->phase = ROUND_IDLE; r->since = r->until = 0; return; }
+    if (r->phase == ROUND_IDLE) { r->phase = ROUND_READY; r->since = r->scene > l->now ? r->scene : l->now; r->until = r->since + READY_ALL_MS; }
+    else if (wait && (new_ || l->now >= r->until) && r->until < l->now + READY_NEW_MS) { r->until = l->now + READY_NEW_MS; if (r->until > r->since + READY_MOST_MS) r->until = r->since + READY_MOST_MS; }
+    if (wait || !all || l->now - r->seated < SETTLES_MS || l->now < r->scene) return;
+    r->phase = ROUND_RUN; r->since = l->now; r->until = 0; r->open = (u8)full; r->began = 0; r->ready = 0;
+    memset(r->result, 0, sizeof r->result);
+    for (u32 a = 0; a < STATIONS; a++) for (u32 b = 0; b < STATIONS; b++) if (a != b && arena_holds(l, a) && arena_holds(l, b) && l->group[a] == l->group[b]) r->met[a][b] = r->no;
+}
+/* What everybody's screen has to know, in 16 bits: the phase, a bit a player (ready; while the fights are on: has won), and how many seconds are left. */
+static u32 arena_round_pack(const ArenaRound *r, u64 now) {
+    u32 who = r->ready, left_ = r->phase == ROUND_READY && r->until > now ? (u32)((r->until - now + 999) / 1000) : 0;
+    if (r->phase == ROUND_RUN) { who = 0; for (u32 i = 0; i < 8; i++) who |= (u32)(r->result[i] == WON) << i; }
+    return r->phase | (who & 0xff) << 2 | (left_ > 63 ? 63 : left_) << 10;
 }
 
 /* A move to the other ring can cross a ready press in the old one. The moved player's screen then has a start under way
@@ -493,16 +841,16 @@ static u32 arena_rank_of(const u8 *group, const i32 *ticket, u32 station, u32 ow
 /* The rule's mark in a record (RULE_BYTES): the number it says, or 0 (an old game leaves anything there). */
 #define RULE_BYTES 7u
 #define NEW_MS 6000u   /* so long a newcomer may take to answer before it counts as an old game */
-typedef struct ArenaMark { u32 max, turn, what, tally, one; } ArenaMark;   /* one: the host keeps one ring for now, an old game is here; turn, what: a player asks for a spot (the ring + 1), or the host's answer to that turn (SPOT_*); tally: the two are arena_tally_pack's */
+typedef struct ArenaMark { u32 max, turn, what, tally, one, hill; } ArenaMark;   /* (tally 2: the two are arena_round_pack's) */   /* hill: the host's rotation is King of the hill; (0x10, always: this game knows the two rotations. One without it counts as an old game: one ring); one: the host keeps one ring for now, an old game is here; turn, what: a player asks for a spot (the ring + 1), or the host's answer to that turn (SPOT_*); tally: the two are arena_tally_pack's */
 static void arena_mark(u8 *m, ArenaMark a) {
     u32 h = 2166136261u;
-    m[0] = 'O'; m[1] = 'R'; m[2] = (u8)((a.tally ? 0x40 : 0x20) | (a.one ? 8 : 0) | a.max); m[3] = (u8)a.turn; m[4] = (u8)a.what;
+    m[0] = 'O'; m[1] = 'R'; m[2] = (u8)((a.hill ? 0x80 : 0) | (a.tally == 2 ? 0x60 : a.tally ? 0x40 : 0x20) | 0x10 | (a.one ? 8 : 0) | a.max); m[3] = (u8)a.turn; m[4] = (u8)a.what;
     for (u32 i = 0; i < 5; i++) h = (h ^ m[i]) * 16777619u;
     m[5] = (u8)(h >> 8); m[6] = (u8)(h >> 20);
 }
 static u32 arena_mark_read(const u8 *m, ArenaMark *a) {
     u8 want[RULE_BYTES];
-    a->max = m[2] & 7; a->turn = m[3]; a->what = m[4]; a->tally = m[2] >> 6 & 1; a->one = m[2] >> 3 & 1;
+    a->max = m[2] & 7; a->turn = m[3]; a->what = m[4]; a->tally = !(m[2] >> 6 & 1) ? 0 : m[2] >> 5 & 1 ? 2 : 1; a->one = m[2] >> 3 & 1; a->hill = m[2] >> 7;
     arena_mark(want, *a);
     return !memcmp(m, want, RULE_BYTES) && a->max >= 1 && a->max <= RINGS ? a->max : 0;
 }
@@ -599,6 +947,22 @@ static u32 arena_spot_holder(const u8 *taken, u32 spots, u32 want, u32 place, co
     return who < STATIONS && right[who] != (place | want << 8) ? who : NO_GROUP;
 }
 
+/* A seat a start can go on with: its fighter is known (+ 0x30), and it is taken by a person's game (+ 2: 2). One the game has only
+ * just handed out has 1 there and lacks the word at + 0x4c, and with that both can say "ready" and no start step ever begins. */
+static int arena_seat_whole(const u8 *seat) { u64 f; memcpy(&f, seat + 0x30, 8); return seat[2] == 2 && f >> 56 == 0xc1 && f << 24; }
+/* Is this one to be kept in place of the one kept so far (NULL: none)? A half one never in place of a whole one with the same fighter. */
+static int arena_seat_better(const u8 *seat, const u8 *kept) {
+    u64 f;
+    memcpy(&f, seat + 0x30, 8);
+    if (f >> 56 != 0xc1 || !(f << 24)) return 0;
+    return !kept || arena_seat_whole(seat) || !arena_seat_whole(kept) || memcmp(seat + 0x30, kept + 0x30, 8);
+}
+/* What was lost of a seat out of the one kept: all but whose it is, its place (+ 4) and how far its player is (+ 0x48). */
+static void arena_seat_mend(u8 *seat, const u8 *kept) {
+    seat[2] = kept[2]; seat[3] = kept[3];
+    memcpy(seat + 0x20, kept + 0x20, 0x28);
+    memcpy(seat + 0x4c, kept + 0x4c, SEAT - 0x4c);
+}
 static int arena_two_places(const u8 *kind, const u8 *place) {   /* exactly one first and one second */
     u32 n = 0, first = 0, second = 0;
     for (u32 i = 0; i < 8; i++) if (kind[i] != 2) { n++; first += place[i] == 0; second += place[i] == 1; }
@@ -617,13 +981,19 @@ static u32 arena_next_token(u32 *given, const u8 *place, const u8 *spot, u32 wan
     return found;
 }
 
-/* A chip's way to another place, as the game moves its own (main + 0x1c75af4): straight, 3/10 of what is left with every
- * 60th of a second, the first of them at once. */
-#define GLIDE_MS 300u
-static void arena_glide(float fx, float fy, float tx, float ty, u64 ms, float *x, float *y) {
-    float left = ms >= GLIDE_MS ? 0 : powf(0.7f, 1 + (float)ms * 0.06f);
-    *x = tx + (fx - tx) * left;
-    *y = ty + (fy - ty) * left;
+/* A chip's way to another place, counted in the game's own frames: straight, with a soft start and stop. One that gets a new
+ * place on its way goes there from where it is, with the speed it has. (The game's own chips take 3/10 of what is left with every
+ * frame: over the way between two rings that is a jump.) */
+enum { GLIDE_OWN = 8, GLIDE_NEAR = 14, GLIDE_FAR = 20 };   /* (frames: the own chip into the slot it is set down at; up to 200 of the screen's 1920; further) */
+static u32 arena_glide_frames(float dx, float dy, int own) {
+    float d = dx * dx + dy * dy;
+    return d < 0.25f ? 0 : d > 200.f * 200.f ? GLIDE_FAR : own ? GLIDE_OWN : GLIDE_NEAR;
+}
+static float arena_glide(float from, float speed, float to, u32 n, u32 frames, float *now) {   /* where it is after n frames; now: its speed there, a frame */
+    if (n >= frames) { *now = 0; return to; }
+    float t = (float)n / (float)frames, u = 1 - t;
+    *now = 6 * t * u * (to - from) / (float)frames + speed * u * (1 - 3 * t);
+    return from + (to - from) * t * t * (3 - 2 * t) + speed * (float)frames * t * u * u;
 }
 
 /* The stations of a mask that are of one group. */
@@ -687,8 +1057,10 @@ static u32 line_ring(u64 s) { return spots && rings_on ? ld8(s + S_RING) : 0; } 
 static int watching;
 #define WAITS RINGS
 static u32 rings_now(u64 s);
+static int rounds_on(u64 s);
 static int waits_rule(u64 s) { return spots && !watching && split && rings_on && arena_max > 1 && ld8(s + S_RING) == 2; }
-static int waits_out(u64 s) { return waits_rule(s) && rings_now(s) > 1; }   /* (one ring for now, an old game is here: the game's own line, whose players look on) */
+static int waits_out(u64 s) { return waits_rule(s) && rings_now(s) > 1; }
+static int rounds_on(u64 s) { return waits_out(s); }   /* (one ring for now, an old game is here: the game's own line, whose players look on) */
 static void arena_with_view(Cpu *c, GuestFn *f) {
     u64 list = c->x[0], sp = c->sp, view = (sp - LIST_BYTES - 0x20) & ~0xFull;
     u8 copy[LIST_BYTES];
@@ -717,7 +1089,7 @@ static u64 ready_at[RINGS];   /* when somebody last got ready in a ring (screen 
 #define RESULTS_MS 45000u     /* back in the arena, and nobody has named a loser */
 #define HOLD_MS    30000u     /* a lone winner does not get back whom it beat before all rings have been idle that long */
 #define HOLD_MAX   60000u     /* ... but does not wait for a slow fight elsewhere longer than that */
-static struct { u32 state, reports; int fought; u64 back_at, lost_at, placed_at; u8 beaten_by; } turn[STATIONS];
+static struct { u32 state, reports; int fought, over; u64 back_at, lost_at, placed_at; u8 beaten_by; } turn[STATIONS];
 static u64 ring_busy_at[RINGS], settled_at[RINGS];
 static u32 left[STATIONS][RINGS], left_turn;   /* (ArenaLine) */
 /* Tests only, SSBU_ARENA_TEST_CROSS=<ms>[,in|,fight][,lost]: the arena's host hears of the arena's first ready press that
@@ -743,7 +1115,7 @@ static int arena_is_host(u64 s) { return s && ld64(s + S_SELF) && ld64(s + S_SEL
 #define ARENA_SEND_RECORD 0x71016eb0e0ull /* (L, station, to; 0xff: all): message 0xb3 */
 #define ARENA_RECORD    0x71016f03b0ull   /* (L, station, type, message): the station list's messages */
 enum { MATE_KNOWS, MATE_NEW, MATE_OLD };
-static struct { u64 id, since; u32 says, one; int fresh; } mate[STATIONS];
+static struct { u64 id, since; u32 says, one, hill; int fresh; } mate[STATIONS];
 static int mate_is(u64 s, u32 i, u64 now) {
     u64 id = ld64(s + S_LIST + i * STATION + 8);
     if (id == ld64(s + S_SELF)) return MATE_KNOWS;
@@ -758,12 +1130,27 @@ static int mates_known(u64 s) {   /* no game here is an old one */
 /* Asking for a spot (ASK_*): the own game says what and a turn in its record until the host's record to it answers that turn. The
  * host keeps what was asked in the order it came (order) and answers each (answer: turn << 8 | SPOT_*). */
 static struct { u32 want, turn, what, answered, tries; u64 at; int join; } my;   /* (want: the picker's, taken up by the game's thread) */
-static const char *const SPOT_WORD[] = { "?", "yes", "taken", "busy", "no such ring", "has an opponent" };
+static const char *const SPOT_WORD[] = { "?", "yes", "taken", "busy", "no such ring", "has an opponent", "the next round decides" };
 static struct { u32 turn, what, order, answer; u64 kept_at; } asked[STATIONS];
 static u8 kept[STATIONS];
 static u32 ask_order;
-static u32 since[STATIONS], fights[STATIONS], line_clock, met[STATIONS][STATIONS], mets;   /* (ArenaLine) */
+static u32 since[STATIONS], fights[STATIONS], line_clock;   /* (ArenaLine) */
 static u8 last_foe[STATIONS];
+static ArenaRound host_round;   /* (the host's) */
+static u32 round_said;          /* (as it was told last) */
+static u64 round_told, round_until;
+static int round_say;           /* (the next own record carries it) */
+static volatile struct { u32 on, phase, who, won, no; u64 until, run_at, phase_at; } round_now;   /* the round, as every game here knows it: arena_round_pack's; no: goes up as the fights are to start */
+static void round_heard(u32 v, u64 now) {
+    u32 phase = v & 3, left_ = v >> 10 & 63;
+    u64 until = left_ ? now + 1000u * left_ : 0;
+    if (phase == ROUND_RUN && round_now.phase != ROUND_RUN) { round_now.run_at = now; round_now.no++; round_now.won = 0; }
+    if (phase == ROUND_RUN) round_now.won = v >> 2 & 0xff;
+    if (phase != round_now.phase) round_now.phase_at = now;
+    if (phase != round_now.phase) fprintf(stderr, "[arena] round: %s\n", phase == ROUND_RUN ? "all start" : phase == ROUND_READY ? "everybody gets ready" : "waits for players");
+    if (!until || !round_now.until || until > round_now.until + 1200 || until + 1200 < round_now.until) round_now.until = until;
+    round_now.who = v >> 2 & 0xff; round_now.phase = phase; round_now.on = 1;
+}
 static ArenaTally tally[TALLIES], shown[STATIONS];   /* (the host's; what is shown for each station, on every game) */
 static u32 tally_say;   /* (the next own record carries this one's: station + 1) */
 static ArenaTally shown_for(u64 s, u32 i) { u64 id = ld64(s + S_LIST + i * STATION + 8); return id && shown[i].id == id ? shown[i] : (ArenaTally){ id, 0, 0 }; }
@@ -773,9 +1160,10 @@ static void send_record_hook(Cpu *c) {   /* (its message is at sp - 0x90, on its
     u8 mark[RULE_BYTES];
     u64 l = c->x[0], p = l ? ld64(l) : 0, s = p ? ld64(p) : 0;
     u32 to = (u32)c->x[2] & 0xff;
-    ArenaMark a = { rings_on ? arena_max : 1, 0, 0, 0, rings_on && s && arena_is_host(s) && !mates_known(s) };
+    ArenaMark a = { rings_on ? arena_max : 1, 0, 0, 0, rings_on && s && arena_is_host(s) && !mates_known(s), rings_on && hill_on };
     if (rings_on && s && ((u32)c->x[1] & 0xff) == station_of(s, ld64(s + S_SELF))) {
-        if (tally_say) {
+        if (round_say) { u32 v = arena_round_pack(&host_round, now_ms()); a.tally = 2; a.turn = v & 255; a.what = v >> 8; }
+        else if (tally_say) {
             u32 i = tally_say - 1, t = arena_tally_pack(i, shown[i].wins, shown[i].streak);
             a.tally = 1; a.turn = t & 255; a.what = t >> 8;
         } else if (!arena_is_host(s)) { a.turn = my.turn; a.what = my.what; }
@@ -793,9 +1181,10 @@ static void mark_heard(u64 list, u32 from, u32 type, u64 message) {
     ArenaMark a;
     u32 says = arena_mark_read(mark, &a);
     if (!says || !(id = ld64(list + from * STATION + 8)) || id == ld64(s + S_SELF)) return;
-    if (mate[from].id != id) { mate[from].id = id; mate[from].since = now_ms(); mate[from].fresh = 1; mate[from].says = mate[from].one = 0; }
+    if (mate[from].id != id) { mate[from].id = id; mate[from].since = now_ms(); mate[from].fresh = 1; mate[from].says = mate[from].one = mate[from].hill = 0; }
     if (mate[from].says != says) fprintf(stderr, "[arena] rule: station %u%s says %u\n", from, id == ld64(s + S_LEADER) ? " (the host)" : "", says);
-    mate[from].says = says; mate[from].one = a.one;
+    mate[from].says = says; mate[from].one = a.one; mate[from].hill = a.hill;
+    if (a.tally == 2) { if (id == ld64(s + S_LEADER) && !arena_is_host(s) && ld8(d + 0x78) == from) round_heard(a.turn | a.what << 8, now_ms()); return; }
     if (a.tally) {
         u32 t = a.turn | a.what << 8, i = t & 7;
         if (id != ld64(s + S_LEADER) || arena_is_host(s) || ld8(d + 0x78) != from) return;
@@ -885,7 +1274,7 @@ static void rule_step(Cpu *c, u64 step) {
     if (!s || !self || ld32(s + S_KIND) - 7u > 1u || self != self_was) {
         if (rings_on) { fprintf(stderr, "[arena] rule: this arena is left\n"); rings_forget(); }
         self_was = s && ld32(s + S_KIND) - 7u < 2u ? self : 0;
-        rings_on = !split && log_only; arena_max = 1; made = heard = one_ring = format_said = 0; said = times = 0;
+        rings_on = !split && log_only; arena_max = 1; hill_on = 0; memset(&host_round, 0, sizeof host_round); memset((void *)&round_now, 0, sizeof round_now); round_said = 0; made = heard = one_ring = format_said = 0; said = times = 0;
         memset(mate, 0, sizeof mate);
         return;
     }
@@ -894,19 +1283,19 @@ static void rule_step(Cpu *c, u64 step) {
     for (u32 i = 0; i < STATIONS; i++) {
         u64 id = ld64(s + S_LIST + i * STATION + 8);
         if (!(here >> i & 1)) mate[i].id = 0;
-        else if (mate[i].id != id) { mate[i].id = id; mate[i].since = now; mate[i].says = mate[i].one = 0; mate[i].fresh = 1; }
+        else if (mate[i].id != id) { mate[i].id = id; mate[i].since = now; mate[i].says = mate[i].one = mate[i].hill = 0; mate[i].fresh = 1; }
     }
-    if (is_host && !made && !(here & (here - 1)) && here) max = rule_pick;   /* (made here: nobody else yet) */
+    if (is_host && !made && !(here & (here - 1)) && here) { max = rule_pick; hill_on = hill_pick; }   /* (made here: nobody else yet) */
     if (is_host || host < STATIONS) made = 1;
     if (!is_host && host < STATIONS) {   /* (a host that says nothing is an old game: its arena is the game's own) */
-        if (mate[host].says) { max = mate[host].says; heard = 1; }
+        if (mate[host].says) { max = mate[host].says; heard = 1; hill_on = mate[host].hill; }
         else if (!heard || now - mate[host].since > NEW_MS) max = 1;
     }
     if (max != arena_max) {
         if (max > 1 && !rings_install()) { fprintf(stderr, "[arena] rule: NOT ALL HOOKED: one ring\n"); return; }
         arena_max = max;
         if (max > 1) { split = 1; rings_on = 1; }
-        fprintf(stderr, "[arena] rule: at most %u fights at once in this arena (%s)\n", max, is_host ? "made here" : "the host's");
+        fprintf(stderr, "[arena] rule: at most %u fights at once in this arena, %s (%s)\n", max, hill_on ? "King of the hill" : "normal rotation", is_host ? "made here" : "the host's");
         times = 0;
     }
     if (arena_max < 2) return;
@@ -944,12 +1333,14 @@ static void arena_line_read(u64 s, ArenaLine *l) {
          * other ring then would never leave that window) */
         l->busy[i] = ld32(at + 0x70) != 6 || (turn[i].back_at && now - turn[i].back_at < RESULTS_MS) || (l->in[i] && (watching || l->ticket[i] < LINE_FIRST) && ready_at[l->group[i]] && now - ready_at[l->group[i]] < READY_MS);
         if (arena_is_host(s) && mate_is(s, i, now) == MATE_NEW) l->busy[i] = 1;   /* (not moved before it says it knows rings) */
+        l->hot[i] = (u8)(l->busy[i] && ld32(at + 0x70) != 3 && !(arena_is_host(s) && mate_is(s, i, now) == MATE_NEW));
         l->beaten_by[i] = turn[i].fought ? NO_GROUP : turn[i].beaten_by;
     }
     memcpy(l->left, left, sizeof left);
     l->turn = left_turn;
     memcpy(l->since, since, sizeof since); memcpy(l->fights, fights, sizeof fights);
-    memcpy(l->met, met, sizeof met); memcpy(l->last, last_foe, sizeof last_foe); l->mets = mets;
+    memcpy(l->last, last_foe, sizeof last_foe);
+    l->hill = (u8)hill_on; l->tie = 0; l->now = now;
     l->clock = line_clock; l->ring = line_ring(s); l->watch = (u8)!waits_rule(s);
     for (u32 g = 0; g < RINGS; g++) {
         l->locked[g] = ready_at[g] && now - ready_at[g] < READY_MS;
@@ -1000,16 +1391,20 @@ static void tally_send(Cpu *c, u64 s) {   /* (the host tells everybody everybody
         tally_say = 0;
     }
 }
+static u32 arena_other_of(const ArenaLine *l, u32 station) {   /* (whom he fights in his section) */
+    for (u32 i = 0; i < STATIONS; i++) if (i != station && arena_holds(l, i) && arena_holds(l, station) && l->group[i] == l->group[station]) return i;
+    return NO_GROUP;
+}
 static void arena_host_turn(Cpu *c, u64 s) {
     u64 now = now_ms(), l = s + S_LIST;
-    u32 ring = ld8(s + S_RING), rings = rings_now(s), loser = NO_GROUP, pending = 0, hold = 0, answer = 0, counted = 0;
+    u32 ring = ld8(s + S_RING), rings = rings_now(s), loser = NO_GROUP, pending = 0, hold = 0, answer = 0, counted = 0, told = 0;
     if (ring < 2) return;
     for (u32 i = 0; i < STATIONS; i++) {
         u64 at = l + i * STATION;
         u32 state = ld64(at + 8) ? ld32(at + 0x70) : 0, was = turn[i].state;
         int in = (state | 4) == 12, was_in = (was | 4) == 12;
-        if (!state) { memset(&turn[i], 0, sizeof turn[i]); memset(left[i], 0, sizeof left[i]); memset(&asked[i], 0, sizeof asked[i]); kept[i] = 0; since[i] = fights[i] = 0; last_foe[i] = 0; for (u32 k = 0; k < STATIONS; k++) met[i][k] = met[k][i] = 0; }
-        if (in && !was_in) { last_foe[i] = 0; turn[i].fought = 1; turn[i].reports = 0; turn[i].lost_at = 0; turn[i].back_at = 0; turn[i].beaten_by = NO_GROUP; }
+        if (!state) { memset(&turn[i], 0, sizeof turn[i]); memset(left[i], 0, sizeof left[i]); memset(&asked[i], 0, sizeof asked[i]); kept[i] = 0; since[i] = fights[i] = 0; last_foe[i] = 0; }
+        if (in && !was_in) { last_foe[i] = 0; turn[i].fought = 1; turn[i].over = 0; turn[i].reports = 0; turn[i].lost_at = 0; turn[i].back_at = 0; turn[i].beaten_by = NO_GROUP; }
         if (was_in && state == 6) turn[i].back_at = now;
         turn[i].state = state;
     }
@@ -1017,6 +1412,18 @@ static void arena_host_turn(Cpu *c, u64 s) {
     arena_line_read(s, &line);
     for (u32 g = 0; g < RINGS; g++)
         for (u32 k = 0; k < ring; k++) { u32 i = arena_nth(&line, g, k); if (i != NO_GROUP && line.busy[i]) ring_busy_at[g] = now; }
+    for (u32 i = 0; spots && ring == 2 && i < STATIONS; i++) {   /* (what the fighters' own games say of it) */
+        if (!asked[i].what || asked[i].answer || asked[i].what < ASK_WON || !line.in[i] || !turn[i].fought || turn[i].over) continue;
+        u32 other = arena_other_of(&line, i), lost = asked[i].what == ASK_LOST ? i : other;
+        turn[i].over = 1;
+        asked[i].answer = asked[i].turn << 8 | SPOT_YOURS;   /* (at once: the other one may still be on his way back) */
+        asked[i].kept_at = now;
+        if (i == station_of(s, ld64(s + S_SELF))) my.answered = SPOT_YOURS; else record_to(c, s, i);
+        if (lost == NO_GROUP) continue;
+        turn[lost].reports |= 1u << i;
+        if (!turn[lost].lost_at) turn[lost].lost_at = now;
+        fprintf(stderr, "[arena] host: station %u says: station %u has lost\n", i, lost);
+    }
     for (u32 i = 0; i < STATIONS; i++) {
         if (!turn[i].lost_at || !line.in[i]) continue;
         pending = 1;
@@ -1029,8 +1436,8 @@ static void arena_host_turn(Cpu *c, u64 s) {
     for (u32 g = 0; spots && !pending && g < rings; g++) {   /* (over, and nobody has named a loser: a tie or No Contest) */
         u32 a = arena_nth(&line, g, 0), b = arena_nth(&line, g, 1);
         if (ring != 2 || a == NO_GROUP || b == NO_GROUP || !turn[a].fought || !turn[b].fought || turn[a].state != 6 || turn[b].state != 6) continue;
-        if (!turn[a].back_at || !turn[b].back_at || now - turn[a].back_at < RESULTS_MS || now - turn[b].back_at < RESULTS_MS) continue;
-        loser = arena_longest(&line, a, b);
+        if (!turn[a].back_at || !turn[b].back_at || (!(turn[a].over && turn[b].over) && (now - turn[a].back_at < RESULTS_MS || now - turn[b].back_at < RESULTS_MS))) continue;   /* (both games are through with it: at once) */
+        loser = arena_longest(&line, a, b); line.tie = 1;
         fprintf(stderr, "[arena] host: no loser in ring %u: station %u has fought longest\n", g, loser);
         break;
     }
@@ -1056,6 +1463,7 @@ static void arena_host_turn(Cpu *c, u64 s) {
     if (loser != NO_GROUP) {   /* (that fight is settled: its people are free) */
         u32 g = line.group[loser], other = arena_nth(&line, g, 0);
         if (other == loser) other = arena_nth(&line, g, 1);
+        if (other != NO_GROUP && turn[other].lost_at) line.tie = 1;   /* (both were named) */
         if (ring == 2 && turn[loser].lost_at && turn[loser].fought && other != NO_GROUP && turn[other].fought && !turn[other].lost_at) {   /* (both were named: nobody's) */
             u64 w = ld64(l + other * STATION + 8), b = ld64(l + loser * STATION + 8);
             counted = (u32)arena_won(tally, w, b);
@@ -1081,21 +1489,31 @@ static void arena_host_turn(Cpu *c, u64 s) {
         if (to != line.group[i]) arena_to_back(&line, i, to);
     }
     if (spots) {
+        int rounds = rounds_on(s);
+        if (rounds && host_round.up) for (u32 i = 0; i < STATIONS; i++) if (kept[i] && line.in[i]) arena_round_came(&line, &host_round, kept, rings, i);
         for (u32 i = 0; i < STATIONS; i++) if (kept[i] && (line.in[i] || !(stations_here(s) >> i & 1) || now - asked[i].kept_at > KEEP_MS)) kept[i] = 0;
-        arena_settle(&line, kept, ring, rings, loser);
+        if (!rounds) { host_round.up = 0; arena_settle(&line, kept, ring, rings, loser); }
+        else if (loser != NO_GROUP) arena_round_over(&line, &host_round, loser);
         for (;;) {   /* (what was asked, in the order it came) */
             u32 i = NO_GROUP;
             for (u32 k = 0; k < STATIONS; k++) if (asked[k].what && !asked[k].answer && (i == NO_GROUP || asked[k].order < asked[i].order)) i = k;
             if (i == NO_GROUP) break;
-            int got = arena_ask(&line, kept, ring, rings, i, asked[i].what);
+            int got = rounds ? asked[i].what >= ASK_OVER ? (turn[i].over = 1, SPOT_YOURS) : arena_round_ask(&line, &host_round, kept, rings, i, asked[i].what) : arena_ask(&line, kept, ring, rings, i, asked[i].what);
             asked[i].answer = asked[i].turn << 8 | (u32)got;
             asked[i].kept_at = now;
             answer |= 1u << i;
             fprintf(stderr, "[arena] host: station %u asks for %#x: %s\n", i, asked[i].what, SPOT_WORD[got]);
-            arena_settle(&line, kept, ring, rings, NO_GROUP);
+            if (!rounds) arena_settle(&line, kept, ring, rings, NO_GROUP);
+        }
+        if (rounds) {
+            u32 on = 0, was = host_round.phase, no = host_round.no;
+            for (u32 i = 0; i < STATIONS; i++) if (arena_holds(&line, i) && (turn[i].state | 4) == 12) on |= 1u << line.group[i];
+            arena_round_step(&line, &host_round, rings, on);
+            if (host_round.phase != was || host_round.no != no) fprintf(stderr, "[arena] host: round %u: %s, sections %#x\n", host_round.no, host_round.phase == ROUND_RUN ? "all start" : host_round.phase == ROUND_READY ? "they get ready" : "too few players", host_round.open);
+            told = arena_round_pack(&host_round, now);
         }
         memcpy(since, line.since, sizeof since); memcpy(fights, line.fights, sizeof fights);
-        memcpy(met, line.met, sizeof met); memcpy(last_foe, line.last, sizeof last_foe); mets = line.mets;
+        memcpy(last_foe, line.last, sizeof last_foe);
         line_clock = line.clock;
     } else arena_rotate(&line, ring, rings, loser, hold);
     memcpy(left, line.left, sizeof left);
@@ -1118,6 +1536,11 @@ apply:
     if (self < STATIONS && answer >> self & 1) my.answered = asked[self].answer & 0xff;
     for (u32 i = 0; i < STATIONS; i++) if (i != self && answer >> i & 1) record_to(c, s, i);
     if (counted) tally_send(c, s);
+    if (told && ((told ^ round_said) & 0x3ff || host_round.until != round_until || now - round_told > 3000)) {   /* (before the first one: 0, and nobody asks) */
+        round_said = told; round_told = now; round_until = host_round.until;
+        round_heard(told, now);
+        round_say = 1; record_to(c, s, 0xff); round_say = 0;
+    }
 }
 
 static GuestFn *back_orig, *record_orig;
@@ -1167,7 +1590,9 @@ static void register_hook(Cpu *c) {
         arena_line_read(s, &line);
         u32 rings = rings_now(s);
         if (spots) {
-            arena_enter(&line, kept, ld8(s + S_RING), rings, station);
+            if (!rounds_on(s)) arena_enter(&line, kept, ld8(s + S_RING), rings, station);
+            else if (line.in[station]) kept[station] = 0;
+            else { line.now = now_ms(); arena_round_out(&line, station); arena_round_came(&line, &host_round, kept, rings, station); }
             group = line.group[station]; ticket = line.ticket[station];
         } else if (line.in[station]) group = line.group[station];
         else group = mate_is(s, station, now_ms()) != MATE_KNOWS ? 0 : arena_join(&line, ld8(s + S_RING), rings);
@@ -1219,6 +1644,7 @@ static u64 arena_now(void) {   /* the session, if it is an arena's */
     u64 a = ld64(SESSION_ROOT), b = a ? ld64(a + 8) : 0, s = b ? ld64(b + 0x88) : 0;
     return s && arena_session(s + S_LIST) == s ? s : 0;
 }
+static volatile u32 look_soon;
 static void panel_look(u64 s), tokens_look(Cpu *c, u64 s), spots_step(Cpu *c, u64 s);   /* (below) */
 static u32 station_of(u64 s, u64 id) {
     for (u32 i = 0; id && i < STATIONS; i++) if (ld64(s + S_LIST + i * STATION + 8) == id) return i;
@@ -1233,7 +1659,37 @@ static u32 stations_here(u64 s) {
 /* SSBU_ARENA_GROUPS_SEATS=1: each change of a seat, as station.number.sum of what it holds, in the blocks of the host (h), the own
  * ring's starter (s) and the match (m), and what made it (tests: two fighters with one number, or a seat gone empty, stop the game). */
 static int seats_log;
+/* Each change of the fighter in a player's seat (c1ffff..: none): in the session's own seats, his own block and the host's. A start
+ * waits for good for a player without one. */
+static u8 own_seat[SEAT];   /* (fighter_keep: this player's seat as it last was with a fighter) */
+static int own_seat_have;
+static void fighters_look(u64 s, const char *what, u32 from) {
+    static u64 was[3][8];
+    if (!s) return;
+    u32 self = station_of(s, ld64(s + S_SELF));
+    for (u32 b = 0; self < 8 && b < 2; b++) {   /* (the session's seat, or his own block's: either may have it first) */
+        u64 at = b ? s + S_BLOCKS + self * BLOCK + self * SEAT : s + 0x21098u + self * SEAT;
+        u8 seat[SEAT];
+        if (ld8(at) != self) continue;
+        for (u32 i = 0; i < SEAT; i += 8) { u64 v = ld64(at + i); memcpy(seat + i, &v, 8); }
+        if (!arena_seat_better(seat, own_seat_have ? own_seat : NULL)) continue;
+        memcpy(own_seat, seat, SEAT);
+        own_seat_have = 1;
+        if (arena_seat_whole(seat)) break;
+    }
+    u32 h = station_of(s, starter_id ? host_id : ld64(s + S_LEADER));
+    for (u32 b = 0; b < 3; b++) for (u32 i = 0; i < 8; i++) {
+        u32 of = b == 1 ? i : h;
+        if (b && of >= STATIONS) continue;
+        u64 now = ld64((b ? s + S_BLOCKS + of * BLOCK : s + 0x21098u) + i * SEAT + 0x30);
+        if (now == was[b][i]) continue;
+        fprintf(stderr, "[arena] fighter of station %u, %s: %016llx -> %016llx (%s %d, %llu ms)\n", i, b == 0 ? "session" : b == 1 ? "his own" : "the host's",
+                (unsigned long long)was[b][i], (unsigned long long)now, what, (int)from, (unsigned long long)(rt_now_ns() / 1000000u));
+        was[b][i] = now;
+    }
+}
 static void seats_look(u64 s, const char *what, u32 from) {
+    fighters_look(s, what, from);
     static u32 was[3][8];
     static const char *const name[] = { "h", "s", "m" };
     if (!seats_log || !s) return;
@@ -1338,8 +1794,11 @@ static void ready_msg_hook(Cpu *c) { arena_within(c, ready_msg_orig, 1); }
 /* The start step looks each frame whether it may go on, and says nothing when it may not: once a ring with both players ready
  * was never started. So what it looks at is told when the wait is over 3 s, and again when that changes. (S + 0x60: the step
  * itself; + 0x30: its follow-up is under way; + 0x70: a request of the session is; + 0x26a34: who is ready; + 0x26918, + 0x26948:
- * work still queued; + 0x210e0 + 0x1e0 * seat: how far that seat's player is: 7 is wanted, and an id, + 0x210c8.) */
-#define START_HELD_MS 3000u
+ * work still queued; S_SEATS: the seats, each with how far its player is, SEAT_STATE: 7 is wanted.) */
+#define S_SEATS    0x21098u
+#define SEAT_STATE 0x48u   /* (as the player's own game last said it with his seat; 11 as he sits down. + 0x30: an id) */
+#define START_HELD_MS 1200u
+static int seats_ask;
 static void start_held(u64 s) {
     static u64 since, told;
     u32 ready = ld32(s + 0x26a34), many = 0, busy = 0;
@@ -1352,16 +1811,53 @@ static void start_held(u64 s) {
     u64 a = ld64(0x710533a0a0ull), b = a ? ld64(a + 0x30) : 0, d = b ? ld64(b) : 0, table = d ? ld64(d + 0x40) : 0;
     for (u32 i = 0; table && i < 16; i++) busy += ld8(table + 0x28 + 0x20 * i) == 1 && ld64(table + 0x20 + 0x20 * i);
     u64 word = 1ull << 63 | (u64)(ld64(s + 0x30) != 0) << 62 | (u64)(ld32(s + 0x70) & 0xffff) << 32 | busy << 16 | ld8(s + 0x26a60) << 8 | ld8(s + 0x26aa0);
-    u32 seats = 0, ids = 0;
-    for (u32 i = 0; i < 4; i++) { seats |= (ld32(s + 0x210e0 + 0x1e0 * i) & 0xff) << 8 * i; ids |= (u32)(ld64(s + 0x210c8 + 0x1e0 * i) >> 56 == 0xc1) << i; }
-    word ^= (u64)seats << 24 ^ ids ^ (u64)(ld64(s + 0x26918) != 0) << 60 ^ (u64)(ld64(s + 0x26948) != 0) << 61;
+    u64 seats = 0;
+    u32 ids = 0;
+    for (u32 i = 0; i < 8; i++) { u64 at = s + S_SEATS + SEAT * i; seats |= (u64)(ld32(at + SEAT_STATE) & 0xf) << 4 * i | (u64)(ld8(at) & 0xf) << (32 + 4 * i); ids |= (u32)(ld64(at + 0x30) >> 56 == 0xc1) << i; }
+    word ^= seats * 0x9e3779b97f4a7c15ull ^ ids ^ (u64)(ld64(s + 0x26918) != 0) << 60 ^ (u64)(ld64(s + 0x26948) != 0) << 61;
     if (word == told) return;
+    if (!told) seats_ask = 1;
     told = word;
-    fprintf(stderr, "[arena] the start is held: queued %d %d, the seats at %08x, ids %#x\n", (int)ld64(s + 0x26918), (int)ld64(s + 0x26948), seats, ids);
+    fprintf(stderr, "[arena] the start is held: queued %d %d, the seats' states %08x (the first seat last), whose %08x, ids %#x\n", (int)ld64(s + 0x26918), (int)ld64(s + 0x26948), (u32)seats, (u32)(seats >> 32), ids);
     fprintf(stderr, "[arena] the start is held for %u ms: ready %#x, follow-up %s, request %d, others %u, %#x, %#x\n", (u32)(now - since), ready,
             ld64(s + 0x30) ? "under way" : "none", (i32)ld32(s + 0x70), busy, ld8(s + 0x26a60), ld8(s + 0x26aa0));
 }
+/* The start step counts a player as ready only if his seat says 7 and also which fighter he has (+ 0x30: 0xc1 above a 40-bit number;
+ * 0x16a2da0). The same seat stands in several places: the session's own (S_SEATS), and in the block of each station. */
+#define SEAT_FIGHTER 0x30u
+static int seat_fighter(u64 at) { return ld64(at + SEAT_FIGHTER) >> 56 == 0xc1 && ld64(at + SEAT_FIGHTER) << 24; }
+static u64 seat_in_block(u64 s, u32 of, u32 station) { return s + S_BLOCKS + of * BLOCK + station * SEAT; }
+static void seats_fighters(u64 s, u32 ready) {
+    u32 self = station_of(s, ld64(s + S_SELF)), h = station_of(s, starter_id ? host_id : ld64(s + S_LEADER));
+    for (u32 i = 0; i < 8; i++) {
+        if (!(ready >> i & 1)) continue;
+        u64 at[4] = { s + S_SEATS + SEAT * i, seat_in_block(s, i, i), h < STATIONS ? seat_in_block(s, h, i) : 0, self < STATIONS ? seat_in_block(s, self, i) : 0 };
+        static const char *const name[] = { "session", "his own", "the host's", "this game's" };
+        fprintf(stderr, "[arena] the start is held: station %u's seat:", i);
+        for (u32 k = 0; k < 4; k++) if (at[k]) fprintf(stderr, " %s %d.%u state %u fighter %016llx;", name[k], (int)(signed char)ld8(at[k]), ld8(at[k] + 2), ld32(at[k] + SEAT_STATE), (unsigned long long)ld64(at[k] + SEAT_FIGHTER));
+        fprintf(stderr, "\n");
+        if (seat_fighter(at[0])) continue;
+        for (u32 k = 1; k < 4; k++) if (at[k] && ld8(at[k]) == i && seat_fighter(at[k])) {
+            for (u32 b = 0x20; b < SEAT; b += 8) if (b != (SEAT_STATE & ~7u)) st64(at[0] + b, ld64(at[k] + b));
+            fprintf(stderr, "[arena] the start is held: station %u's seat had no fighter: taken from %s copy\n", i, name[k]);
+            break;
+        }
+    }
+}
+/* What holds a start back, asked as the start step asks it: how many it waits for, and which seats count as the ring's (their states are
+ * in the line above). Said once for each start that is held. */
+static void start_why(Cpu *c, u64 s) {
+    u32 in = 0;
+    Cpu after = *c;
+    c->x[0] = s; rt_call(c, ARENA_OWN_GROUP); u32 group = (u32)c->x[0] & 0xff; *c = after;
+    c->x[0] = s + S_LIST; c->x[1] = group; rt_call(c, ARENA_COUNT); u32 many = (u32)c->x[0]; *c = after;
+    for (u32 i = 0; i < 8; i++) { c->x[0] = s; c->x[1] = group; c->x[2] = i; rt_call(c, ARENA_IN_RING); in |= ((u32)c->x[0] & 1) << i; *c = after; }
+    seats_fighters(s, ld32(s + 0x26a34));
+    c->x[0] = s; c->x[1] = 7; c->x[2] = 1; rt_call(c, ARENA_ALL_AT); u32 all = (u32)c->x[0] & 1; *c = after;
+    fprintf(stderr, "[arena] the start is held: group %u, waits for %u, seats in the ring %#x, all at 7: %u, flags %u %u %u %u\n", group, many, in, all, ld8(s + 0x26a60), ld8(s + 0x26a61), ld8(s + 0x26a62), ld32(s + 0x26a38));
+}
 static void start_hook(Cpu *c) { arena_within(c, start_orig, 1); }
+static void start_why_here(Cpu *c) { start_why(c, arena_now()); }
 static void start2_hook(Cpu *c) { arena_within(c, start2_orig, 0); }
 
 /* The step's wait for "loaded" (message 0xc0) asks for the arena host's word alone (0x1689460), up to 30 s: in the fight
@@ -1432,9 +1928,9 @@ static int wait_repeat(Cpu *c, u64 s, u32 from) {
 static void step_hook(Cpu *c) {
     static u32 frame;
     u64 s = c->x[0];
-    if (s && s == arena_now()) waits_look(s, "before the step", ~0u);
+    if (s && s == arena_now()) { waits_look(s, "before the step", ~0u); fighters_look(s, "before the step", ~0u); }
     step_orig(c);
-    if (s && s == arena_now()) waits_look(s, "the step", ~0u);
+    if (s && s == arena_now()) { waits_look(s, "the step", ~0u); fighters_look(s, "the step", ~0u); }
     if (step_s) {
         step_s = 0;
         within = 0;
@@ -1442,11 +1938,15 @@ static void step_hook(Cpu *c) {
         starter_id = 0;
     }
     if (split && s && s == arena_now() && !within) waits_again(c, s);
-    if (++frame % 6) return;
+    if (++frame % 6) {
+        if (look_soon && split && s && s == arena_now() && !within) { look_soon = 0; panel_look(s); }   /* (a chip has just got another spot) */
+        return;
+    }
     if (!within) rule_step(c, s);
     if (!split) return;
     if (!s || s != arena_now() || within) { if (!within) tokens_look(c, 0); panel_look(0); return; }
     start_held(s);
+    if (seats_ask) { seats_ask = 0; Cpu after = *c; arena_within(c, start_why_here, 0); *c = after; }
     if (arena_is_host(s)) { Cpu after = *c; arena_host_turn(c, s); *c = after; }
     arena_follow(s);
     if (spots) spots_step(c, s);
@@ -1492,6 +1992,27 @@ static u64 screen_now(u64 screen) {
     u64 a = screen ? ld64(screen + 0x1e8) : 0, room = a ? ld64(a + 0x80) : 0;
     return room ? (u64)(ld32(screen + 0x1c8) & 0xffff) << 48 | (u64)(ld32(screen + 0x1cc) & 0xffff) << 32 | ld32(room + 0x2c0) : 0;
 }
+/* Who is ready, in every ring: + there asks both players (0x190, from the one who pressed it), and each answers with 0x191: the top bit
+ * says yes, without it the start is called off (B, or no answer in time). Their stations' state turns to 7 only once both have. */
+#define ASKED_MS 20000u
+static struct { u64 id, at; } sure[STATIONS];
+static u64 asked_at[RINGS];
+static void sure_none(u32 g) {
+    asked_at[g] = 0;
+    for (u32 i = 0; i < STATIONS; i++) if (arena_ring[i] == g) sure[i].at = 0;
+}
+static void sure_heard(u32 type, u32 from, u64 message) {
+    u64 s = arena_now(), data = message ? ld64(message + 8) : 0, now = rt_now_ns() / 1000000u;
+    if (!s || from >= STATIONS || arena_ring[from] >= RINGS || (type != 0x190 && type != 0x191)) return;
+    u32 g = arena_ring[from];
+    if (type == 0x190) { sure_none(g); asked_at[g] = now; }
+    else if (!data || ld32(message) < 4 || !(ld32(data) >> 31)) sure_none(g);
+    else { sure[from].id = ld64(s + S_LIST + from * STATION + 8); sure[from].at = now; }
+}
+static int is_sure(u64 s, u32 i) {
+    u32 state = ld32(s + S_LIST + i * STATION + 0x70);
+    return state == 7 || (state == 6 && sure[i].at && rt_now_ns() / 1000000u - sure[i].at < ASKED_MS && sure[i].id == ld64(s + S_LIST + i * STATION + 8));
+}
 static void room_msg_look(Cpu *c) {
     static u64 last;
     u64 screen = c->x[0], message = c->x[3], before = screen_now(screen), data = message ? ld64(message + 8) : 0;
@@ -1512,6 +2033,7 @@ static void room_msg_hook(Cpu *c) {   /* 0x190-0x193: a ring's players, who gets
         if (!cross.ms || cross.done[g] == 2 || cross_begun(g)) ready_at[g] = rt_now_ns() / 1000000u;
         else if (!cross.heard[g]) cross.heard[g] = rt_now_ns() / 1000000u;
     }
+    sure_heard(type, from, c->x[3]);
     if (type >= 0x190 && type <= 0x193 && dropped(c, "battle notice")) return;
     if (type == 0x190) own_pressed_at = rt_now_ns() / 1000000u;
     room_msg_look(c);
@@ -1523,7 +2045,7 @@ static void message_hook(Cpu *c) {
         char what[16];
         message_from = from; message_orig(c); message_from = NO_GROUP;
         if (s && type == 0xb6) stale_look(s, station_of(s, ld64(s + S_LEADER)));   /* (none yet: the seats of the next arena come before it says it has rings) */
-        if (seats_log) { snprintf(what, sizeof what, "%#x of", type); seats_look(s, what, from); }
+        snprintf(what, sizeof what, "%#x of", type); seats_look(s, what, from);
         return;
     }
     if (dropped(c, "session")) return;
@@ -1856,14 +2378,23 @@ static void start_look(Cpu *c, u64 view) {
         st8(screen + SCREEN_CALLED_OFF, 1);
         fprintf(stderr, "[arena] TEST: the game's calling off is lost (ring state %u)\n", state);
     }
-    if (cross.keep || !arena_start_is_stale(now, own_moved_at, own_pressed_at, state)) return;
-    own_moved_at = 0;
-    fprintf(stderr, "[arena] screen: the old ring's start is still up (ring state %u): called off\n", state);
+    static u64 given_up;   /* (the round's start that was given up) */
+    u64 s = arena_now();
+    int held = s && round_now.on && round_now.phase == ROUND_RUN && round_now.run_at && now - round_now.run_at >= START_MS - 4000u && given_up != round_now.run_at && state >= 2 && state <= 4 && !ld8(s + S_MATCH_ON);
+    if (!held && (cross.keep || !arena_start_is_stale(now, own_moved_at, own_pressed_at, state))) return;
+    if (held) given_up = round_now.run_at; else own_moved_at = 0;
+    fprintf(stderr, "[arena] screen: %s (ring state %u): called off\n", held ? "this round's fight has not begun" : "the old ring's start is still up", state);
     Cpu after = *c;
     st8(screen + SCREEN_CALLED_OFF, 0);
     c->x[0] = screen; c->x[1] = 0; c->x[2] = 0;
     rt_call(c, ARENA_CALL_OFF);
     *c = after;
+    if (held) {   /* (the session's part: the start step ends itself by its own way out, and the player is free again) */
+        if (ld64(s + 0x60)) st32(s + 0x26a38, 1);
+        c->x[0] = s; c->x[1] = 6;
+        rt_call(c, ARENA_SAY_STATE);
+        *c = after;
+    }
 }
 /* The player's own spot (the game's thread): what the picker asked for goes to the host, and its answer is told. Who is in no
  * line joins as by putting the token in the ring: main+0x1693ef0 (S, a request of 0x25 bytes: any group, no seat). That is
@@ -1874,15 +2405,105 @@ static void start_look(Cpu *c, u64 view) {
 static void name_of(u64 s, u32 station, char out[48]);
 static struct { volatile u32 at; volatile u64 until; } set_down;   /* the slot this player's chip was last set in, 1 + ring * 2 + seat; until: before the host has answered */
 static int came;
+static volatile int held_press;   /* (Start was pressed: with rounds it is not the game's, but says "ready") */
+static volatile struct { u64 at; u32 plus, sure; } go;   /* the fights are to start: since when (0: no), and whether this game presses Start, or A in the game's window for it */
+/* All start: the first of each section's two asks as if by Start, and both say yes in the game's own window, each game for its own
+ * player: he has said it before. (One that asks and is not heard: the other one does, in turns.) */
+#define GO_MS 24000u
+static void go_step(u64 s, const ArenaLine *l, u32 self, u64 now) {
+    static u32 no;
+    u32 g = l->group[self], other = NO_GROUP;
+    if (round_now.no != no) {
+        no = round_now.no;
+        for (u32 i = 0; i < STATIONS; i++) if (i != self && arena_holds(l, i) && l->group[i] == g) other = i;
+        go.at = round_now.on && arena_holds(l, self) && other != NO_GROUP && now - round_now.run_at < 5000 ? now : 0;
+        if (go.at) fprintf(stderr, "[arena] round: this player's fight is to start\n");
+    }
+    if (!go.at) return;
+    if (ld8(s + S_MATCH_ON) || now - go.at > GO_MS || !arena_holds(l, self)) { go.at = 0; go.plus = go.sure = 0; return; }
+    for (u32 i = 0; i < STATIONS; i++) if (i != self && arena_holds(l, i) && l->group[i] == g) other = i;
+    u32 asks = (u32)screen_now(room_screen), asked_ = asked_at[g] && now - asked_at[g] < ASKED_MS;
+    u64 turn_ = (now - go.at) % 5000;
+    go.plus = !asked_ && (self < other ? turn_ >= 500 && turn_ < 640 : turn_ >= 3000 && turn_ < 3140);
+    go.sure = asked_ && asks == 3 && !is_sure(s, self) && now % 500 < 140;
+}
+/* The fighter a player has chosen can get lost: his game has it in his seat, and the next look at the host's copy, which has not
+ * heard of it yet, makes it none again (c1ffff0000000000), with nobody to say it once more. A start then waits for him for good. So
+ * the seat is kept here as it was with a fighter, and put back and told again when that is gone while he is in the line. (He is
+ * out of it while he chooses. One of whom nothing is known gets the game's own word for no choice: Random.) */
+#define FIGHTER_NONE_MS 400u
+#define FIGHTER_RANDOM 0xc1ffff0edaf3c863ull
+static void fighter_keep(Cpu *c, u64 s, u32 self, int in) {
+    static u64 none_at, out_at;
+    int have = own_seat_have;
+    u64 at = s + S_SEATS + self * SEAT, now = now_ms();
+    if (self >= 8) return;
+    if (!in) { if (!out_at) out_at = now; if (now - out_at > 1000) own_seat_have = 0; none_at = 0; return; }
+    out_at = 0;
+    if (ld8(at) != self || ld64(at + SEAT_FIGHTER) >> 56 != 0xc1) { none_at = 0; return; }
+    u8 seat[SEAT];
+    for (u32 i = 0; i < SEAT; i += 8) { u64 v = ld64(at + i); memcpy(seat + i, &v, 8); }
+    if (arena_seat_whole(seat) || (seat_fighter(at) && !(have && arena_seat_whole(own_seat)))) {   /* (or his game has it, and the host has never heard of it: then nobody else has) */
+        static u64 differs_at, told_of;
+        static u32 tries;
+        u32 host = station_of(s, ld64(s + S_LEADER));
+        u64 mine = ld64(at + SEAT_FIGHTER), other = host < 8 && host != self ? seat_in_block(s, host, self) : at, there = ld64(other + SEAT_FIGHTER);
+        int same = there == mine && ld8(other + 2) == ld8(at + 2);
+        none_at = 0;
+        if (told_of != mine) { told_of = mine; tries = 0; }
+        if (same || tries >= 6 || ld32(s + S_LIST + self * STATION + 0x70) != 6 || ld8(s + S_MATCH_ON)) { differs_at = 0; return; }
+        if (!differs_at) { differs_at = now; return; }
+        if (now - differs_at < 700) return;
+        differs_at = now; tries++;
+        fprintf(stderr, "[arena] this player's fighter is %016llx, the host has %016llx (%u, %u): told again\n", (unsigned long long)mine, (unsigned long long)there, ld8(at + 2), ld8(other + 2));
+        Cpu after = *c;
+        if (tries < 3) { c->x[0] = s; c->x[1] = 6; rt_call(c, ARENA_SAY_STATE); }
+        else {   /* (as the game says it, but to each one by itself) */
+            u64 msg = (c->sp - SEAT_MESSAGE - 0x20) & ~0xFull;
+            c->sp = msg;
+            for (u32 i = 0; i < SEAT_MESSAGE; i += 8) st64(msg + i, 0);
+            c->x[0] = msg; c->x[1] = at;
+            rt_call(c, ARENA_SEAT_COPY);
+            st8(msg + SEAT, (u8)self); st8(msg + SEAT + 1, (u8)self);
+            for (u32 i = 0; i < STATIONS; i++) {
+                if (i == self || !(stations_here(s) >> i & 1)) continue;
+                c->x[0] = s; c->x[1] = i; c->x[2] = 0xb6; c->x[3] = msg; c->x[4] = SEAT_MESSAGE; c->x[5] = 0;
+                rt_call(c, ARENA_SEND_ONE);
+            }
+        }
+        *c = after;
+        return;
+    }
+    if (ld32(s + S_LIST + self * STATION + 0x70) != 6 || ld8(s + S_MATCH_ON)) { none_at = 0; return; }
+    if (!none_at) { none_at = now; return; }
+    if (now - none_at < (have ? FIGHTER_NONE_MS : 1500u)) return;
+    none_at = now;
+    if (have) {
+        u32 was = seat[2], state = 6;   /* (the line's word above: he is in the arena) */
+        arena_seat_mend(seat, own_seat);
+        memcpy(seat + SEAT_STATE, &state, 4);
+        for (u32 i = 0; i < SEAT; i += 8) { u64 v; memcpy(&v, seat + i, 8); st64(at + i, v); }
+        fprintf(stderr, "[arena] this player's seat was %u, is %u again\n", was, seat[2]);
+    }
+    if (!have) st64(at + SEAT_FIGHTER, FIGHTER_RANDOM);
+    fprintf(stderr, "[arena] this player's fighter was lost: %016llx put back and told again%s\n", (unsigned long long)ld64(at + SEAT_FIGHTER), have ? "" : " (Random)");
+    Cpu after = *c;
+    c->x[0] = s; c->x[1] = 6;
+    rt_call(c, ARENA_SAY_STATE);
+    *c = after;
+}
 static void spots_step(Cpu *c, u64 s) {
     static u64 out_at;
     static u32 told;
-    static int looked_on, waited;
+    static int looked_on, waited, fought;
+    static u64 up_at;
+    int stands;
     u64 now = now_ms();
     u32 self = station_of(s, ld64(s + S_SELF)), want = __atomic_exchange_n(&my.want, 0, __ATOMIC_ACQ_REL);
     if (self >= STATIONS) return;
     ArenaLine l;
     arena_line_read(s, &l);
+    fighter_keep(c, s, self, l.in[self]);
     u32 has = arena_spot_of(&l, self), other = NO_GROUP;
     if (has != NO_GROUP && !arena_holds(&l, self)) for (u32 i = 0; i < STATIONS; i++) if (i != self && arena_spot_of(&l, i) == has) other = i;
     if (other != NO_GROUP && !told) {
@@ -1893,20 +2514,44 @@ static void spots_step(Cpu *c, u64 s) {
         fprintf(stderr, "[arena] spot: %s\n", t);
     }
     told = other != NO_GROUP;
-    if (ld8(s + S_MATCH_ON)) { out_at = 0; return; }
+    if (ld8(s + S_MATCH_ON)) { out_at = 0; go.at = 0; fought = 1; up_at = 0; return; }
+    if (!arena_screen_up()) up_at = 0; else if (!up_at) up_at = now;
+    int rounds = rounds_on(s) && round_now.on, seated = arena_holds(&l, self), sure_ = self < 8 && round_now.who >> self & 1;
+    go_step(s, &l, self, now);
+    {
+        static int was_seated;   /* (who goes to the line after a fight does so as they begin to get ready) */
+        if (rounds && was_seated && !seated && l.in[self] && round_now.phase == ROUND_READY && now - round_now.phase_at > 5000) menu_toast(arena_is(&l, self) == LOOKS ? "Not ready twice in a row: you sit out. Press + to get back in line" : "You were not ready in time: you are at the back of the line");
+        was_seated = seated;
+    }
+    if (__atomic_exchange_n(&held_press, 0, __ATOMIC_ACQ_REL) && rounds && !my.what && !want) {
+        if (round_now.phase == ROUND_RUN && seated) menu_toast("The next round starts once all fights are over");
+        else want = seated && sure_ ? ASK_NOT_READY : ASK_READY;
+    }
+    stands = arena_is(&l, self) == LOOKS;
+    if (fought && !rounds) fought = 0;
+    if (fought && up_at && now - up_at > 3000 && !want && !my.what) { want = !own_won ? ASK_OVER : own_won >> self & 1 ? ASK_WON : ASK_LOST; fought = 0; }   /* (the game's own word on who has lost comes some seconds later: waited for, a decided fight was a tie) */
     int in = l.in[self], free = ld32(s + S_LIST + self * STATION + 0x70) == 6 && !(in && (watching || arena_holds(&l, self)) && l.locked[l.group[self]]);
     if (in) came = 1;
     if (in || want || my.what || !arena_screen_up() || rings_now(s) < 2) out_at = 0;
     else if (!out_at) out_at = now;
     else if (now - out_at >= COME_MS && (watching || !came)) { want = came ? ASK_SECTION : ASK_COME; out_at = 0; }
     int sits = watching ? in && has == NO_GROUP && !arena_next(&l, self) && rings_now(s) > 1 : out_at && came && now - out_at >= COME_MS;
-    if (sits && !looked_on) menu_toast(watching ? "You are with the spectators. To play: ZL, then a free spot or \"play next\"" : arena_board_ready() ? "Pick up your chip and set it in the arena" : "You are out of your spot. To play: ZL, then pick a ring");
-    int next_up = !watching && in && has == NO_GROUP && rings_now(s) > 1;
-    if (next_up && !waited) menu_toast("Every spot is taken: you play next, after a fight");
+    if (sits && !looked_on) menu_toast(watching ? "You are with the spectators. To play: ZL, then a free spot or \"play next\"" : rounds ? "You are out of the line. Press + to get back in" : arena_board_ready() ? "Pick up your chip and set it in the arena" : "You are out of your spot. To play: ZL, then pick a ring");
+    int next_up = !watching && !stands && in && has == NO_GROUP && rings_now(s) > 1;
+    if (next_up && !waited && !(rounds && round_now.phase == ROUND_READY && now - round_now.phase_at > 5000)) menu_toast(rounds ? "You are in line: you come in after this round" : "Every spot is taken: you play next, after a fight");
     waited = next_up;
     looked_on = sits;
-    if (want && in && !free) { menu_toast("Your ring is getting ready: you can move after this fight"); return; }
+    if (want && in && !free && want < ASK_READY && !(rounds && (want == ASK_SECTION || want == ASK_NEXT))) { menu_toast("Your ring is getting ready: you can move after this fight"); return; }
+    /* (The game takes the player out of the line as he sets his chip down, now a moment before that is asked for, now a moment after:
+     * then he has the place and is not in the line. So the same is asked once more, and he joins with it.) */
+    static struct { u32 what; u64 at; } moved;
+    if (moved.what && now - moved.at > 1500) moved.what = 0;
+    if (moved.what && rounds && !in && !want && !my.what) {
+        want = moved.what; moved.what = 0;
+        fprintf(stderr, "[arena] spot: out of the line since the chip was set down: once more\n");
+    }
     if (want) {
+        moved.what = 0;
         my.turn = my.turn % 255 + 1; my.what = want; my.answered = 0; my.tries = 0; my.at = 0; my.join = !in;
         fprintf(stderr, "[arena] spot: asking for %#x (%s)\n", want, in ? "in the arena's line" : "not in it yet");
         if (arena_is_host(s)) { asked[self].turn = my.turn; asked[self].what = want; asked[self].order = ++ask_order; asked[self].answer = 0; }
@@ -1921,16 +2566,19 @@ static void spots_step(Cpu *c, u64 s) {
     }
     u32 got = my.answered, what = my.what, ring = (what >= ASK_WATCH ? what - ASK_WATCH : what - ASK_RING) + 1;
     my.what = my.answered = 0;
-    fprintf(stderr, "[arena] spot: the host says %s\n", got <= SPOT_PAIRED ? SPOT_WORD[got] : "?");
+    fprintf(stderr, "[arena] spot: the host says %s\n", got <= SPOT_ROUND ? SPOT_WORD[got] : "?");
     if (got != SPOT_YOURS) {
         char t[120];
         set_down.until = 0;   /* (the chip goes back) */
         if (got == SPOT_PAIRED) snprintf(t, sizeof t, "You have an opponent here: go to the spectators first (X)");
+        else if (got == SPOT_ROUND) snprintf(t, sizeof t, hill_on ? "King of the hill: win to move up" : "The next round decides who plays whom");
         else if (what >= ASK_SECTION) snprintf(t, sizeof t, "You can move after this fight");
         else snprintf(t, sizeof t, got == SPOT_TAKEN ? "Ring %u: both spots are taken" : got == SPOT_BUSY ? "Ring %u is busy right now" : "Ring %u is not open", ring);
         menu_toast(t);
         return;
     }
+    if (!my.join && (what < ASK_WATCH || what == ASK_SECTION || what == ASK_NEXT)) { moved.what = what; moved.at = now; }
+    if (what == ASK_SECTION && rounds) menu_toast("You sit out. Press + to get back in line");
     if (what >= ASK_WATCH && what < ASK_SECTION) {   /* (a game enters a fight at its start alone: all games there load it together) */
         char t[120];
         u32 on = 0;
@@ -1987,8 +2635,8 @@ static void tokens_look(Cpu *c, u64 s) {
 #define RULE_SCENE "OnlineMeleeRoomTopScene"
 #define SCENE_ROOT 0x710523cd78ull           /* (hle_fight_test.c scene_name) */
 enum { RING_EMPTY, RING_ALONE, RING_FULL, RING_READY, RING_FIGHT, RING_AWAY, RING_OVER };
-typedef struct Panel { u32 on, in, own, next, seen, busy, players, mine, over, won; u8 seat[RINGS][2], wait[8]; u8 wins[8], streak[8];   /* (busy: this player is getting ready or fights; mine: the own slot, 1 + ring * 2 + seat; seat, wait: stations + 1) */
-     struct { char spot[2][80]; u32 state, own; } of[RINGS]; char line[200]; struct { char name[80]; u32 own; } watch[8]; } Panel;   /* (over: back from a fight, its results are up: everybody where they were before it, won: who has won since; on: how many; in: this player has a spot or looks on; own: is with the spectators; next: and plays next; seen: how many are there) */
+typedef struct Panel { u32 on, in, own, next, seen, busy, players, mine, over, won, ready, round, left_, stands; u8 seat[RINGS][2], wait[8]; u8 wins[8], streak[8];   /* (stands: who sits there, a bit each; round: 1 + its phase, left_: the seconds until everybody has to be ready; busy: this player is getting ready or fights; mine: the own slot, 1 + ring * 2 + seat; seat, wait: stations + 1) */
+     struct { char spot[2][80]; u32 state, own; } of[RINGS]; char line[200]; struct { char name[80]; u32 own; } watch[8]; } Panel;   /* (over: back from a fight, its results are up: everybody where they were before it, won: who has won since; ready: who is ready to fight, a bit each; face: its fighter, 1 + a number for FACE, 0 not known; on: how many; in: this player has a spot or looks on; own: is with the spectators; next: and plays next; seen: how many are there) */
 static Panel panel[2];
 static volatile u32 panel_at;   /* the one to draw; the other one is written */
 
@@ -2016,12 +2664,20 @@ static const char *const RING_WORD[] = { "Free", "Waiting for an opponent", "Rea
  * two for each ring, on the mat. A chip's place each frame is its spot in the screen's layout plus an offset of its own
  * (chip + 0x160), and it glides there: so the offset is all that is set here, and the game's own spots stay what they were for its
  * code. Picking up and carrying the own chip is the game's too (chip + 0x184: it is held, at the hand's place). */
-static struct { float x, y; } chip_to[8];   /* (in the layout's own measure: from the middle, up) */
+static struct { float x, y; volatile u32 ring; } chip_to[8];   /* (in the layout's own measure: from the middle, up) */
 static volatile u32 chip_placed, chip_next;   /* (a bit for each station: it has a place of ours; it is the next to play) */
 static volatile u32 chip_self = NO_GROUP;
 static volatile u32 way_new;   /* (another player has this station now) */
 static struct { volatile int held; volatile float x, y, from_x, from_y; volatile u64 back, moved, seen; volatile u32 on, still, went; } hand;   /* (x, y: on the screen; from: where the chip was; back: since when it is being put back; on: the game shows it, no menu is open; still: a question has the stick, until it moves again) */
 static int slots_up(const Panel *p) { return p->on > 1 && spots && !watching && !p->busy && arena_board_ready(); }
+static int out_place(const Panel *p, u32 i, float *x, float *y) {   /* where one without a seat stands; 0: no place of ours */
+    u32 k = 0;
+    if (p->stands >> i & 1) { arena_stand_place((unsigned)__builtin_popcount(p->stands & ((1u << i) - 1)), x, y); return 1; }
+    while (k < p->seen && k < 6 && p->wait[k] != i + 1) k++;
+    if (k >= p->seen || k >= 6) return 0;
+    arena_wait_place(p->seen, k, x, y);
+    return 1;
+}
 static void chips_place(const Panel *p, u32 self) {
     u32 have = 0, next_up = 0;
     if (p->on > 1 && spots && !watching && arena_board_ready()) {
@@ -2033,17 +2689,15 @@ static void chips_place(const Panel *p, u32 self) {
                 if (i >= 8) continue;
                 if (i == self && now < set_down.until) at = set_down.at - 1;   /* (the host has not answered yet) */
                 arena_slot_place(p->on, at >> 1, at & 1, &x, &y);
-                chip_to[i].x = x - 960; chip_to[i].y = 540 - y;
+                chip_to[i].x = x - 960; chip_to[i].y = 540 - y; chip_to[i].ring = at >> 1;
                 have |= 1u << i;
             }
-        for (u32 k = 0; k < p->seen && k < 6; k++) {   /* (who waits: on the walkway, the next one first) */
-            u32 i = p->wait[k] - 1u;
-            if (i >= 8) continue;
+        for (u32 i = 0; i < 8; i++) {   /* (who waits: on the walkway, the next one first; or on the stands) */
             float x, y;
-            arena_wait_place(p->seen, k, &x, &y);
-            chip_to[i].x = x - 960; chip_to[i].y = 540 - y;
+            if (have >> i & 1 || !out_place(p, i, &x, &y)) continue;
+            chip_to[i].x = x - 960; chip_to[i].y = 540 - y; chip_to[i].ring = p->on;
             have |= 1u << i;
-            if (!k) next_up |= 1u << i;
+            if (p->wait[0] == i + 1) next_up |= 1u << i;
         }
     }
     static u64 whose[8];
@@ -2071,7 +2725,7 @@ static void panel_return(u64 s, Panel *p, u8 *sat) {
     }
     if (before.on != p->on) return;
     Panel h = *p;
-    h.over = 1; h.busy = 0; h.mine = before.mine; h.seen = 0;
+    h.over = 1; h.busy = 0; h.ready = 0; h.mine = before.mine; h.seen = 0;
     memset(h.wait, 0, sizeof h.wait);
     memset(sat, 0, STATIONS);
     for (u32 i = 0; i < 8; i++) if (p->wins[i] > before.wins[i] && kept_id[i] == ld64(s + S_LIST + i * STATION + 8)) h.won |= 1u << i;
@@ -2091,32 +2745,195 @@ static void panel_return(u64 s, Panel *p, u8 *sat) {
         }
         h.of[g].own = before.of[g].own;
         if (fight) fought |= 1u << g;
-        h.of[g].state = before.of[g].own || won || (!fight && fought >> g & 1) ? RING_OVER : fight ? RING_FIGHT : n;
+        h.of[g].state = before.of[g].own || won || (!fight && (fought >> g & 1 || (p->round && n == 2))) ? RING_OVER : fight ? RING_FIGHT : n;   /* (round: all began together, or not at all) */
     }
     for (u32 k = 0; k < before.seen && k < 8; k++) {
         u32 i = before.wait[k] - 1u;
         if (i < 8 && kept_id[i] == ld64(s + S_LIST + i * STATION + 8)) h.wait[h.seen++] = (u8)(i + 1);
     }
+    for (u32 i = 0; i < 8; i++) if (before.stands >> i & 1 && kept_id[i] == ld64(s + S_LIST + i * STATION + 8)) h.stands |= 1u << i;
     *p = h;
+}
+/* ---- between two rounds (gpu_arena_scene.h): how it went, why everybody moves, and then the moves -----
+ * Every game plays it by itself, from the places it knew while the fights were on to those it has now. */
+#include "gpu_arena_scene.h"
+static volatile u32 swap_due;
+_Static_assert(SCENE_ALL_MS <= ROUND_SCENE_MS, "a start has to wait for it");
+static ArenaScene scene[2];
+static volatile u32 scene_front;   /* (the one to look at; the other one is written) */
+static volatile u64 scene_at;      /* (when it began; 0: there is none) */
+static int scene_now(ArenaScene *s, float *t) {
+    u64 at = scene_at;
+    if (!at) return 0;
+    *s = scene[__atomic_load_n(&scene_front, __ATOMIC_ACQUIRE)];
+    *t = (float)(rt_now_ns() / 1000u - at * 1000u) / 1000.f;
+    return *t >= 0 && (!s->planned || *t < (float)s->start[SCENE_END]);
+}
+static void scene_places(const Panel *p, u8 to[8]) {
+    memset(to, 0, 8);
+    for (u32 g = 0; g < p->on; g++) for (u32 k = 0; k < 2; k++) if (p->seat[g][k] && p->seat[g][k] <= 8) to[p->seat[g][k] - 1] = (u8)(1 + g * 2 + k);
+    for (u32 k = 0; k < p->seen && k < SCENE_LINE_MOST; k++) if (p->wait[k] && p->wait[k] <= 8) to[p->wait[k] - 1] = (u8)(PLACE_LINE + k);
+    for (u32 i = 0, k = 0; i < 8; i++) if (p->stands >> i & 1) to[i] = (u8)(PLACE_STANDS + k++);
+}
+static void scene_look(u64 s, const Panel *p) {
+    static u8 ran[8];   /* (the places while the fights are on) */
+    static u64 whose[8];
+    static u32 have, no, line, over_said;
+    u8 to[8];
+    u64 now = now_ms();
+    if (!s || p->on < 2 || !p->round || !spots || watching) { if (s && p->on < 2 && !ld8(s + S_MATCH_ON)) have = 0; if (scene_at) scene_at = 0; return; }   /* (its own fight is on: that is kept) */
+    scene_places(p, to);
+    u32 run = p->round == 1 + ROUND_RUN, moved_ = 0;
+    if (run && no != round_now.no) { have = p->on; no = round_now.no; line = p->seen; memcpy(ran, to, 8); for (u32 i = 0; i < 8; i++) whose[i] = ld64(s + S_LIST + i * STATION + 8); scene_at = 0; return; }
+    if (have) {
+        for (u32 i = 0; i < 8; i++) {
+            if (whose[i] != ld64(s + S_LIST + i * STATION + 8)) ran[i] = 0;
+            if (run) moved_ |= scene_slot(to[i]) && ran[i] && ran[i] != to[i];   /* (the places are here before the word of the round is; who goes to the stands is none of it) */
+            else moved_ |= scene_slot(ran[i]) ? to[i] && (!scene_slot(to[i]) || (ran[i] - 1) >> 1 != (to[i] - 1) >> 1) : scene_slot(to[i]) && ran[i];
+        }
+        if (run && !moved_) { if (!p->over) { line = p->seen; for (u32 i = 0; i < 8; i++) if (!scene_slot(ran[i])) ran[i] = scene_slot(to[i]) ? 0 : to[i]; } return; }
+        if (p->over && now - round_now.phase_at < 2500) return;   /* (the results of the own fight are still up) */
+        u32 had = have;
+        have = 0;
+        if (had != p->on || p->over || (!run && now - round_now.phase_at > 2500)) return;
+        ArenaScene *n = &scene[!scene_front];
+        memset(n, 0, sizeof *n);
+        n->rings = p->on; n->hill = (u32)(hill_on != 0); n->won = round_now.won; n->line = (u8)(line > SCENE_LINE_MOST ? SCENE_LINE_MOST : line);
+        memcpy(n->from, ran, 8); memcpy(n->to, to, 8);
+        __atomic_store_n(&scene_front, !scene_front, __ATOMIC_RELEASE);
+        scene_at = now ? now : 1; over_said = 0;
+        fprintf(stderr, "[arena] between two rounds: won %#x\n", n->won);
+        return;
+    }
+    if (!scene_at) return;
+    const ArenaScene *is = &scene[scene_front];
+    if (is->rings != p->on) { scene_at = 0; return; }
+    if (is->planned && now - scene_at >= is->start[SCENE_END]) { if (!over_said) fprintf(stderr, "[arena] between two rounds: over after %llu ms, left it early %#x\n", (unsigned long long)(now - scene_at), is->loose); over_said = 1; scene_at = 0; swap_due = 0; return; }
+    ArenaScene *n = &scene[!scene_front];
+    if (!is->planned) {
+        if (now - scene_at < SCENE_RESULT_MS) return;
+        *n = *is;
+        for (u32 i = 0; i < 8; i++) if (whose[i] != ld64(s + S_LIST + i * STATION + 8)) n->from[i] = 0;
+        memcpy(n->to, to, 8);
+        arena_scene_plan(n);
+        if (hand.held && chip_self < 8) n->loose |= 1u << chip_self;
+        for (u32 i = 0; i < 8; i++) if (n->from[i] | n->to[i]) fprintf(stderr, "[arena] between two rounds: station %u from %u to %u, tag %u %u%s\n", i, n->from[i], n->to[i], n->tag[i], n->num[i], n->loose >> i & 1 ? " (not in it)" : "");
+    } else {   /* (somebody has left, or got another place: the scene goes on without him, and he goes there) */
+        u32 loose = is->loose;
+        for (u32 i = 0; i < 8; i++) if (to[i] != is->to[i] || whose[i] != ld64(s + S_LIST + i * STATION + 8)) loose |= 1u << i;
+        if (hand.held && chip_self < 8) loose |= 1u << chip_self;
+        if (loose == is->loose) return;
+        *n = *is; n->loose = loose;
+    }
+    __atomic_store_n(&scene_front, !scene_front, __ATOMIC_RELEASE);
+}
+/* 1: this chip is in it, and where it is now. */
+static int scene_chip(u32 i, float *x, float *y, float *size, float *dim) {
+    ArenaScene s;
+    float t;
+    *size = *dim = 1;
+    if (!scene_now(&s, &t) || !s.from[i] || s.loose >> i & 1 || (hand.held && i == chip_self)) return 0;
+    ScenePt at = arena_scene_chip(&s, i, t);
+    *size = arena_scene_look(&s, i, t, dim);
+    *x = at.x - 960; *y = 540 - at.y;
+    return 1;
 }
 static float ldf(u64 at) { u32 v = ld32(at); float f; memcpy(&f, &v, 4); return f; }
 static void stf(u64 at, float f) { u32 v; memcpy(&v, &f, 4); st32(at, v); }
 /* Where each chip is on its way (in the layout's measure). The game's own glide is over in a few frames, and a chip at rest jumps: so
- * each frame it is put where it should be by then. All that move start together, once nobody's place has changed for a moment. */
-static struct { int on, go; float x, y, fx, fy, tx, ty; u64 at; } way[8];
-static u64 way_changed;
+ * each frame it is put where it should be by then. One player's chip goes at once. After fights all get new places, which come
+ * in over some frames: these wait until nobody's has changed for a moment, then go ring by ring. */
+static struct { int on, wait, held; float x, y, vx, vy, fx, fy, sx, sy, gx, gy, tx, ty; u32 n, frames, after; } way[8];
+static struct { u32 frame, first, last, seen; int on, go; } swap;   /* (on: chips wait for each other since `first`; go: in this frame they start) */
+static volatile u32 swap_held;   /* (panel_look: a ring has fought since the last such start; one still does, or its results are up) */
 static volatile u32 way_mask;   /* (who is on the move) */
-static void chip_way(u32 i, float tx, float ty, int at_once, const float *from) {   /* (from: where a newcomer's chip is now, NULL: not shown yet) */
-    u64 now = now_ms();
-    if (__atomic_fetch_and(&way_new, ~(1u << i), __ATOMIC_RELAXED) >> i & 1) way[i].on = 0;
-    if (!way[i].on) { way[i].on = 1; way[i].go = 0; way[i].x = way[i].tx = from ? from[0] : tx; way[i].y = way[i].ty = from ? from[1] : ty; }
-    if (way[i].tx != tx || way[i].ty != ty) { way[i].tx = tx; way[i].ty = ty; way[i].go = 1; way_changed = now; }
-    if (way[i].go == 1 && (at_once || now - way_changed >= 120)) { way[i].go = 2; way[i].fx = way[i].x; way[i].fy = way[i].y; way[i].at = now; }
-    if (way[i].go == 2) {
-        arena_glide(way[i].fx, way[i].fy, tx, ty, now - way[i].at, &way[i].x, &way[i].y);
-        if (now - way[i].at >= GLIDE_MS) way[i].go = 0;
+static volatile struct { float x, y; u64 at; } chip_is[8];   /* (on the screen, for the slots drawn around them) */
+/* The game's own animation of a fight (gpu_arena_clash.c), in every ring that has one. Each ring has a clock of its own, in the game's
+ * frames, which goes with the chips' and not with the time of day, so they run as evenly as the picture does. `much` ends it: a
+ * fight that is over in the middle of it lets its chips glide home. */
+static struct { volatile float frame, much; int on; } clash[RINGS];
+static volatile u32 clash_of[8];   /* (1 + ring * 2 + seat a chip runs from; it stays that until it is home, wherever its slot is by then) */
+#define CLASH_WAIT 16   /* (frames: the game's own start and end of it) */
+static void clash_frame(void) {
+    static u64 last;
+    const Panel *p = &panel[__atomic_load_n(&panel_at, __ATOMIC_ACQUIRE)];
+    u32 moving = __atomic_load_n(&way_mask, __ATOMIC_RELAXED), up = slots_up(p);
+    u64 t = rt_now_ns();
+    float step = (float)(t - last) / 16666667.f;
+    int away = step > 15;   /* (the arena was not on the screen) */
+    last = t;
+    step = step < 1.6f ? 1 : step > 4 ? 4 : (float)(int)(step + 0.5f);
+    for (u32 g = 0; g < RINGS; g++) {
+        u32 one = p->seat[g][0] - 1u, two = p->seat[g][1] - 1u;
+        int on = up && g < p->on && p->of[g].state == RING_FIGHT && one < 8 && two < 8;
+        if (away) clash[g].much = 0;
+        if (on && !clash[g].on && (clash[g].much > 0 || moving & (1u << one | 1u << two))) on = 0;   /* (not before both stand in their slots, home from the last one) */
+        if (on && !clash[g].on) clash[g].frame = away ? 40.f * (float)g : -(float)CLASH_WAIT;   /* (it went on meanwhile: not all the rings in step) */
+        else if ((clash[g].frame += step) >= ARENA_CLASH_LOOP) clash[g].frame -= ARENA_CLASH_LOOP;
+        if (on) { clash[g].much = 1; clash_of[one] = 1 + g * 2; clash_of[two] = 2 + g * 2; }
+        else clash[g].much = clash[g].much * CLASH_WAIT > step ? clash[g].much - step / CLASH_WAIT : 0;
+        clash[g].on = on;
     }
-    if (way[i].go) __atomic_fetch_or(&way_mask, 1u << i, __ATOMIC_RELAXED); else __atomic_fetch_and(&way_mask, ~(1u << i), __ATOMIC_RELAXED);
+    for (u32 i = 0; i < 8; i++) if (clash_of[i] && clash[(clash_of[i] - 1) >> 1].much <= 0) clash_of[i] = 0;
+}
+/* Somebody is ready: as the ring around the chip closes, the chip gives a small hop. */
+#define HOP_AFTER 12
+#define HOP_FRAMES 13
+static u32 hop[8];   /* (the frames since then) */
+static void hop_frame(const Panel *p, int up) {
+    static u32 was;
+    u32 is = up ? p->ready : 0;
+    for (u32 i = 0; i < 8; i++) {
+        if (is >> i & 1 && !(was >> i & 1)) hop[i] = 1;
+        else if (hop[i] && ++hop[i] > HOP_AFTER + HOP_FRAMES) hop[i] = 0;
+        if (!(is >> i & 1)) hop[i] = 0;
+    }
+    was = is;
+}
+static float hop_y(u32 i) { return hop[i] > HOP_AFTER ? 9 * sinf(3.1415927f * (float)(hop[i] - HOP_AFTER) / (HOP_FRAMES + 1)) : 0; }
+static float clash_much(u32 g) { float m = clash[g].much; return m * m * (3 - 2 * m); }
+static float clash_x(u32 i) {   /* (how far to the right of its place a chip is) */
+    u32 at = clash_of[i] - 1u;
+    return at >= RINGS * 2 ? 0 : arena_clash_run(clash[at >> 1].frame) * ARENA_CLASH_REACH * clash_much(at >> 1) * (at & 1 ? -1.f : 1.f);
+}
+static void chip_frame(u32 i) {   /* (chip_hook, for one after the other: is this a new frame?) */
+    if (i > swap.seen) { swap.seen = i; return; }
+    swap.seen = i; swap.frame++;
+    clash_frame();
+    hop_frame(&panel[__atomic_load_n(&panel_at, __ATOMIC_ACQUIRE)], !scene_at && slots_up(&panel[__atomic_load_n(&panel_at, __ATOMIC_ACQUIRE)]));
+    swap.go = swap.on && (swap.frame - swap.last >= 8 || swap.frame - swap.first >= 20);
+    if (swap.go) { swap.on = 0; swap_due = 0; }
+}
+static void chip_go(u32 i, int own, u32 after) {
+    way[i].wait = way[i].held = 0; way[i].n = 0; way[i].after = way[i].vx || way[i].vy ? 0 : after;
+    way[i].fx = way[i].x; way[i].fy = way[i].y; way[i].sx = way[i].vx; way[i].sy = way[i].vy; way[i].gx = way[i].tx; way[i].gy = way[i].ty;
+    way[i].frames = arena_glide_frames(way[i].tx - way[i].x, way[i].ty - way[i].y, own);
+    if (!way[i].frames) { way[i].x = way[i].tx; way[i].y = way[i].ty; way[i].vx = way[i].vy = 0; }
+}
+/* from: where a newcomer's chip is now, NULL: not shown yet. loose: this is the game's own spot for it. It gets one the moment a slot is
+ * taken, some frames before panel_look knows the slot: so it waits for that, not to set out the wrong way. */
+static void chip_way(u32 i, float tx, float ty, int own, int loose, const float *from) {
+    if (__atomic_fetch_and(&way_new, ~(1u << i), __ATOMIC_RELAXED) >> i & 1) way[i].on = 0;
+    if (!way[i].on) { memset(&way[i], 0, sizeof way[i]); way[i].on = 1; way[i].x = way[i].tx = from ? from[0] : tx; way[i].y = way[i].ty = from ? from[1] : ty; }
+    if (way[i].tx != tx || way[i].ty != ty) {
+        way[i].tx = tx; way[i].ty = ty;
+        if (loose) { way[i].held = 10; way[i].wait = 0; }
+        else if (!own && !swap.go && swap_due && !swap_held) {
+            if (!swap.on) { swap.on = 1; swap.first = swap.frame; }
+            swap.last = swap.frame; way[i].wait = 1; way[i].held = 0;
+        } else chip_go(i, own, 0);
+    }
+    if (way[i].wait && (swap.go || !swap.on)) chip_go(i, 0, 2 * chip_to[i].ring);
+    if (way[i].held) { look_soon = 1; if (!--way[i].held) chip_go(i, own, 0); }
+    if (way[i].n < way[i].frames) {
+        if (way[i].after) way[i].after--;
+        else {
+            way[i].n++;
+            way[i].x = arena_glide(way[i].fx, way[i].sx, way[i].gx, way[i].n, way[i].frames, &way[i].vx);
+            way[i].y = arena_glide(way[i].fy, way[i].sy, way[i].gy, way[i].n, way[i].frames, &way[i].vy);
+        }
+    }
+    if (way[i].wait || way[i].held || way[i].n < way[i].frames) __atomic_fetch_or(&way_mask, 1u << i, __ATOMIC_RELAXED); else __atomic_fetch_and(&way_mask, ~(1u << i), __ATOMIC_RELAXED);
 }
 /* The game's two result cards (room + 0x830, 0x18 apart; whose: + 0x8c0) are moved out of sight: they would lie over the slots, where the winner is marked. */
 static void cards_place(u64 view, int over) {
@@ -2137,38 +2954,116 @@ static void cards_place(u64 view, int over) {
         }
     }
 }
+/* The panes of the game's own screen that belong to its one ring, while there are several: its band ("Smash!", "Battle in progress")
+ * goes down to the front of the lowest ones, off their mats, and its label "The Ring" out of sight. (Of a pane: its parent + 0x18, a
+ * list of those in it + 0x20, its place + 0x30, whether it has to be worked out anew + 0x58 bit 4, its name + 0xb0.) */
+static int pane_is(u64 p, const char *name) {
+    char has[24];
+    for (u32 i = 0; i < 24; i += 8) { u64 v; if (!kernel_read64(p + 0xb0 + i, &v)) return 0; memcpy(has + i, &v, 8); }
+    has[23] = 0;
+    return !strcmp(has, name);
+}
+static u64 pane_in(u64 p, const char *name, u32 deep) {
+    u64 node = 0, found = 0;
+    if (deep > 8 || !kernel_read64(p + 0x28, &node)) return 0;
+    for (u32 n = 0; node && node != p + 0x20 && n < 256; n++) {
+        if (pane_is(node - 8, name)) return node - 8;
+        if ((found = pane_in(node - 8, name, deep + 1)) != 0) return found;
+        if (!kernel_read64(node + 8, &node)) return 0;
+    }
+    return 0;
+}
+static void panes_place(u64 chip) {
+    static u64 root, looked;
+    static struct { u64 at; float was; } one[2];
+    static const char *const NAME[2] = { "battle_help", "set_parts_00" };
+    u32 on = arena_art_rings() && arena_art_shown > 1 ? (u32)arena_art_shown : 0;
+    u64 p = 0, up = 0;
+    if (!kernel_read64(chip + 0x20, &p) || !p || !kernel_read64(p + 0x18, &p) || !p || !kernel_read64(p, &p) || !p) return;
+    for (u32 n = 0; n < 24 && kernel_read64(p + 0x18, &up) && up; n++) p = up;
+    if (p != root || ((!one[0].at || !one[1].at || !pane_is(one[0].at, NAME[0]) || !pane_is(one[1].at, NAME[1])) && now_ms() - looked > 1000)) {
+        u64 bg = pane_in(p, "bg", 0), had[2] = { p == root ? one[0].at : 0, p == root ? one[1].at : 0 };
+        root = p; looked = now_ms();
+        one[0].at = pane_in(p, NAME[0], 0); one[1].at = bg ? pane_in(bg, NAME[1], 8) : 0;   /* (of bg itself: the label's own parts have one of that name, too) */
+        for (u32 k = 0; k < 2; k++) if (one[k].at && one[k].at != had[k]) one[k].was = ldf(one[k].at + 0x34);
+        fprintf(stderr, "[arena] screen: its band %s, its label %s\n", one[0].at ? "found" : "NOT FOUND", one[1].at ? "found" : "NOT FOUND");
+    }
+    for (u32 k = 0; k < 2; k++) {
+        if (!one[k].at || !pane_is(one[k].at, NAME[k])) continue;
+        float to = !on ? one[k].was : k ? one[k].was + 2000 : 540.f - (float)arena_band_y(on);
+        if (ldf(one[k].at + 0x34) == to) continue;
+        stf(one[k].at + 0x34, to);
+        st8(one[k].at + 0x58, ld8(one[k].at + 0x58) | 0x10);
+    }
+}
+/* A chip's size and how faint it is, on the game's own pane for it (its scale + 0x48, + 0x4c; how strong it is + 0x59). Only while it is as
+ * that has to be, or as it was left here. */
+static void chip_look(u32 i, u64 pane, float size, float dim) {
+    static struct { u64 at; float size; u32 strong; } was[8];
+    u32 strong = (u32)(255 * dim + 0.5f);
+    if (was[i].at != pane) { was[i].at = pane; was[i].size = 1; was[i].strong = 255; }
+    if (was[i].size == size && was[i].strong == strong) return;
+    static int said;
+    float x = ldf(pane + 0x48), y = ldf(pane + 0x4c);
+    if (said++ < 4) fprintf(stderr, "[arena] chip %u: its pane's size %.3f %.3f, strong %u\n", i, x, y, ld8(pane + 0x59));
+    if (x != was[i].size || y != was[i].size || ld8(pane + 0x59) != was[i].strong) { was[i].size = x == y ? x : 1; was[i].strong = ld8(pane + 0x59); if (was[i].size != 1 || was[i].strong != 255) return; }
+    stf(pane + 0x48, size); stf(pane + 0x4c, size); st8(pane + 0x59, strong); st8(pane + 0x58, ld8(pane + 0x58) | 0x10);
+    was[i].size = size; was[i].strong = strong;
+}
 static void chip_hook(Cpu *c) {
     static u32 moved;
     u64 chip = c->x[0], cursor = c->x[1], view = 0, chips = 0, spot = 0, at = 0;
     if (!chip_screen || !kernel_read64(chip_screen + 0x1e8, &view) || !view || !kernel_read64(view + 0x80, &view) || !view || !kernel_read64(view + 0x450, &chips) || chip < chips + 0x10 ||
         (chip - chips - 0x10) % 0x1e0 || (chip - chips - 0x10) / 0x1e0 >= 8) { chip_orig(c); return; }
     u32 i = (u32)((chip - chips - 0x10) / 0x1e0), room = ld32(view + 0x2c0);
+    chip_frame(i);
     static u64 results, seen, seen_at;   /* (the return whose results have been up: on its first frame the arena says it is open, 1, and only then come 7 and 9 to 11) */
     if (seen != returned) { seen = returned; seen_at = now_ms(); }
     if (returned && room >= 7 && room <= 11) results = returned;
     u32 up = room >= 1 && room <= 4 && (!returned || results == returned || now_ms() - seen_at > 1000);
     u32 shown_over = panel[__atomic_load_n(&panel_at, __ATOMIC_ACQUIRE)].over, over = !up && returned && now_ms() - returned < 20000 && rings_on && spots && !watching && before.on > 1;   /* (a fight's results are up) */
-    u32 stay = over && !shown_over && way[i].on && !(way_new >> i & 1);   /* (its first frames: where they were) */
+    u64 s = arena_now();
+    u32 leaves = up && s && ld8(s + S_MATCH_ON) != 0;   /* (the own fight starts, and the screen goes: they keep their slots, for the return too) */
+    u32 stay = rings_on && spots && !watching && ((over && !shown_over) || leaves) && way[i].on && way[i].tx < 1e8f && !(way_new >> i & 1);   /* (and in the return's first frames: where they were) */
     u32 placed = stay || ((up || over) && __atomic_load_n(&chip_placed, __ATOMIC_ACQUIRE) >> i & 1);
+    u32 loose = up && !placed && !leaves && panel[__atomic_load_n(&panel_at, __ATOMIC_ACQUIRE)].on > 1 && rings_on && spots && !watching && split && arena_board_ready();   /* (in none of our places: at the game's, but on our way) */
+    static u64 last[8];
+    if (now_ms() - last[i] > 250 && !over) way[i].on = 0;   /* (the screen was away: from where it is now) */
+    last[i] = now_ms();
     if (up) ring_seen = now_ms();
-    if (!i) cards_place(view, (int)over);
-    if (placed && kernel_read64(chip + 0x80, &spot) && spot && kernel_read64(spot, &spot) && spot) {
+    if (!i) { cards_place(view, (int)over); panes_place(chip); }
+    if ((placed || loose) && kernel_read64(chip + 0x80, &spot) && spot && kernel_read64(spot, &spot) && spot) {
         static u32 in_hand;
-        if (ld8(chip + 0x184)) { way[i].on = 1; way[i].go = 0; way[i].x = ldf(chip + 0x140); way[i].y = ldf(chip + 0x144); way[i].tx = 1e9f; in_hand |= 1u << i; }
+        float run = clash_x(i), up_ = hop_y(i);
+        float to[2] = { stay ? way[i].tx : loose ? ldf(spot + 0x30) : chip_to[i].x, stay ? way[i].ty : loose ? ldf(spot + 0x34) : chip_to[i].y };
+        if (ld8(chip + 0x184)) { memset(&way[i], 0, sizeof way[i]); way[i].on = 1; way[i].x = ldf(chip + 0x140); way[i].y = ldf(chip + 0x144); way[i].tx = 1e9f; in_hand |= 1u << i; __atomic_fetch_and(&way_mask, ~(1u << i), __ATOMIC_RELAXED); }
         else {
             u64 pane = 0;
             float from[2] = { ldf(chip + 0x140), ldf(chip + 0x144) };
             int shown = kernel_read64(chip + 0x20, &pane) && pane && kernel_read64(pane + 0x18, &pane) && pane && kernel_read64(pane, &pane) && pane && ld8(pane + 0x58) & 1;
-            chip_way(i, stay ? way[i].tx : chip_to[i].x, stay ? way[i].ty : chip_to[i].y, in_hand >> i & 1, shown ? from : NULL);
-            if (!way[i].go) in_hand &= ~(1u << i);
-            stf(chip + 0x140, way[i].x); stf(chip + 0x144, way[i].y);
+            if (!stay && i == chip_self && set_down.at && now_ms() < set_down.until) {   /* (just set down: panel_look says it some frames later) */
+                arena_slot_place(panel[__atomic_load_n(&panel_at, __ATOMIC_ACQUIRE)].on, (set_down.at - 1) >> 1, (set_down.at - 1) & 1, &to[0], &to[1]);
+                to[0] -= 960; to[1] = 540 - to[1];
+            }
+            float sx, sy, size, dim;
+            if (!stay && !loose && way[i].on && scene_chip(i, &sx, &sy, &size, &dim)) {
+                way[i].vx = sx - way[i].x; way[i].vy = sy - way[i].y; way[i].x = way[i].tx = sx; way[i].y = way[i].ty = sy;
+                way[i].n = way[i].frames = way[i].after = 0; way[i].wait = way[i].held = 0;
+                if (fabsf(way[i].vx) + fabsf(way[i].vy) > 60) way[i].vx = way[i].vy = 0;
+                __atomic_fetch_or(&way_mask, 1u << i, __ATOMIC_RELAXED);
+            } else { size = dim = 1; chip_way(i, to[0], to[1], in_hand >> i & 1, (int)loose, shown ? from : NULL); }
+            if (pane) chip_look(i, pane, size, dim);
+            if (way[i].n >= way[i].frames) in_hand &= ~(1u << i);
+            stf(chip + 0x140, way[i].x + run); stf(chip + 0x144, way[i].y + up_);
         }
-        float x = ld8(chip + 0x184) ? chip_to[i].x : way[i].x, y = ld8(chip + 0x184) ? chip_to[i].y : way[i].y;
+        float x = ld8(chip + 0x184) ? to[0] : way[i].x + run, y = ld8(chip + 0x184) ? to[1] : way[i].y + up_;
+        chip_is[i].x = 960 + way[i].x + (ld8(chip + 0x184) ? 0 : run); chip_is[i].y = 540 - way[i].y - (ld8(chip + 0x184) ? 0 : up_); chip_is[i].at = now_ms();
         stf(chip + 0x160, x - ldf(spot + 0x30)); stf(chip + 0x164, y - ldf(spot + 0x34));
         moved |= 1u << i;
         u32 tag = chip_next >> i & 1 ? 1 : 2;
         u64 pane = ld64(chip + 0x20);
-        if (chip_tag[i] != tag && pane) {   /* (the game gives it to the first on its own walkway, who may be in another ring) */
+        if (loose) chip_tag[i] = 0;
+        else if (chip_tag[i] != tag && pane) {   /* (the game gives it to the first on its own walkway, who may be in another ring) */
             Cpu after = *c;
             float one = 1;
             c->x[0] = pane; c->x[1] = tag == 1 ? 0x71042f8a23ull : 0x7104443dfbull;
@@ -2218,7 +3113,11 @@ static int chip_down(const Panel *p, float x, float y) {
             return 1;
         }
     } else if (y < 95) why = 4;   /* (not on the bar's buttons) */
-    else if (y > 200 && y < 800 && x > 1330) return 1;   /* (the waiting area and the walkway: the game's own) */
+    else if (p->round && p->in && (x < 470 || (y > 200 && y < 800 && x > 1330))) {   /* (the stands: he sits out; the waiting area: the back of the line. The chip goes back, and there with the host's answer) */
+        __atomic_store_n(&my.want, x < 470 ? ASK_SECTION : ASK_NEXT, __ATOMIC_RELEASE);
+        hand.back = now_ms();
+        return 0;
+    } else if (y > 200 && y < 800 && x > 1330) return 1;   /* (the waiting area and the walkway: the game's own) */
     else why = x < 470 ? 3 : 2;
     menu_toast(NO[why]);
     return 0;
@@ -2227,6 +3126,7 @@ static int slot_empty(const Panel *p, float x, float y) {
     int at = arena_slot_at(p->on, x, y);
     return at && !p->seat[(u32)(at - 1) >> 1][(u32)(at - 1) & 1];
 }
+static volatile u32 art_wanted;   /* (the rings of the background, also while the arena is not on the screen) */
 static void panel_look(u64 s) {
     static Panel p;
     static u8 sat[STATIONS];   /* (the slot each was in, 1 + ring * 2 + seat) */
@@ -2257,7 +3157,7 @@ static void panel_look(u64 s) {
                 if (spots && !arena_holds(&l, i)) {
                     away++;
                     snprintf(p.of[g].spot[n] + strlen(p.of[g].spot[n]), 32, " (watching Ring %u)", l.group[i] + 1);
-                } else { fight += (is | 4) == 12; ready += is == 7; }
+                } else { fight += (is | 4) == 12; if (is_sure(s, i)) { ready++; p.ready |= 1u << i; } }
                 n++;
             }
             u32 one = p.seat[g][0] - 1u, two = p.seat[g][1] - 1u, left_ = g * 2 + 1;
@@ -2268,12 +3168,17 @@ static void panel_look(u64 s) {
                 if (p.mine && (p.mine - 1) >> 1 == g) p.mine = 2 * left_ + 1 - p.mine;
             }
             for (u32 k = 0; k < 2; k++) if (p.seat[g][k]) sits[p.seat[g][k] - 1] = (u8)(left_ + k);
-            p.of[g].state = fight ? RING_FIGHT : ready ? RING_READY : n == 2 && away ? RING_AWAY : n;
+            if (n < 2 || fight) p.ready &= ~((p.seat[g][0] ? 1u << (p.seat[g][0] - 1) : 0) | (p.seat[g][1] ? 1u << (p.seat[g][1] - 1) : 0));
+            p.of[g].state = fight ? RING_FIGHT : n == 2 && (ready || (asked_at[g] && now_ms() - asked_at[g] < ASKED_MS)) ? RING_READY : n == 2 && away ? RING_AWAY : n;
         }
         if (now_ms() < set_down.until && set_down.at) sits[self] = (u8)set_down.at;   /* (on its way there) */
         memcpy(sat, sits, sizeof sat);
-        for (u32 i = 0; p.on && spots && i < STATIONS; i++) {
+        u8 by[STATIONS];   /* (by their tickets: the line in its order) */
+        for (u32 i = 0; i < STATIONS; i++) { u32 k = i; for (; k && l.ticket[by[k - 1]] > l.ticket[i]; k--) by[k] = by[k - 1]; by[k] = (u8)i; }
+        for (u32 j = 0; p.on && spots && j < STATIONS; j++) {
+            u32 i = by[j];
             if (!l.in[i] || arena_spot_of(&l, i) != NO_GROUP) continue;
+            if (!watching && arena_is(&l, i) == LOOKS) { p.stands |= 1u << i; continue; }
             int next_up = arena_next(&l, i);
             if (i == self) { p.own = 1; p.next = (u32)next_up; }
             if (p.seen < 8) {
@@ -2295,9 +3200,38 @@ static void panel_look(u64 s) {
         }
         if (waits > 4) snprintf(p.line + strlen(p.line), sizeof p.line - strlen(p.line), " +%u", waits - 4);
     }
+    if (p.on && rounds_on(s) && round_now.on) {   /* (who is ready is what they said for the round; the game's own window comes as all start) */
+        static u32 no, began;
+        u64 now = now_ms();
+        p.round = 1 + round_now.phase;
+        if (no != round_now.no) { no = round_now.no; began = 0; }
+        p.left_ = round_now.phase == ROUND_READY && round_now.until > now ? (u32)((round_now.until - now + 999) / 1000) : 0;
+        p.ready = 0;
+        for (u32 g = 0; g < p.on; g++) {
+            u32 both = (p.seat[g][0] ? 1u << (p.seat[g][0] - 1) : 0) | (p.seat[g][1] ? 1u << (p.seat[g][1] - 1) : 0);
+            if (p.of[g].state == RING_FIGHT) { began |= 1u << g; continue; }
+            if (!p.seat[g][0] || !p.seat[g][1]) continue;
+            if (round_now.phase == ROUND_RUN) {
+                if (!(began >> g & 1) && now - round_now.run_at < START_MS) { p.of[g].state = RING_READY; p.ready |= both; }
+                else { p.of[g].state = RING_OVER; p.won |= round_now.who & both; }
+            } else { p.ready |= round_now.who & both; p.of[g].state = round_now.who & both ? RING_READY : RING_FULL; }
+        }
+    }
     if (s) panel_return(s, &p, sat);
+    art_wanted = s && spots && !watching ? p.on ? p.on : rings : 0;   /* (before the screen is up, and while a fight is on: its background is there from the first picture) */
+    if (art_wanted > 1) arena_clash_want();   /* (read once, before the screen is up) */
+    {
+        u32 on = p.over;
+        for (u32 g = 0; g < p.on; g++) on |= p.of[g].state == RING_FIGHT;
+        if (on) swap_due = 1;
+        swap_held = on;
+    }
     chips_place(&p, self);
+    scene_look(s, &p);
     if (!memcmp(&p, &panel[panel_at], sizeof p)) return;
+    Panel same = panel[panel_at];
+    same.left_ = p.left_;
+    if (!memcmp(&p, &same, sizeof p)) { panel[next] = p; __atomic_store_n(&panel_at, next, __ATOMIC_RELEASE); return; }   /* (another second) */
     for (u32 k = 0; k < p.on; k++) fprintf(stderr, "[arena] panel: ring %u%s: %s | %s | %s\n", k + 1, p.of[k].own ? " (own)" : "", p.of[k].spot[0], p.of[k].spot[1], RING_WORD[p.of[k].state]);
     for (u32 k = 0; k < p.seen && k < 8; k++) fprintf(stderr, "[arena] panel: spectator %s\n", p.watch[k].name);
     if (p.on) fprintf(stderr, "[arena] panel: %s\n", p.line[0] ? p.line : p.seen ? "that is all" : "no spectators");
@@ -2308,7 +3242,6 @@ static void panel_look(u64 s) {
 /* ---- the rule on the screen -------------------------------------------------------------------
  * A row of OpenSmash's own at the top of the game's Create Arena screen, ZL to change it (ZR opens the game's side menu): the game's rows are fixed parts
  * of its layout, each written by code of its own, so there is no adding one there. */
-static int rule_ready;
 static volatile int row_up;
 static u32 scene_is(u64 name[6]) {   /* the scene's name */
     u64 q, x, p;
@@ -2325,8 +3258,8 @@ static volatile int pick_open, pick_at;
  * a meaning there, brings the hand back to where the chip was and puts it down with the game's own A. */
 /* (hle_hid.c, a controller's buttons and sticks on their way to the game) */
 void arena_rule_pad(u32 id, u64 *buttons, i32 stick[4]) {
-    enum { A = 1, B = 2, X = 4, Y = 8, ZL = 1 << 8, ZR = 1 << 9, PLUS = 1 << 10, LEFT = 1 << 12, UP = 1 << 13, RIGHT = 1 << 14, DOWN = 1 << 15 };
-    static u64 looked, held[33], hide[33], was[6];
+    enum { A = 1, B = 2, X = 4, Y = 8, L = 1 << 6, ZL = 1 << 8, ZR = 1 << 9, PLUS = 1 << 10, LEFT = 1 << 12, UP = 1 << 13, RIGHT = 1 << 14, DOWN = 1 << 15 };
+    static u64 looked, held[33], hide[33], was[6], b_taken;
     static int up_was[33];
     u64 now = now_ms(), name[6] = { 0 }, down = *buttons;
     if (!rule_ready || id > 32) return;
@@ -2344,8 +3277,28 @@ void arena_rule_pad(u32 id, u64 *buttons, i32 stick[4]) {
     u32 rings = spots && rings_on ? now_up->on : 0, rows = rings + (watching ? 1 : 0);   /* (the last row: the spectators) */
     if (row_up) {
         if (press & ZL) { rule_pick = rule_pick % RINGS + 1; fprintf(stderr, "[arena] rule: max fights at once set to %u\n", rule_pick); }
-        *buttons &= ~(u64)ZL;
+        if (press & L && rule_pick > 1) { hill_pick = !hill_pick; fprintf(stderr, "[arena] rule: rotation set to %s\n", hill_pick ? "King of the hill" : "normal"); }
+        *buttons &= ~(u64)(rule_pick > 1 ? ZL | L : ZL);
     }
+    if (go.at && rings) {   /* (go_step; what this player presses meanwhile would call it off) */
+        *buttons &= ~(u64)(A | B | PLUS);
+        pick_open = 0;
+        if (hand.held) {   /* (the chip goes back first) */
+            stick[0] = stick[1] = 0;
+            if (!hand.back) hand.back = now;
+            if (now - hand.back > 100 && (now - hand.back) % 400 < 250) *buttons |= A;
+        } else if (go.plus) *buttons |= PLUS;
+        else if (go.sure) *buttons |= A;
+        return;
+    }
+    if (rings && now_up->round && !now_up->over && hand.on) {
+        if (press & PLUS && !hand.held) __atomic_store_n(&held_press, 1, __ATOMIC_RELEASE);
+        *buttons &= ~(u64)PLUS;
+        u32 own_ = now_up->mine ? now_up->seat[(now_up->mine - 1) >> 1][(now_up->mine - 1) & 1] : 0;
+        if (press & B && !hand.held && now_up->round == 1 + ROUND_READY && own_ && now_up->ready >> (own_ - 1) & 1) { b_taken |= 1ull << id; __atomic_store_n(&held_press, 1, __ATOMIC_RELEASE); }   /* (not ready after all) */
+    }
+    if (!(down & B)) b_taken &= ~(1ull << id);
+    if (b_taken >> id & 1) *buttons &= ~(u64)B;
     int was_open = pick_open;
     static u64 pushed[33];   /* (since when the stick is pushed) */
     static u64 kept_from[33];   /* (buttons the game does not see until they are let go) */
@@ -2392,55 +3345,246 @@ void arena_rule_pad(u32 id, u64 *buttons, i32 stick[4]) {
     *buttons = arena_pad_seen(&hide[id], was_open, pick_open, rings ? ZL : 0, *buttons);
     if (pick_open) { stick[0] = stick[1] = stick[2] = stick[3] = 0; }
 }
-static int board_draw(const ArenaBoard *b, float w, float h, float x, float y, float bw, float bh) {   /* (that part of it, at its place on the screen) */
+static int row_draw(const ArenaBoard *b, float w, float h, float x, float y, float bw, float bh) {   /* (that part of it, at its place on the screen) */
     unsigned v;
     float u = w / 1920 < h / 1080 ? w / 1920 : h / 1080, ox = (w - 1920 * u) / 2, oy = (h - 1080 * u) / 2;
     arena_board_show(b);
     const unsigned char *px = arena_board_picture(&v);
     if (!px) return 0;
-    ovl_image(px, ARENA_BOARD_W, ARENA_BOARD_H, v, x - ARENA_BOARD_X, y - ARENA_BOARD_Y, bw, bh, ox + x * u, oy + y * u, bw * u, bh * u);
+    ovl_image(px, ARENA_BOARD_W, ARENA_PIC_H, v, x - ARENA_BOARD_X, y - ARENA_BOARD_Y, bw, bh, ox + x * u, oy + y * u, bw * u, bh * u);
     return 1;
 }
-static int slots_draw(const Panel *p, float w, float h) {
-    static ArenaBoard b;
-    static u64 over_at;
-    u32 moving = __atomic_load_n(&way_mask, __ATOMIC_RELAXED);
-    if (p->over) over_at = now_ms();
-    if (now_ms() - over_at > 600 && (!hand.on || hand.still || now_ms() - hand.seen > 500)) return 1;   /* (a menu, a question or the results are up: nothing over them) */
-    memset(&b, 0, sizeof b);
-    b.rings = p->on;
-    b.art = (u32)arena_art_shown == p->on;
-    b.holding = hand.held && !hand.back;
-    if (!p->over) { b.hand_x = (int)hand.x & ~3; b.hand_y = (int)hand.y & ~3; }
-    b.moving = moving != 0;
-    b.over = b.holding ? arena_slot_at(p->on, hand.x, hand.y) : 0;
-    for (u32 k = 0; k < p->on; k++) {
-        b.ring[k].state = p->of[k].state; b.ring[k].own = p->of[k].own;
-        for (u32 n = 0; n < 2; n++) b.ring[k].taken[n] = b.moving || (p->seat[k][n] && !(b.holding && p->mine == k * 2 + n + 1));
-    }
-    for (u32 i = 0; i < 8; i++) {   /* (each chip's wins, where chips_place has it; the one in the hand is on the move) */
-        u32 at = 0;
-        float x, y;
-        for (u32 k = 0; k < p->on * 2 && !at; k++) if (p->seat[k >> 1][k & 1] == i + 1) at = k + 1;
-        if (at) arena_slot_place(p->on, (at - 1) >> 1, (at - 1) & 1, &x, &y);
-        else {
-            u32 k = 0;
-            while (k < p->seen && k < 6 && p->wait[k] != i + 1) k++;
-            if (k >= p->seen || k >= 6) continue;
-            arena_wait_place(p->seen, k, &x, &y);
+/* Everything over the chips, laid out of the board's picture part by part. The hand is the game's and below this layer: it is cut out
+ * where that is, softly, in the parts' corners. */
+typedef struct Lay { const unsigned char *px; int light; unsigned v; float u, ox, oy, hx, hy; int hand, chip; float cx, cy; } Lay;   /* (light: the fights' sparks, ovl_glow; chip: the hand carries one, which is above all the others: at cx, cy) */
+static float lay_clear(const Lay *l, float x, float y) {   /* (the hand is below and a little right of its finger's tip) */
+    float dx = (x - l->hx - 18) / 62, dy = (y - l->hy - 40) / 72, d = dx * dx + dy * dy;
+    if (l->chip) d = fminf(d, ((x - l->cx) * (x - l->cx) + (y - l->cy) * (y - l->cy)) / (66 * 66));
+    return !l->hand || d >= 1 ? 1 : d < 0.7f ? 0 : (d - 0.7f) / 0.3f;
+}
+static void lay_piece(const Lay *l, float sx, float sy, float x, float y, float w, float h, float a, int soft) {
+    unsigned char s[4];
+    if (w <= 0 || h <= 0) return;
+    for (int k = 0; k < 4; k++) s[k] = (unsigned char)(255 * a * (soft ? lay_clear(l, x + (k & 1 ? w : 0), y + (k & 2 ? h : 0)) : 1) + 0.5f);
+    if (l->light) ovl_glow(l->px, ARENA_CLASH_SHEET_W, ARENA_CLASH_SHEET_H, 1, sx, sy, w, h, l->ox + x * l->u, l->oy + y * l->u, w * l->u, h * l->u, s);
+    else ovl_image_soft(l->px, ARENA_BOARD_W, ARENA_PIC_H, l->v, sx, sy, w, h, l->ox + x * l->u, l->oy + y * l->u, w * l->u, h * l->u, s);
+}
+static void lay(const Lay *l, float sx, float sy, float x, float y, float w, float h, float a) {
+    float x0 = l->hx - 44, x1 = l->hx + 80, y0 = l->hy - 32, y1 = l->hy + 112;
+    if (a <= 0) return;
+    if (l->chip) { x0 = fminf(x0, l->cx - 68); x1 = fmaxf(x1, l->cx + 68); y0 = fminf(y0, l->cy - 68); y1 = fmaxf(y1, l->cy + 68); }
+    if (x0 < x) x0 = x;
+    if (y0 < y) y0 = y;
+    if (x1 > x + w) x1 = x + w;
+    if (y1 > y + h) y1 = y + h;
+    if (!l->hand || x0 >= x1 || y0 >= y1) { lay_piece(l, sx, sy, x, y, w, h, a, 0); return; }
+    lay_piece(l, sx, sy, x, y, w, y0 - y, a, 0);
+    lay_piece(l, sx, sy + y1 - y, x, y1, w, y + h - y1, a, 0);
+    lay_piece(l, sx, sy + y0 - y, x, y0, x0 - x, y1 - y0, a, 0);
+    lay_piece(l, sx + x1 - x, sy + y0 - y, x1, y0, x + w - x1, y1 - y0, a, 0);
+    for (float j = y0; j < y1; j += 9)
+        for (float i = x0; i < x1; i += 9) lay_piece(l, sx + i - x, sy + j - y, i, j, x1 - i < 9 ? x1 - i : 9, y1 - j < 9 ? y1 - j : 9, a, 1);
+}
+static void lay_part(const Lay *l, int part, float x, float y, float a) {
+    int px, py, pw, ph, mx, my;
+    arena_part(part, &px, &py, &pw, &ph, &mx, &my);
+    lay(l, (float)px, (float)py, x - (float)mx, y - (float)my, (float)pw, (float)ph, a);
+}
+/* A full ring around a chip, that much of it, 0 .. 1, from the left of the name over the top to its right: in small pieces, so that its end is soft. */
+static void lay_turn(const Lay *l, int part, float x, float y, float much, float a) {
+    enum { CELL = 7 };
+    int px, py, pw, ph, mx, my;
+    if (much <= 0 || a <= 0) return;
+    if (much >= 1) { lay_part(l, part, x, y, a); return; }
+    arena_part(part, &px, &py, &pw, &ph, &mx, &my);
+    for (int j = 0; j < ph; j += CELL)
+        for (int i = 0; i < pw; i += CELL) {
+            float dx = (float)i + CELL / 2.f - (float)mx, dy = (float)j + CELL / 2.f - (float)my, r = hypotf(dx, dy);
+            unsigned char s[4];
+            if (r < ARENA_TURN_R - 13 || r > ARENA_TURN_R + 13) continue;
+            for (int k = 0; k < 4; k++) {
+                float ex = (float)(i + (k & 1 ? CELL : 0) - mx), ey = (float)(j + (k & 2 ? CELL : 0) - my), t = atan2f(-ex, ey) / 6.2831853f;
+                if (t < 0) t += 1;
+                float c = (much * 1.06f - 0.03f - (t - ARENA_TURN_OPEN) / (1 - 2 * ARENA_TURN_OPEN)) / 0.03f + 0.5f;
+                s[k] = (unsigned char)(255 * a * (c < 0 ? 0 : c > 1 ? 1 : c) * lay_clear(l, x + ex, y + ey) + 0.5f);
+            }
+            if (s[0] | s[1] | s[2] | s[3]) ovl_image_soft(l->px, ARENA_BOARD_W, ARENA_PIC_H, l->v, (float)(px + i), (float)(py + j), CELL, CELL, l->ox + (x + (float)(i - mx)) * l->u, l->oy + (y + (float)(j - my)) * l->u, CELL * l->u, CELL * l->u, s);
         }
-        if ((b.holding && i == chip_self) || moving >> i & 1) continue;
-        b.chip[i].won = p->won >> i & 1;
-        b.chip[i].x = (int)x; b.chip[i].y = (int)y; b.chip[i].wins = p->wins[i]; b.chip[i].streak = p->streak[i]; b.chip[i].side = at && !((at - 1) & 1) ? -1 : 1; b.chip[i].low = !at;
+}
+static float ease(float t) { return t * t * t * (t * (6 * t - 15) + 10); }   /* (from rest to rest) */
+static void fade(float *a, int there, float ms, float in, float out) {   /* (in, out: how long it takes, ms) */
+    *a += there ? ms / in : -ms / out;
+    *a = *a < 0 ? 0 : *a > 1 ? 1 : *a;
+}
+static float chips_clear(float x, float y, float over, float off, int but) {   /* (1: no chip on the screen is within `off` of what is drawn here, 0: one is within `over`, for the game draws the chips under all this) */
+    float least = 1;
+    for (int i = 0; i < 8; i++) {
+        if (now_ms() - chip_is[i].at > 300 || i == but) continue;
+        float a = (hypotf(chip_is[i].x - x, chip_is[i].y - y) - over) / (off - over);
+        if (a < least) least = a;
     }
-    return board_draw(&b, w, h, ARENA_BOARD_X, ARENA_BOARD_Y, ARENA_BOARD_W, ARENA_BOARD_H);
+    return least > 0 ? least : 0;
+}
+#define READY_IN 300    /* (ms: the ring around a chip fills once round as its player is ready, and empties again) */
+#define READY_OUT 220
+static void slots_draw(const Panel *p, float w, float h) {
+    static ArenaBoard b;
+    static struct { float x, y, a; } tag[8];
+    static struct { int on, x, y; } home[8];
+    static struct { float open, lit[2], light; u32 both; } go[RINGS];   /* (its two get ready: how much of that is to be seen, how far each is, and the light as both are) */
+    static float all, hint;
+    static int dark;
+    static u64 over_at, last;
+    static u32 over;
+    u64 t = rt_now_ns(), now = t / 1000000u;
+    float ms = (float)(t - last) / 1e6f;
+    if (ms > 250) { all = hint = 0; dark = 4; memset(go, 0, sizeof go); for (u32 i = 0; i < 8; i++) tag[i].a = 0; }   /* (the arena was not on the screen: it comes out of the black, and this not before it) */
+    if (ms > 34) ms = 34;
+    last = t;
+    u32 moving = __atomic_load_n(&way_mask, __ATOMIC_RELAXED);
+    int holding = hand.held && !hand.back;
+    if (p->over) over_at = now;
+    /* (a menu, a question, the fighters' panels or the results are up: nothing over them; it goes as it was) */
+    int up = !p->busy && (now - over_at <= 600 || (hand.on && !hand.still && now - hand.seen <= 500));
+    if (dark) dark--;
+    fade(&all, up && !dark, ms, 133, 133);
+    ArenaScene sc;
+    SceneLook look = { 1, 0, 1, 0, 0, 0 };
+    float st = 0;
+    int playing = up && scene_now(&sc, &st) && sc.rings == p->on;
+    Panel q;
+    if (playing) {   /* (between two rounds: nothing of the next one yet) */
+        q = *p; p = &q;
+        look = arena_scene_rest(&sc, st);
+        q.ready = 0; q.left_ = 0; q.round = 0; q.won = st < SCENE_RESULT_MS + 150 ? sc.won : 0;
+        for (u32 k = 0; k < q.on; k++) {
+            const u8 *at = look.over ? sc.from : sc.to;
+            u32 n = 0;
+            if (look.over || sc.planned) q.of[k].own = 0;
+            for (u32 i = 0; i < 8; i++) if (scene_slot(at[i]) && (u32)(at[i] - 1) >> 1 == k) { n++; if (i == chip_self) q.of[k].own = 1; }
+            q.of[k].state = !n ? RING_EMPTY : look.over ? RING_OVER : n > 1 ? RING_FULL : RING_ALONE;
+        }
+    }
+    arena_art_open((int)(look.open * 15 + 0.5f));
+    if (up) {
+        memset(&b, 0, sizeof b);
+        b.rings = p->on;
+        b.art = (u32)arena_art_shown == p->on; b.sprites = arena_sprite(0) != NULL;
+        for (u32 k = 0; k < p->on; k++) { b.ring[k].state = p->of[k].state; b.ring[k].own = p->of[k].own; u32 pair = (p->seat[k][0] ? 1u << (p->seat[k][0] - 1) : 0) | (p->seat[k][1] ? 1u << (p->seat[k][1] - 1) : 0); int all_ = p->seat[k][0] && p->seat[k][1] && (p->ready & pair) == pair;
+            b.ring[k].both = all_ && p->round != 1 + ROUND_READY;
+            b.ring[k].holds = !p->round ? 0 : p->of[k].state == RING_OVER ? HOLDS_FIGHTS : p->of[k].state == RING_READY && all_ && !b.ring[k].both ? HOLDS_READY : p->of[k].state == RING_ALONE && p->round == 1 + ROUND_RUN ? HOLDS_ROUND : p->of[k].own && p->mine && p->ready >> (p->seat[k][(p->mine - 1) & 1] - 1) & 1 && !b.ring[k].both ? HOLDS_OWN : 0;
+            if (playing) b.ring[k].holds = p->of[k].state == RING_OVER ? HOLDS_OVER : p->of[k].state == RING_FULL ? HOLDS_NEW : 0;
+            b.ring[k].left_ = playing ? 0 : (p->of[k].state == RING_FULL || p->of[k].state == RING_READY) && !all_ ? p->left_ : 0; }
+        unsigned char goes[4] = { 0 };
+        int mine = -1;
+        for (u32 k = 0; k < p->on && k < 4; k++) { goes[k] = (unsigned char)p->of[k].state; if (p->of[k].own) mine = (int)k; }
+        arena_art_state(goes, mine);
+        for (u32 i = 0; i < 8; i++) {   /* (each chip's wins, where chips_place has it) */
+            u32 at = 0;
+            float x = 0, y = 0;
+            for (u32 k = 0; k < p->on * 2 && !at; k++) if (p->seat[k >> 1][k & 1] == i + 1) at = k + 1;
+            home[i].on = 1;
+            if (at) arena_slot_place(p->on, (at - 1) >> 1, (at - 1) & 1, &x, &y);
+            else {
+                if (!out_place(p, i, &x, &y)) { home[i].on = 0; continue; }
+            }
+            home[i].x = (int)x; home[i].y = (int)y;
+            b.chip[i].on = 1; b.chip[i].won = p->won >> i & 1; b.chip[i].wins = p->wins[i]; b.chip[i].streak = p->streak[i];
+            b.chip[i].side = at && !((at - 1) & 1) ? -1 : 1; b.chip[i].low = !at;
+            if (playing && st < SCENE_RESULT_MS + 150) { u32 f = sc.from[i]; b.chip[i].low = !scene_slot(f); b.chip[i].side = scene_slot(f) && !((f - 1) & 1) ? -1 : 1; }
+        }
+        if (playing) { b.scene = 1; b.hill = sc.hill; for (u32 i = 0; i < 8 && sc.planned; i++) { b.chip[i].tag = sc.tag[i]; b.chip[i].num = sc.num[i]; } }
+        over = holding ? (u32)arena_slot_at(p->on, hand.x, hand.y) : 0;
+    }
+    if (!b.rings) return;
+    Lay l = { 0 };
+    arena_clash_want();
+    arena_board_show(&b);
+    if (!(l.px = arena_board_picture(&l.v))) { all = 0; return; }
+    l.u = w / 1920 < h / 1080 ? w / 1920 : h / 1080; l.ox = (w - 1920 * l.u) / 2; l.oy = (h - 1080 * l.u) / 2;
+    l.hx = hand.x; l.hy = hand.y; l.hand = !p->over && hand.x != 0;
+    l.chip = holding && chip_self < 8 && now - chip_is[chip_self].at < 300;
+    if (l.chip) { l.cx = chip_is[chip_self].x; l.cy = chip_is[chip_self].y; }
+    lay(&l, 0, 0, ARENA_BOARD_X, ARENA_BOARD_Y, ARENA_BOARD_W, ARENA_BOARD_H, all * look.heads);
+    const unsigned char *sparks = arena_clash_sheet();
+    for (u32 k = 0; k < b.rings * 2; k++) {   /* (an empty slot: it goes as a chip comes over it) */
+        u32 seat = p->seat[k >> 1][k & 1], shut = b.ring[k >> 1].state >= RING_READY;
+        float x, y;
+        arena_slot_place(b.rings, k >> 1, k & 1, &x, &y);
+        if (seat && now - chip_is[seat - 1].at > 300 && !(holding && seat - 1 == chip_self)) continue;   /* (its chip is not ours to place) */
+        float a = chips_clear(x, y, 45, 105, holding ? (int)chip_self : -1);
+        lay_part(&l, !holding || shut ? shut ? PART_SHUT : PART_FREE : over == k + 1 ? PART_OVER : PART_OPEN, x, y, all * a);
+    }
+    ArenaReady ready[4] = { 0 };
+    for (u32 k = 0; k < b.rings && k < RINGS; k++) {   /* (its two get ready, on their chips: a thin ring around each, which fills as its player is ready, with the word below the name) */
+        int there = b.ring[k].state == RING_READY && p->seat[k][0] && p->seat[k][1], fight = b.ring[k].state == RING_FIGHT;
+        fade(&go[k].open, there || (!fight && (go[k].lit[0] > 0 || go[k].lit[1] > 0)), ms, 160, 260);
+        if (go[k].open <= 0) go[k].lit[0] = go[k].lit[1] = 0;
+        for (u32 n = 0; n < 2; n++) {
+            u32 seat = p->seat[k][n];
+            float x, y, lit, tag_on;
+            if (!fight) fade(&go[k].lit[n], there && p->ready >> (seat - 1) & 1, ms, READY_IN, READY_OUT);   /* (called off: the same way back; into the fight it goes as it is) */
+            lit = ease(go[k].lit[n]);
+            ready[k].side[n] = (unsigned char)(lit * 15 + 0.5f);
+            arena_slot_place(b.rings, k, n, &x, &y);
+            tag_on = go[k].lit[n] * 2 - 1;
+            if (tag_on > 0) lay_part(&l, PART_READY + (int)n, x, y + ARENA_READY_DOWN + 5 * (1 - tag_on), all * go[k].open * tag_on);
+            if (seat && now - chip_is[seat - 1].at <= 300) { x = chip_is[seat - 1].x; y = chip_is[seat - 1].y; }   /* (it goes with its chip) */
+            if (lit < 1) lay_part(&l, PART_WAIT, x, y, all * go[k].open * (0.72f + 0.28f * cosf((float)(now % 1400) / 1400 * 6.2831853f)));
+            lay_turn(&l, PART_DONE + (int)n, x, y, lit, all * go[k].open);
+        }
+        ready[k].much = (unsigned char)(go[k].open * 15 + 0.5f);
+        if (b.ring[k].both && !go[k].both) go[k].light = 1;
+        go[k].both = b.ring[k].both;
+        ready[k].light = go[k].light > 0 ? (unsigned char)(1 + (1 - go[k].light) * 14) : 0;
+        fade(&go[k].light, 0, ms, 1, 380);
+    }
+    arena_art_ready(ready);
+    if (playing) {   /* (a winner's trail; everybody's tag) */
+        ScenePt at[8];
+        u32 here = 0;
+        for (u32 i = 0; i < 8; i++) { at[i] = (ScenePt){ chip_is[i].x, chip_is[i].y }; if (now - chip_is[i].at <= 300) here |= 1u << i; }
+        lay_part(&l, PART_BAND, ARENA_BIG_X, ARENA_BAND_Y, all * look.band);
+        for (u32 i = 0; i < 8; i++) {
+            if (!(here >> i & 1) || !sc.from[i] || sc.loose >> i & 1) { tag[i].a = 0; continue; }
+            if (sc.planned && sc.won >> i & 1 && scene_slot(sc.to[i]) && sc.to[i] != sc.from[i])
+                for (int k = 0; k < 11; k++) {
+                    ScenePt was = arena_scene_chip(&sc, i, st - 50 - 36 * (float)k);
+                    lay_part(&l, PART_DOT, was.x, was.y, all * look.tags * (1 - (float)k / 12) * chips_clear(was.x, was.y, 64, 74, -1));
+                }
+            lay_part(&l, PART_CHIP + (int)i, at[i].x, at[i].y, all * look.word);
+            if (sc.planned && sc.tag[i]) lay_part(&l, PART_TAG + (int)i, at[i].x, at[i].y - SCENE_TAG_UP, all * look.tags * scene_tag_clear(&sc, at, here, i));
+            tag[i].a = 0;
+        }
+    }
+    for (u32 i = 0; i < 8 && !playing; i++) {   /* (it stays where the chip was and goes, and comes where the chip is once that rests) */
+        int rests = home[i].on && !(holding && i == chip_self) && !(moving >> i & 1);
+        if (tag[i].a <= 0) { tag[i].x = (float)home[i].x; tag[i].y = (float)home[i].y; }
+        fade(&tag[i].a, rests && tag[i].x == (float)home[i].x && tag[i].y == (float)home[i].y, ms, 133, 100);
+        if (b.chip[i].on) lay_part(&l, PART_CHIP + (int)i, tag[i].x + clash_x(i), tag[i].y, all * tag[i].a);
+    }
+    for (u32 k = 0; k < b.rings && sparks; k++) {   /* (a fight's two chips press together, and burst apart) */
+        int f = (int)clash[k].frame - ARENA_CLASH_FROM;
+        float x, other, y;
+        Lay s = l;
+        if (f < 0 || f >= ARENA_CLASH_FRAMES || clash[k].much <= 0) continue;
+        arena_slot_place(b.rings, k, 1, &other, &y);
+        arena_slot_place(b.rings, k, 0, &x, &y);
+        s.px = sparks; s.light = 1;
+        lay(&s, (float)(f % ARENA_CLASH_ACROSS * ARENA_CLASH_W), (float)(f / ARENA_CLASH_ACROSS * ARENA_CLASH_H), (x + other) / 2 - ARENA_CLASH_W / 2.f, y - ARENA_CLASH_H / 2.f, ARENA_CLASH_W, ARENA_CLASH_H, all * clash_much(k));
+    }
+    fade(&hint, holding, ms, 100, 100);
+    lay_part(&l, PART_HINT, 684, (float)arena_band_y(b.rings), all * hint);
 }
 static void rule_row_draw(float w, float h) {
     if (arena_board_ready()) {
         static ArenaBoard b;
         memset(&b, 0, sizeof b);
-        b.rule = rule_pick;
-        if (board_draw(&b, w, h, ARENA_ROW_X, ARENA_ROW_Y, ARENA_ROW_W, ARENA_ROW_H)) return;
+        b.rule = rule_pick; b.hill = hill_pick;
+        if (row_draw(&b, w, h, ARENA_ROW_X, ARENA_ROW_Y, ARENA_ROW_W, ARENA_ROW_H)) {
+            if (rule_pick > 1) row_draw(&b, w, h, ARENA_TURN_X, ARENA_TURN_Y, ARENA_TURN_W, ARENA_TURN_H);
+            return;
+        }
     }
     float u = w / 1920 < h / 1080 ? w / 1920 : h / 1080, x = 790 * u, y = 6 * u, bw = 660 * u, bh = 82 * u, size = 32 * u, note = 20 * u;
     char t[64];
@@ -2452,9 +3596,8 @@ static void rule_row_draw(float w, float h) {
     ovl_text(x + 20 * u, y + 52 * u, note, OVL_RGBA(190, 202, 225, 255), rule_pick > 1 ? "For 1-on-1. Everyone needs an OpenSmash with this rule." : "One ring, the normal arena. More: 1-on-1 only.");
 }
 int arena_art_rings(void) {
-    if (!rings_on || !spots) return 0;
-    u32 on = panel[__atomic_load_n(&panel_at, __ATOMIC_ACQUIRE)].on;
-    return on > 1 && on <= 4 && arena_board_ready() ? (int)on : 0;
+    u32 on = art_wanted;   /* (a normal arena, one ring: all of it is the game's own) */
+    return rule_ready && spots && rings_on && on > 1 && on <= 4 && arena_board_ready() ? (int)on : 0;
 }
 int arena_panel_wanted(void) { return row_up || (rings_on && panel[__atomic_load_n(&panel_at, __ATOMIC_ACQUIRE)].on); }
 static float panel_text(float x, float y, float room, float size, unsigned colour, const char *t) {   /* (smaller when it is too long) */
@@ -2468,8 +3611,7 @@ static float panel_text(float x, float y, float room, float size, unsigned colou
 void arena_panel_draw(float w, float h) {
     Panel p = panel[__atomic_load_n(&panel_at, __ATOMIC_ACQUIRE)];
     if (row_up) { rule_row_draw(w, h); return; }
-    if (p.busy && arena_board_ready()) return;   /* (the game's own fighter panels are up) */
-    if (slots_up(&p) && slots_draw(&p, w, h)) return;
+    if (p.on > 1 && spots && !watching && arena_board_ready()) { slots_draw(&p, w, h); return; }
     float u = w / 1920 < h / 1080 ? w / 1920 : h / 1080, size = 26 * u > 13 ? 26 * u : 13, pad = 6 * u, bw = 18.7f * size, y = 98 * u, x = 15 * u, row = size * 1.12f, room = bw - 2 * pad - 6 * u;
     int open = pick_open;
     unsigned dark = OVL_RGBA(8, 14, 34, 232), white = OVL_RGBA(255, 255, 255, 255), grey = OVL_RGBA(170, 185, 215, 255), gold = OVL_RGBA(255, 205, 60, 255);
@@ -2571,7 +3713,7 @@ static void rings_forget(void) {
     set_down.at = 0; set_down.until = 0;
     came = 0;   /* (the arena is left: the next one starts afresh) */
     memset(turn, 0, sizeof turn); memset(left, 0, sizeof left); left_turn = 0;
-    memset(ready_at, 0, sizeof ready_at); memset(ring_busy_at, 0, sizeof ring_busy_at); memset(settled_at, 0, sizeof settled_at);
+    memset(ready_at, 0, sizeof ready_at); memset(asked_at, 0, sizeof asked_at); memset(sure, 0, sizeof sure); memset(ring_busy_at, 0, sizeof ring_busy_at); memset(settled_at, 0, sizeof settled_at);
     memset(arena_ring, NO_GROUP, sizeof arena_ring);
     whos_take(); memset(whos, 0, sizeof whos); whos_give();
     own_moved_at = own_pressed_at = 0;
@@ -2588,7 +3730,7 @@ void arena_groups_install(void) {
     if (done || (e && !strcmp(e, "0"))) return;
     done = 1;
     log_only = e && !strcmp(e, "log");
-    if (e && e[0] >= '1' && e[0] <= '4' && !e[1]) rule_pick = (u32)(e[0] - '0');
+    if (e && e[0] >= '1' && e[0] <= '4' && (!e[1] || (e[1] == 'k' && !e[2]))) { rule_pick = (u32)(e[0] - '0'); hill_pick = e[1] == 'k'; }   /* (3k: King of the hill) */
     const char *t = getenv("SSBU_ARENA_TEST_CROSS");
     if (t && *t) { cross.ms = (u32)atoi(t); cross.keep = strstr(t, "keep") != NULL; cross.in = strstr(t, ",in") != NULL; cross.fight = strstr(t, "fight") != NULL; cross.lost = strstr(t, "lost") != NULL; }
     const char *w = getenv("SSBU_ARENA_WATCH"), *sl = getenv("SSBU_ARENA_GROUPS_SEATS");

@@ -25,9 +25,12 @@ const unsigned char *overlay_coverage(unsigned *w, unsigned *h);
 /* The picture ovl_image asked for this frame (after overlay_quads): its parts' vertices (6 each: u, v 0..1, colour
  * the tint), pixels and version; returns the number of vertices, 0 when none. The first *under of them go under the
  * quads, the rest over them. */
-#define OVL_IMAGE_PARTS 24
+#define OVL_IMAGE_PARTS 1024
 unsigned overlay_image(OverlayVertex v[OVL_IMAGE_PARTS * 6], unsigned *under, const unsigned char **rgba, unsigned *w, unsigned *h,
                        unsigned *version);
+/* ovl_glow's, in the same way: drawn between the two, with the blend one, 1 - the picture's alpha (the vertex colour is on all four). */
+#define OVL_GLOW_PARTS 256
+unsigned overlay_glow(OverlayVertex v[OVL_GLOW_PARTS * 6], const unsigned char **rgba, unsigned *w, unsigned *h, unsigned *version);
 #endif
 
 /* For menu_draw, in the picture's pixels (0, 0 its top left): a rectangle, and a line of text
@@ -47,3 +50,10 @@ void ovl_image(const unsigned char *rgba, unsigned w, unsigned h, unsigned versi
 /* The same, its pixels multiplied by color (0xAABBGGRR); over: drawn over the quads (in order) instead of under them. */
 void ovl_image_tint(const unsigned char *rgba, unsigned w, unsigned h, unsigned version, float sx, float sy, float sw, float sh, float x,
                     float y, float dw, float dh, unsigned color, int over);
+/* The same under the quads, with a strength for each corner, 0 .. 255: top left, top right, bottom left, bottom right. */
+void ovl_image_soft(const unsigned char *rgba, unsigned w, unsigned h, unsigned version, float sx, float sy, float sw, float sh, float x,
+                    float y, float dw, float dh, const unsigned char strong[4]);
+/* Light over ovl_image's parts under the quads: a second picture, whose colours are added and whose alpha is what is taken away below
+ * them first. The same rules: one a frame, up to OVL_GLOW_PARTS parts. */
+void ovl_glow(const unsigned char *rgba, unsigned w, unsigned h, unsigned version, float sx, float sy, float sw, float sh, float x,
+              float y, float dw, float dh, const unsigned char strong[4]);

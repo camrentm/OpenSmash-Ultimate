@@ -4963,9 +4963,12 @@ static int arena_art_kind(const TextureDesc *d, u64 g, u64 size) {
     return arena_art_which(d->width, d->height, h);
 }
 static ID3D11ShaderResourceView *arena_art_srv(const Texture *t) {
-    static ID3D11ShaderResourceView *room[5], *clear;
+    static ID3D11ShaderResourceView *room, *clear;
+    static ID3D11Texture2D *room_tex;
+    static unsigned count, had;
+    static int had_n;
     int n = arena_art_rings();
-    const u8 *px = n ? arena_art_pixels(n) : NULL;
+    const u8 *px = n ? arena_art_pixels(n, &count) : NULL;
     if (px && !clear) {
         static const u32 none[16];
         D3D11_TEXTURE2D_DESC td = {4, 4, 1, 1, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, {1, 0}, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE, 0, 0};
@@ -4976,18 +4979,22 @@ static ID3D11ShaderResourceView *arena_art_srv(const Texture *t) {
             ID3D11Texture2D_Release(x);
         }
     }
-    if (px && !room[n]) {
-        D3D11_TEXTURE2D_DESC td = {1920, 1080, 1, 1, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, {1, 0}, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE, 0, 0};
+    if (px && !room) {
+        D3D11_TEXTURE2D_DESC td = {1920, 1080, 1, 1, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, {1, 0}, D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0, 0};
         D3D11_SUBRESOURCE_DATA init = {px, 1920 * 4, 1920 * 1080 * 4};
-        ID3D11Texture2D *x;
-        if (SUCCEEDED(ID3D11Device_CreateTexture2D(dev, &td, &init, &x))) {
-            if (FAILED(ID3D11Device_CreateShaderResourceView(dev, (ID3D11Resource *)x, NULL, &room[n]))) room[n] = NULL;
-            ID3D11Texture2D_Release(x);
+        if (SUCCEEDED(ID3D11Device_CreateTexture2D(dev, &td, &init, &room_tex))) {
+            if (FAILED(ID3D11Device_CreateShaderResourceView(dev, (ID3D11Resource *)room_tex, NULL, &room))) { room = NULL; ID3D11Texture2D_Release(room_tex); }
+            else { had = count; had_n = n; }
         }
+    } else if (px && count != had) {   /* (something else goes on in a section: only the mat of it is new) */
+        D3D11_BOX mat = {ARENA_MAT_X0, ARENA_MAT_Y0, 0, ARENA_MAT_X1, ARENA_MAT_Y1, 1};
+        int all = n != had_n;
+        ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)room_tex, 0, all ? NULL : &mat, all ? px : px + (ARENA_MAT_Y0 * 1920 + ARENA_MAT_X0) * 4, 1920 * 4, 0);
+        had = count; had_n = n;
     }
-    int ours = px && clear && room[n];
+    int ours = px && clear && room;
     if (t->art == ARENA_ART_ROOM) arena_art_shown = ours ? n : 0;
-    return !ours ? t->srv : t->art == ARENA_ART_ROOM ? room[n] : clear;
+    return !ours ? t->srv : t->art == ARENA_ART_ROOM ? room : clear;
 }
 
 static ID3D11ShaderResourceView *get_texture(const u32 *tic, u32 shader_type, float *scale) {
