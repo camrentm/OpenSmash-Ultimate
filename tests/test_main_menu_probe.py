@@ -5,6 +5,8 @@ of the game's formats, no game data.
   - names followed through the registers: globals, fields, methods, upvalues, a register that two ways leave different;
   - damaged scripts and layouts refused, not read past;
   - the layout: the selector's tree with places, sizes, parts and pictures; the animations' panes; the pictures' sizes;
+  - --full's extras: calls with their arguments, tables key by key, text panes' labels (never a text), what a part is
+    given, groups, the pictures an animation shows and the keys of the two that open and close Games & More;
   - the lines kept to a few hundred without --full, and no path of the player's in them;
   - where luac5.3 is installed: the same summary for a script it compiled, stripped or not."""
 import contextlib
@@ -215,6 +217,66 @@ class Tool(unittest.TestCase):
         self.assertIn('icon^s 64x32 0x1d01', text)
         self.assertIn('elsewhere pan1', run(self.file('layout.arc', archive()), '--full')[1])
 
+    def test_full_layout(self):
+        def text(name, label, words):
+            fixed = bytearray(0x58)   # (what a text pane has after the common part, 0x54 bytes: up to its strings)
+            struct.pack_into('<I', fixed, 0x10, 0x54 + len(fixed) + len(label) + 1)
+            struct.pack_into('<I', fixed, 0x2C, 0x54 + len(fixed))
+            raw = bytes(fixed) + label.encode() + b'\0' + words.encode('utf-16-le') + b'\0\0'
+            return pane(b'txt1', name, raw + bytes(-len(raw) % 4))
+
+        def own(name, at):
+            return name.encode().ljust(24, b'\0') + bytes(4) + struct.pack('<III', at, 0, 0)
+        inner = bytes(text('txt_on', 'mnu_label_in', 'words in a part'))
+        head = struct.pack('<Iff', 2, 1.0, 1.0) + own('txt_on', 0x54 + 12 + 80 + 12) + own('null_nul', 0)
+        part = pane(b'prt1', 'set_parts_btn_01', head + b'menu_btn'.ljust(12, b'\0') + inner)
+        data = section(b'usd1', struct.pack('<HHIIHBB', 1, 0, 12, 20, 9, 0, 0) + b'msg_key\0' + b'mnu_value\0\0\0')
+        group = section(b'grp1', b'G_other'.ljust(34, b'\0') + struct.pack('<H', 1) + b'txt_top'.ljust(24, b'\0'))
+        secs = [pane(b'pan1', 'selector_00'), text('txt_top', 'mnu_label', 'secret words'), data, part, group]
+        body = b''.join(bytes(s) for s in secs)
+        lyt = b'FLYT' + struct.pack('<HHIIHH', 0xFEFF, 0x14, 0x09000000, 0x14 + len(body), len(secs), 0) + body
+        path = self.file('layout.arc', archive([('blyt/other.bflyt', lyt, 16)]))
+        full = run(path, '--full')[1]
+        for line in ('txt_top text mnu_label', 'txt_top data msg_key=mnu_value', 'set_parts_btn_01 sets txt_on: text mnu_label_in',
+                     'set_parts_btn_01 sets null_nul: place', 'group G_other: txt_top'):
+            self.assertIn('    . ' + line + '\n', full)
+        self.assertNotIn('words', full)
+        self.assertNotIn('    . ', run(path)[1])
+
+    def test_full_animations(self):
+        def anim(content_of, pictures=(), group=None):
+            names = b''.join(p.encode() + b'\0' for p in pictures)
+            offs = [4 * len(pictures) + sum(len(q) + 1 for q in pictures[:i]) for i in range(len(pictures))]
+            head = struct.pack(f'<{len(pictures)}I', *offs) + names
+            head += bytes(-len(head) % 4)
+            at = 0x14 + len(head)
+            pai = section(b'pai1', struct.pack('<HBBHHI', 20, 0, 0, len(pictures), 1, at) + head + struct.pack('<I', at + 4) + content_of)
+            pat = section(b'pat1', struct.pack('<HHII', 0, 1, 32, 36) + bytes(12) + b'an\0\0' + group.encode().ljust(36, b'\0')) if group else b''
+            body = pat + pai
+            return b'FLAN' + struct.pack('<HHIIHH', 0xFEFF, 0x14, 0x09000000, 0x14 + len(body), 2 if group else 1, 0) + body
+        step = struct.pack('<BBBBHHI', 0, 0, 1, 0, 1, 0, 12) + struct.pack('<fHH', 0.0, 1, 0)
+        shows = anim(content('preview', [tag(b'FLTP', [step])]), ['one^u', 'two^u'])
+        moves = anim(content('menu_anim', [tag(b'FLPA', [target(1, 2, 5.0)])]), group='G_other')
+        path = self.file('layout.arc', archive([('anim/menu_top_select_two.bflan', shows, 16),
+                                                ('anim/menu_top_appear_other_top.bflan', moves, 16)]))
+        full = run(path, '--full')[1]
+        self.assertIn('    . preview shows two^u\n', full)
+        self.assertIn('    . groups: G_other\n    . menu_anim PA1 0:5\n', full)
+        self.assertNotIn('icon PA0', full)   # (only the two animations asked about have their keys told)
+
+    def test_full_script(self):
+        table = dict(params=1, upvalues=[(1, 0)], constants=['buttons', 'parts', 'pane_a', 'state', 'STATE_X', 'setup', 7], code=[
+            abc(probe.NEWTABLE, 1, 0, 1), abc(probe.NEWTABLE, 2, 0, 2), abc(probe.SETTABLE, 2, K | 1, K | 2),
+            abc(probe.GETTABUP, 3, 0, K | 4), abc(probe.SETTABLE, 2, K | 3, 3), abc(probe.SETTABLE, 1, K | 6, 2),
+            abc(probe.SETTABLE, 0, K | 0, 1),
+            abc(probe.GETTABUP, 1, 0, K | 3), abc(probe.SELF, 1, 1, K | 5), abc(probe.GETTABUP, 3, 0, K | 4), abc(probe.LOADBOOL, 4, 1),
+            abc(probe.LOADNIL, 5, 0), abc(probe.CALL, 1, 5, 1), abc(probe.RETURN, 0, 1)])
+        path = self.file('a.lc', script(table))
+        full = run(path, '--full')[1]
+        self.assertIn('each call: state:setup(STATE_X, true, nil)\n', full)
+        self.assertIn("tables: t0 {7: t1}, t1 {'parts': 'pane_a', 'state': STATE_X}, arg1.buttons = t0\n", full)
+        self.assertNotIn('tables: ', run(path)[1])
+
     def test_script_and_no_paths(self):
         code, text = run(self.file('top.lc', script(MAIN)), self.file('mod.lua', b'-- a mod\n'))
         self.assertEqual(code, 0)
@@ -244,6 +306,11 @@ class Tool(unittest.TestCase):
         self.assertIn('menu_top: 1920x1080', text)
         self.assertIn(probe.SCRIPTS[1] + ': 3 functions', text)
         self.assertEqual(text.count("the game's data has no such file"), 2)
+        with mock.patch.object(nca, 'RomfsImage', lambda cfg: None), \
+                mock.patch.object(nca, 'romfs_entries', lambda image: [('data.arc', 64, 1)]), \
+                mock.patch.object(arc, 'Arc', lambda read: mock.Mock(get={p: script(MAIN) for p in probe.MORE_SCRIPTS}.get)):
+            text = run('--romfs-cfg', 'some.cfg', '--full')[1]
+        self.assertTrue(all(p + ': 3 functions' in text for p in probe.MORE_SCRIPTS))
 
     def test_length(self):
         many = [(f'anim/menu_top_select_{k:03d}.bflan', flan([f'pane_{j}' for j in range(20)]), 16) for k in range(300)]

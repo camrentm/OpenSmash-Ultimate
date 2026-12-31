@@ -355,6 +355,28 @@ def _mark_block():
 
 SIGN = _mark_block()
 
+# The Games & More level's preview pictures, each with a sign of its own under SSBU_MENU_LEVEL (tools/menu_level.py): SIGN
+# with a number in its byte 9, where only picks lie (both ends are clear, so the block stays clear whatever they are).
+# Number 0 is SIGN itself, the button's. 1 is the picture two of that level's panes start with: it may be drawn beside any
+# other, so it says least about which button is picked.
+LEVEL_PREVIEWS = tuple(f"other_top_preview_{n}^u" for n in ("standard", "amiibo", "challengers", "edit_stage", "homerun",
+                                                            "make_miifighter", "sparring", "training", "vr"))
+
+
+def sign(number):
+    return SIGN[:9] + bytes((number,)) + SIGN[10:]
+
+
+def put_signs(bntx):
+    """The numbered signs into the first block of LEVEL_PREVIEWS, the pictures as they are otherwise. One that is missing or
+    of another form (a mod's layout) goes without: the runtime then only does not see it."""
+    for number, name in enumerate(LEVEL_PREVIEWS, 1):
+        try:
+            _w, _h, _bh, at, _size, block = _one_level(bntx, name, BC7_SRGB)
+        except Error:
+            continue
+        bntx[at:at + block] = sign(number)   # (the first block is the first 16 bytes in the block-linear order too)
+
 
 # ---- the layout's pictures (BNTX) ------------------------------------------------------------------------
 def textures(bntx):
@@ -416,7 +438,7 @@ def shadow(w, h):
 
 
 # ---- the two files -------------------------------------------------------------------------------------
-def make_layout(arc):
+def make_layout(arc, signs=False):
     files = sarc_read(arc)
     by = {name: i for i, (name, _b, _a) in enumerate(files)}
     if TEXTURES not in by:
@@ -426,6 +448,8 @@ def make_layout(arc):
     put_picture(body, PICTURE, mark)
     put_picture(body, SHADOW, shadow)
     put_picture(body, PREVIEW, preview, BC7_SRGB)
+    if signs:
+        put_signs(body)
     files[by[TEXTURES]] = (name, bytes(body), align)
     return sarc_write(files)
 
@@ -437,14 +461,17 @@ def text_patch():
     return ('<?xml version="1.0" encoding="utf-16"?>\n<xmsbt>\n' + entries + "</xmsbt>\n").encode("utf-16")
 
 
-def write_mod(folder, layout):
-    for path, data in ((LAYOUT, make_layout(layout)), (TEXT, text_patch())):
+def write_mod(folder, layout, level=False, script=None):
+    """The button's files into `folder`. level: with the signs of the Games & More level's pictures; script: (path, bytes)
+    of the menu's joined script (tools/menu_level.py), when there is one."""
+    made = [(LAYOUT, make_layout(layout, level)), (TEXT, text_patch())] + ([script] if script else [])
+    for path, data in made:
         out = os.path.join(folder, *path.split("/"))
         os.makedirs(os.path.dirname(out), exist_ok=True)
         with open(out + ".tmp", "wb") as f:
             f.write(data)
         os.replace(out + ".tmp", out)
-    return [LAYOUT, TEXT]
+    return [path for path, _data in made]
 
 
 def game_layout(romfs_cfg):

@@ -267,19 +267,40 @@ void web_modes_pad(u32 id, u64 *buttons);
  * given to the game, which then neither darkens nor asks. The button is known to be picked by its round preview being
  * drawn: tools/menu_button.py draws that picture with door_sign as its first block, the renderers' shared reader
  * knows it by that and each renderer notes the frames it is used in (gpu_texture.h). Without the made files nothing
- * is taken here and the game's own call opens the menu as before. */
+ * is taken here and the game's own call opens the menu as before.
+ * SSBU_MENU_LEVEL (an experiment: "1" or "control", tools/menu_level.py): A is the game's, whose script then opens a
+ * level of its menu; nothing is taken anywhere in it. Only the signs drawn are told, each number as it comes and goes:
+ * 0 the button's preview, 1 to 9 the pictures of the Games & More level (gpu_texture.h). */
 const unsigned char door_sign[16] = {0xC0, 0xE7, 0xB4, 0x1D, 0x9E, 0xA3, 0x01};   /* (tools/menu_button.py SIGN) */
-extern u64 gfx_door_seen;          /* gpu_texture.c: frames shown + 1 when the preview was last used for a draw; 0 never */
+extern u64 gfx_door_seen[10];      /* gpu_texture.c, by sign: frames shown + 1 when its picture was last used for a draw; 0 never */
 extern u64 gfx_stat_presented;
 void menu_request_open(void);      /* gpu_menu.c */
 
+static int door_drawn(u32 sign) { return gfx_door_seen[sign] && gfx_stat_presented + 1 - gfx_door_seen[sign] <= 3; }
+
+static void door_signs_tell(void) {
+    static u8 drawn[10];
+    for (u32 i = 0; i < 10; i++) {
+        int now = door_drawn(i);
+        if (now == drawn[i]) continue;
+        drawn[i] = (u8)now;
+        fprintf(stderr, "[menu] sign %u %s\n", i, now ? "seen" : "gone");
+    }
+}
+
 static void door_press(u32 id, u64 *buttons) {
-    static int on = -1;
+    static int on = -1, level;
     static u8 held[8], taken[8];
     static int picked;
-    if (on < 0) { const char *e = getenv("SSBU_SHOP_MENU"); on = e && *e == '1'; }
+    if (on < 0) {
+        const char *e = getenv("SSBU_SHOP_MENU"), *l = getenv("SSBU_MENU_LEVEL");
+        level = l && (*l == '1' || !strcmp(l, "control"));
+        on = e && *e == '1';
+        if (on && level) fprintf(stderr, "[menu] SSBU_MENU_LEVEL=%s: A on the OpenSmash button is the game's\n", l);
+    }
     if (!on || id >= 8) return;
-    int now = gfx_door_seen && gfx_stat_presented + 1 - gfx_door_seen <= 3;
+    if (level) { door_signs_tell(); return; }
+    int now = door_drawn(0);
     if (now != picked) {
         picked = now;
         fprintf(stderr, "[applet] the OpenSmash button is %s\n", now ? "the picked one: A opens the menu" : "no longer the picked one");

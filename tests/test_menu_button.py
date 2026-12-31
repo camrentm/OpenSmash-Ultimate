@@ -442,8 +442,11 @@ def game_image(folder, files):
     return f"layered\n{folder / 'romfs.layers'}\n{folder / 'game.bin'}\n".encode()
 
 
-class Starts(unittest.TestCase):
-    """The launcher's starts over a made-up game, one after another, as the player would."""
+class StartsCase(unittest.TestCase):
+    """The launcher's starts over a made-up game, one after another, as the player would (test_menu_level.py's too)."""
+
+    def game_files(self):
+        return {mb.LAYOUT: layout_arc(), MSG: GAME_TEXT}
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -461,7 +464,7 @@ class Starts(unittest.TestCase):
         modules = self.root / 'dump' / 'modules'
         modules.mkdir(parents=True)
         (self.root / 'dump' / 'skyline').mkdir()
-        self.game_cfg = game_image(modules, {mb.LAYOUT: layout_arc(), MSG: GAME_TEXT})
+        self.game_cfg = game_image(modules, self.game_files())
         (modules / 'romfs.cfg').write_bytes(self.game_cfg)
 
     def patch(self, *a, **k):
@@ -484,10 +487,11 @@ class Starts(unittest.TestCase):
         state['mods'][name] = {'enabled': True}
         self.tree.save(state)
 
-    def start(self, command, switch):
+    def start(self, command, switch, level=None):
         """`os_mods.py <command>` as the launcher runs it."""
         self.said.clear()
-        env = {k: v for k, v in os.environ.items() if k != 'SSBU_SHOP_MENU'} | ({'SSBU_SHOP_MENU': '1'} if switch else {})
+        env = {k: v for k, v in os.environ.items() if k not in ('SSBU_SHOP_MENU', 'SSBU_MENU_LEVEL')}
+        env |= ({'SSBU_SHOP_MENU': '1'} if switch else {}) | ({'SSBU_MENU_LEVEL': level} if level is not None else {})
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(os_mods, 'ROOT', str(self.root)), \
                 mock.patch.object(os_mods, 'log', self.said.append), mock.patch('sys.stdout'):
             self.assertEqual(os_mods.main(['os_mods.py', command]) or 0, 0, self.said)
@@ -512,6 +516,14 @@ class Starts(unittest.TestCase):
         """Every file of the install, but mods.py's copy of romfs.cfg (kept from the first start on)."""
         return {str(p.relative_to(self.root)): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
 
+    def assert_nothing_left(self):
+        self.assertEqual(Path(self.tree.cfg).read_bytes(), self.game_cfg)
+        for rel in ('mods/' + mods.MENU_BUTTON, 'dump/mods/menu_button', 'dump/mods/overlay.bin', 'dump/modules/romfs_mods.layers'):
+            self.assertFalse((self.root / rel).exists(), rel)
+        self.assertNotIn(mods.MENU_BUTTON, self.listed() + self.listed('mods_all.txt'))
+
+
+class Starts(StartsCase):
     def assert_layer(self):
         self.assertEqual(self.reads(mb.LAYOUT), mb.make_layout(layout_arc()))
         self.assertEqual(self.reads(MSG), msbt.patch_bytes(GAME_TEXT, mb.text_patch()))
@@ -523,12 +535,6 @@ class Starts(unittest.TestCase):
         self.assertEqual({p.relative_to(top).as_posix(): p.read_bytes() for p in top.rglob('*') if p.is_file()},
                          {mb.LAYOUT: mb.make_layout(layout or layout_arc()), mb.TEXT: mb.text_patch()})
         self.assertEqual(Path(self.tree.cfg).read_bytes(), self.game_cfg)
-
-    def assert_nothing_left(self):
-        self.assertEqual(Path(self.tree.cfg).read_bytes(), self.game_cfg)
-        for rel in ('mods/' + mods.MENU_BUTTON, 'dump/mods/menu_button', 'dump/mods/overlay.bin', 'dump/modules/romfs_mods.layers'):
-            self.assertFalse((self.root / rel).exists(), rel)
-        self.assertNotIn(mods.MENU_BUTTON, self.listed() + self.listed('mods_all.txt'))
 
     def test_without_arcropolis_no_mod_on(self):
         for command in ('vanilla', 'apply'):

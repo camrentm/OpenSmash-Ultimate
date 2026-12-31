@@ -195,7 +195,8 @@ static void texture_row(const u8 *src, u8 *out, u32 row, u32 y, u64 stride) {
     }
 }
 
-u64 gfx_door_guest, gfx_door_seen;   /* (gpu_texture.h) */
+u64 gfx_door_guest[DOOR_SIGNS], gfx_door_seen[DOOR_SIGNS];   /* (gpu_texture.h) */
+u32 gfx_door_signs;
 
 /* Read level `level` of layer `layer` into linear rows (pitch = width in blocks * bytes). */
 void texture_read(const TextureDesc *d, u64 guest, u32 layer, u32 level, u8 *out) {
@@ -219,10 +220,8 @@ void texture_read(const TextureDesc *d, u64 guest, u32 layer, u32 level, u8 *out
         u64 line = (u64)by * gobs_x * (512ull << bh) + (yin / 8) * 512ull;
         texture_row(src + line, out + (size_t)y * row, row, yin, 512ull << bh);
     }
-    if (!layer && !level) {   /* (the OpenSmash button's preview, or another picture where it was) */
-        if (d->bytes == 16 && row * h > 16 && !memcmp(out, door_sign, 16)) gfx_door_guest = guest;
-        else if (guest == gfx_door_guest) gfx_door_guest = 0;
-    }
+    if (!layer && !level)   /* (the OpenSmash button's preview, or another picture where it was) */
+        texture_door_read(guest, d->bytes == 16 && row * h > 16 ? door_sign_number(out) : -1);
 }
 
 /* 3D textures: GOBs stack (1 << block_height) high and (1 << block_depth) deep in a block;

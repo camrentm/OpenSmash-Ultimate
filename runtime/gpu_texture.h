@@ -39,11 +39,35 @@ void texture_read(const TextureDesc *d, u64 guest, u32 layer, u32 level, u8 *out
 /* SSBU_SHOP_MENU's preview picture (tools/menu_button.py writes door_sign as its first block): texture_read knows it
  * as a renderer reads it and keeps where it lies in guest memory, and each renderer says when a draw uses the picture
  * there (texture_door_used, at its texture lookup), so hle_hid.c knows that the main menu's OpenSmash button is the
- * picked one whichever renderer draws. */
+ * picked one whichever renderer draws.
+ * SSBU_MENU_LEVEL: the pictures of the Games & More level have the same sign with a number, 1 to 9, in its byte 9
+ * (menu_button.py put_signs); the button's own is number 0. Each number is kept by itself: two are drawn at once while
+ * one picture fades into the next. gfx_door_signs is 1 or less until a numbered one was read, so that a draw compares
+ * one address as before. */
+#define DOOR_SIGNS 10
+#define DOOR_NUMBER 9                       /* (the byte of the sign that holds its number) */
 extern const unsigned char door_sign[16];   /* hle_hid.c */
-extern u64 gfx_door_guest;                  /* where the preview lies; 0 not read yet */
-extern u64 gfx_door_seen;                   /* frames shown + 1 at its last use for a draw; 0 never */
+extern u64 gfx_door_guest[DOOR_SIGNS];      /* where each sign's picture lies; 0 not read yet */
+extern u64 gfx_door_seen[DOOR_SIGNS];       /* frames shown + 1 at its last use for a draw; 0 never */
+extern u32 gfx_door_signs;                  /* the highest number read so far, + 1 */
 extern u64 gfx_stat_presented;              /* (the renderer's: frames shown) */
-static inline void texture_door_used(u64 guest) { if (guest == gfx_door_guest && guest) gfx_door_seen = gfx_stat_presented + 1; }
+static inline void texture_door_used(u64 guest) {
+    for (u32 i = 0; i < gfx_door_signs; i++)
+        if (guest == gfx_door_guest[i] && guest) gfx_door_seen[i] = gfx_stat_presented + 1;
+}
+/* The number of the sign a picture's first block is; -1: none. */
+static inline int door_sign_number(const u8 *block) {
+    int n = block[DOOR_NUMBER];
+    return n < DOOR_SIGNS && !memcmp(block, door_sign, DOOR_NUMBER) &&
+           !memcmp(block + DOOR_NUMBER + 1, door_sign + DOOR_NUMBER + 1, 15 - DOOR_NUMBER) ? n : -1;
+}
+/* A picture was read from `guest`: which sign lies there now, if any. */
+static inline void texture_door_read(u64 guest, int number) {
+    for (u32 i = 0; i < gfx_door_signs; i++)
+        if (gfx_door_guest[i] == guest && (int)i != number) gfx_door_guest[i] = 0;
+    if (number < 0) return;
+    gfx_door_guest[number] = guest;
+    if (gfx_door_signs < (u32)number + 1) gfx_door_signs = (u32)number + 1;
+}
 u64 texture_3d_size(const TextureDesc *d);                /* level 0 of a 3D texture, every slice */
 void texture_read_3d(const TextureDesc *d, u64 guest, u8 *out);   /* level 0, slice after slice */

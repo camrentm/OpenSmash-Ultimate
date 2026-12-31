@@ -10,7 +10,12 @@ For planning changes to the main menu (tools/menu_button.py makes its shop butto
     selector, the animations and the panes each one moves, the pictures' names and sizes;
   - each compiled Lua 5.3 script: its functions, how many instructions each has, the strings it names (panes, labels,
     animations, sequences), what it calls and which globals it sets.
-A few hundred lines; --full prints every pane, animation, picture and function.
+A few hundred lines; --full prints every pane, animation, picture and function, and what planning a level of the menu needs
+(tools/menu_level.py):
+  - the menu's other scripts too (MORE_SCRIPTS); for each function its calls with their arguments and the tables it builds,
+    key by key (tN: the table made at instruction N);
+  - the label of each text pane (never the text), what a screen sets in the parts it uses, the panes of each group;
+  - the pictures each select_ animation shows, and the keys (frame:value) of the two that open and close Games & More.
 
 It only reads. No picture, text or instruction is printed: names, counts, places and sizes. The scripts have no debug
 names, so a call's name is followed through the registers: argN is a function's Nth argument, upN a local of an outer
@@ -28,11 +33,20 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # tools/, which this builds on
 from css_layout import Error, pane_name, sarc_read, sections  # noqa: E402
 from menu_button import LAYOUT, TEXTURES, textures  # noqa: E402
+from menu_level import (CALL, CLOSURE, EQ, EXTRAARG, FORLOOP, FORPREP, GETTABLE, GETTABUP, GETUPVAL, JMP, LE, LOADBOOL,  # noqa: E402,F401
+                        LOADK, LOADKX, LOADNIL, LT, LUA_DATA, MOVE, NEWTABLE, RETURN, SELF, SETLIST, SETTABLE, SETTABUP,
+                        SETUPVAL, TAILCALL, TEST, TESTSET, TFORCALL, TFORLOOP, VARARG, Str, read_script)
 
 SCRIPTS = tuple(f"ui/script/menu/main/{n}.lc" for n in ("main_menu", "main_menu_layer_top", "main_menu_layer_online"))
+# (--full: `common` first, which every level hands its work to; the names are the ones main_menu.lc asks for)
+MORE_SCRIPTS = tuple(f"ui/script/menu/main/main_menu_{n}.lc" for n in (
+    "common", "button", "footer", "layer_other", "layer_collection", "layer_record", "layer_special", "layer_replay",
+    "layer_kumite", "layer_homerun", "layer_dlc", "layer_online_melee")) + ("ui/script/common/state_function.lc",)
+KEYS_OF = re.compile(r"^(dis)?appear_other_top$")                 # the animations whose keys are told (--full)
 SELECTOR = re.compile(r"selector", re.I)                          # the pane whose tree is printed
 MENU = re.compile(r"selector|set_parts_btn|eshop", re.I)          # a layout with such a pane (or name) is one of the menu's
 TOLD = re.compile(r"eshop|selector|btn|button|sequence|help|tip|decide|select|anim|layer", re.I)   # scripts: told in full
+NAME = re.compile(r"[A-Za-z_][\w./:-]*", re.A)                    # (what may be told of a string in a layout: names, no text)
 WIDTH = 170
 
 
@@ -114,14 +128,81 @@ def material_pictures(secs, version):
     return out
 
 
-def read_layout(lyt):
-    """{'size': (w, h), 'panes': [(depth, kind, name, x, y, w, h, scale x, scale y, shown, note)]} of a .bflyt."""
+def label_of(s):
+    """A text pane's label: its box's name in the file (the offset is at 0x80 of the pane). '?': not a name there."""
+    if len(s) < 0x84:
+        return "?"
+    at = struct.unpack_from("<I", s, 0x80)[0]
+    name = cstr(s, at) if 0x54 <= at < len(s) else ""
+    return name if NAME.fullmatch(name) else "?" if at else "-"
+
+
+def user_data(s):
+    """[name=value] of a pane's own data (usd1); a value that is not a name or a number is not told, only its length."""
+    out = []
+    for k in range(struct.unpack_from("<H", s, 8)[0]):
+        e = 12 + 12 * k
+        name_at, at, count, kind = struct.unpack_from("<IIHB", s, e)
+        value = f"({count})"
+        if kind == 0 and NAME.fullmatch(bytes(s[e + at:e + at + count]).rstrip(b"\0").decode("latin-1")):
+            value = cstr(s, e + at)
+        elif kind in (1, 2) and count <= 4:
+            value = " ".join(f"{v:.5g}" for v in struct.unpack_from(f"<{count}{'if'[kind - 1]}", s, e + at))
+        out.append(f"{cstr(s, e + name_at)}={value}")
+    return out
+
+
+def part_sets(s, pictures):
+    """What a part (prt1) sets inside the layout it uses: [its pane: the label of its text or its pictures]."""
+    out = []
+    for k in range(struct.unpack_from("<I", s, 0x54)[0]):
+        e = 0x60 + 0x28 * k
+        at = struct.unpack_from("<I", s, e + 28)[0]
+        own, what = s[at:], "own data" if struct.unpack_from("<I", s, e + 32)[0] else "place"
+        if at and own[:4] == b"txt1":
+            what = "text " + label_of(own[:struct.unpack_from("<I", own, 4)[0]])
+        elif at and own[:4] == b"pic1":
+            m = struct.unpack_from("<H", own, 0x54 + 16)[0]
+            what = "= " + (" ".join(pictures[m]) if m < len(pictures) else "?")
+        elif at:
+            what = cstr(own[:4], 0)
+        out.append(f"{cstr(s[e:e + 24], 0)}: {what}")
+    return out
+
+
+def group_panes(s, version):
+    """(name, [panes]) of a group (grp1)."""
+    room = 34 if version >= 8 else 24
+    count = struct.unpack_from("<H", s, 8 + room)[0]
+    at = 8 + (room + 5) // 4 * 4
+    if at + 24 * count > len(s):
+        raise Error("a group that is not as this knows them")
+    return cstr(s[8:8 + room], 0), [cstr(s[at + 24 * k:at + 24 * k + 24], 0) for k in range(count)]
+
+
+def read_layout(lyt, more=False):
+    """{'size': (w, h), 'panes': [(depth, kind, name, x, y, w, h, scale x, scale y, shown, note)]} of a .bflyt.
+    more: 'told', lines of what its texts, parts and groups are set to."""
     head, secs = sections(lyt)
     version = struct.unpack_from("<I", head, 8)[0] >> 24
     pictures = material_pictures(secs, version)
-    size, panes, depth = None, [], 0
+    size, panes, depth, told = None, [], 0, []
     for s in secs:
         kind = bytes(s[:4])
+        if more:
+            try:
+                if kind == b"txt1":
+                    told.append(f"{pane_name(s)} text {label_of(s)}")
+                elif kind == b"prt1":
+                    told += [f"{pane_name(s)} sets {what}" for what in part_sets(s, pictures)]
+                elif kind == b"usd1" and panes:
+                    told.append(f"{panes[-1][2]} data " + " ".join(user_data(s)))
+                elif kind == b"grp1":
+                    name, inside = group_panes(s, version)
+                    if inside:
+                        told.append(f"group {name}: " + " ".join(inside))
+            except (Error, struct.error, IndexError) as e:
+                told.append(f"{kind.decode()}: not read ({e})")
         if kind == b"lyt1":
             size = struct.unpack_from("<2f", s, 12)
         elif kind == b"pas1":
@@ -145,7 +226,7 @@ def read_layout(lyt):
             if m < len(pictures) and pictures[m]:
                 note = "= " + " ".join(pictures[m])
         panes.append((depth, kind.decode(), name, x, y, w, h, sx, sy, bool(s[8] & 1), note))
-    return {"size": size, "panes": panes}
+    return {"size": size, "panes": panes, "told": told}
 
 
 def under(panes, pattern):
@@ -193,6 +274,38 @@ def read_animation(anim):
     return frames, bool(loops), moved
 
 
+def animation_keys(anim):
+    """([(name, tag, target, [(frame, value)])], the groups it is for, its pictures) of a .bflan. A value that picks a
+    picture (tag TP) is the picture's name."""
+    o, n = struct.unpack_from("<H", anim, 6)[0], struct.unpack_from("<H", anim, 0x10)[0]
+    keys, groups, pictures = [], [], []
+    for _ in range(n):
+        size = struct.unpack_from("<I", anim, o + 4)[0]
+        if size < 8:
+            raise Error("a section with no length")
+        if anim[o:o + 4] == b"pat1" and struct.unpack_from("<H", anim, o + 10)[0]:
+            at = struct.unpack_from("<I", anim, o + 16)[0]   # (the groups' names, one after another)
+            groups = [g.decode("latin-1") for g in anim[o + at:o + size].split(b"\0") if g and at]
+        elif anim[o:o + 4] == b"pai1":
+            count, conts, table = struct.unpack_from("<HHI", anim, o + 0x0C)
+            pictures = [cstr(anim, o + 0x14 + p) for p in struct.unpack_from(f"<{count}I", anim, o + 0x14)]
+            for co in struct.unpack_from(f"<{conts}I", anim, o + table):
+                c = o + co
+                for t in struct.unpack_from(f"<{anim[c + 28]}I", anim, c + 32):
+                    tag = cstr(anim[c + t:c + t + 4], 0)[2:]
+                    for k in struct.unpack_from(f"<{anim[c + t + 4]}I", anim, c + t + 8):
+                        k += c + t
+                        target, kind, many, at = anim[k + 1], anim[k + 2], *struct.unpack_from("<HxxI", anim, k + 4)
+                        # (steps: a frame and a whole number; else a frame, a value and its slope)
+                        found = [struct.unpack_from("<fH" if kind == 1 else "<ff", anim, k + at + j * (8 if kind == 1 else 12))
+                                 for j in range(many)]
+                        if tag == "TP":
+                            found = [(f, pictures[int(v)] if 0 <= v < len(pictures) else "?") for f, v in found]
+                        keys.append((cstr(anim[c:c + 28], 0), tag, target, found))
+        o += size
+    return keys, groups, pictures
+
+
 def stem(path):
     return os.path.splitext(path.rsplit("/", 1)[-1])[0]
 
@@ -203,7 +316,7 @@ def tell_layout(arc, out):
     for name in sorted(files):
         if name.endswith(".bflyt"):
             try:
-                layouts[stem(name)] = read_layout(files[name])
+                layouts[stem(name)] = read_layout(files[name], out.full)
             except (Error, struct.error, IndexError) as e:
                 bad.append(f"{name}: {e}")
     anims = {n: [] for n in layouts}
@@ -229,6 +342,8 @@ def tell_layout(arc, out):
         out.line(f"{n}: {f'{size[0]:.5g}x{size[1]:.5g}, ' if size else ''}{len(some)} of {len(panes)} panes")
         for p in some:
             out.line(pane_line(p))
+        for text in layouts[n]["told"]:
+            out.line("    . " + text)
 
     out.section("animations: name, frames, the panes moved (PA place/size, VI shown, VC colour; m: a material's)", 60)
     for n in sorted(anims, key=lambda n: (n not in menus, n)):
@@ -243,6 +358,20 @@ def tell_layout(arc, out):
             out.packed([f"{n} {name} {frames}{' loop' if loops else ''}: " + (" ".join(
                 f"{'m:' if kind == 'material' else ''}{who}[{'+'.join(tags)}]" for who, kind, tags in (moved if out.full else moved[:12])))
                 + ("" if out.full or len(moved) <= 12 else f" +{len(moved) - 12}")], "  ")
+            if not out.full or not (KEYS_OF.match(name) or any("TP" in tags for *_w, tags in moved)):
+                continue
+            try:
+                keys, groups, _p = animation_keys(body)
+            except (Error, struct.error, IndexError) as e:
+                out.line(f"    . keys not read ({e})")
+                continue
+            if groups:
+                out.packed(["groups: " + " ".join(groups)], "    . ")
+            for who, tag, target, found in keys:
+                if tag == "TP":
+                    out.line(f"    . {who} shows " + " ".join(dict.fromkeys(str(v) for _f, v in found)))
+                elif KEYS_OF.match(name):
+                    out.line(f"    . {who} {tag}{target} " + " ".join(f"{f:.5g}:{v:.5g}" for f, v in found))
 
     if TEXTURES in files:
         found = textures(files[TEXTURES])
@@ -251,114 +380,34 @@ def tell_layout(arc, out):
 
 
 # ---- the scripts (Lua 5.3's compiled form) -------------------------------------------------------------------------
-LUA_DATA = b"\x19\x93\r\n\x1a\n"
-MAX_DEPTH = 200                                 # (Lua's own limit on functions in functions)
-(MOVE, LOADK, LOADKX, LOADBOOL, LOADNIL, GETUPVAL, GETTABUP, GETTABLE, SETTABUP, SETUPVAL, SETTABLE, NEWTABLE,
- SELF) = range(13)
-JMP, EQ, LT, LE, TEST, TESTSET, CALL, TAILCALL, RETURN, FORLOOP, FORPREP, TFORCALL, TFORLOOP, SETLIST, CLOSURE, VARARG, \
-    EXTRAARG = range(30, 47)
 
 
-class Str(str):
-    """A string constant (a value's name, followed below, is a plain str)."""
+class Lit(Str):
+    """true, false or nil."""
+    __repr__ = str.__str__
 
 
-class Function:
-    pass
+class New(str):
+    """A table made at instruction `pc` of the function: told as {}, known apart from others."""
+    def __new__(cls, pc):
+        self = super().__new__(cls, "{}")
+        self.pc = pc
+        return self
+
+    def __eq__(self, other):
+        return isinstance(other, New) and self.pc == other.pc
+
+    __hash__ = str.__hash__
 
 
-class Bytecode:
-    def __init__(self, data):
-        self.data, self.at = data, 0
-
-    def take(self, n):
-        if n < 0 or self.at + n > len(self.data):
-            raise Error(f"the script ends early (at {self.at:#x}, {n} bytes wanted)")
-        self.at += n
-        return self.data[self.at - n:self.at]
-
-    def byte(self):
-        return self.take(1)[0]
-
-    def integer(self, size):
-        return int.from_bytes(self.take(size), "little", signed=True)
-
-    def count(self, least):
-        """A list's length; each of its entries takes `least` bytes or more, so a damaged one is seen here."""
-        n = self.integer(self.int_size)
-        if n < 0 or n * least > len(self.data) - self.at:
-            raise Error(f"a list of {n} at {self.at:#x}: damaged, or not as Lua 5.3 writes it")
-        return n
-
-    def number(self):
-        return struct.unpack({4: "<f", 8: "<d"}[self.number_size], self.take(self.number_size))[0]
-
-    def string(self):
-        size = self.byte()
-        if size == 0xFF:
-            size = int.from_bytes(self.take(self.size_size), "little")
-        if not size:
-            return None
-        return Str(self.take(size - 1).decode("utf-8", "backslashreplace"))
-
-    def header(self):
-        if self.take(4) != b"\x1bLua":
-            raise Error("not a compiled Lua script")
-        version, form = self.byte(), self.byte()
-        if version != 0x53 or form != 0:
-            raise Error(f"compiled for Lua {version >> 4}.{version & 15} form {form}, not 5.3's own")
-        if self.take(6) != LUA_DATA:
-            raise Error("the script's header is damaged")
-        self.int_size, self.size_size, code, self.integer_size, self.number_size = self.take(5)
-        if self.int_size not in (4, 8) or self.size_size not in (4, 8) or code != 4 or self.integer_size not in (4, 8) \
-                or self.number_size not in (4, 8):
-            raise Error(f"sizes this does not know: {self.int_size} {self.size_size} {code} {self.integer_size} {self.number_size}")
-        if self.integer(self.integer_size) != 0x5678 or self.number() != 370.5:
-            raise Error("the script's test numbers are not read as they should be (another byte order?)")
-
-    def function(self, depth=0):
-        if depth > MAX_DEPTH:
-            raise Error("functions too deep in functions")
-        f = Function()
-        self.string()   # (the source's name: a path on the builder's PC, not kept)
-        f.line, _last = self.integer(self.int_size), self.integer(self.int_size)
-        f.params, f.vararg, f.stack = self.byte(), self.byte(), self.byte()
-        n = self.count(4)
-        f.code = struct.unpack(f"<{n}I", self.take(4 * n))
-        f.constants = [self.constant() for _ in range(self.count(1))]
-        f.upvalues = [(self.byte(), self.byte()) for _ in range(self.count(2))]
-        f.functions = [self.function(depth + 1) for _ in range(self.count(1))]
-        self.take(self.int_size * self.count(self.int_size))   # (lines)
-        for _ in range(self.count(1)):   # (locals)
-            self.string()
-            self.take(2 * self.int_size)
-        f.upvalue_names = [self.string() for _ in range(self.count(1))]
-        return f
-
-    def constant(self):
-        kind = self.byte()
-        if kind == 0:
-            return None
-        if kind == 1:
-            return bool(self.byte())
-        if kind == 3:
-            return self.number()
-        if kind == 19:
-            return self.integer(self.integer_size)
-        if kind in (4, 20):
-            return self.string() or Str()
-        raise Error(f"a constant of kind {kind} at {self.at - 1:#x}")
-
-
-def read_script(data):
-    """The main function of a compiled script: code, constants, upvalues, functions (and so on inside those)."""
-    b = Bytecode(data)
-    b.header()
-    b.byte()   # (the main function's number of upvalues)
-    main = b.function()
-    if b.at != len(data):
-        raise Error(f"{len(data) - b.at} bytes after the script's end")
-    return main
+def value_name(v):
+    if v is None:
+        return "?"
+    if isinstance(v, New):
+        return f"t{v.pc}"
+    if isinstance(v, bool):
+        return str(v).lower()
+    return "function" if isinstance(v, tuple) else repr(v) if isinstance(v, (Str, int, float)) else v
 
 
 def index_name(table, key):
@@ -372,7 +421,7 @@ def index_name(table, key):
 def follow(f, upvalues):
     """What function `f` does with names, its registers followed along every way through it (a register that differs
     by the way taken is no longer known). `upvalues`: the names of its upvalues. Sets f.calls, f.sets (globals),
-    f.returns, and for each function in it (CLOSURE) its name and its upvalues' names."""
+    f.returns, f.full_calls (with their arguments), f.tables (what is put into which), and for each function in it (CLOSURE) its name and its upvalues' names."""
     code, last = f.code, len(f.code)
     def constant(i):
         return f.constants[i] if i < len(f.constants) else None
@@ -383,6 +432,7 @@ def follow(f, upvalues):
     begin = {k: f"arg{k + 1}" for k in range(f.params)}
     states, todo = {0: begin}, [0]
     calls, sets, returns, inner = {}, {}, {}, {}
+    full_calls, puts = {}, {}
     while todo:
         pc = todo.pop()
         regs = dict(states[pc])
@@ -399,11 +449,14 @@ def follow(f, upvalues):
             value = constant(code[pc + 1] >> 6) if pc + 1 < last else None
             nexts = [pc + 2]
         elif op == LOADBOOL:
+            value = Lit("true" if b else "false")
             nexts = [pc + 2 if c else pc + 1]
         elif op == SETUPVAL:
             clear = ()
         elif op == LOADNIL:
-            clear = range(a, a + b + 1)
+            for r in range(a, a + b + 1):
+                regs[r] = Lit("nil")
+            clear = ()
         elif op == GETUPVAL:
             value = upvalues[b] if b < len(upvalues) else None
         elif op == GETTABUP:
@@ -422,11 +475,12 @@ def follow(f, upvalues):
             if table == "_ENV":
                 sets[pc] = name
             what = rk(regs, c)
+            puts[pc] = (table, [(value_name(rk(regs, b)), value_name(what))], name)
             if isinstance(what, tuple):   # (a function put somewhere is named after the place)
                 inner[what[0]]["name"] = name
             clear = ()
         elif op == NEWTABLE:
-            value = "{}"
+            value = New(pc)
         elif op == CLOSURE:
             if bx < len(f.functions):
                 held = [(regs.get(i) if on_stack else upvalues[i] if i < len(upvalues) else None)
@@ -438,6 +492,11 @@ def follow(f, upvalues):
             what = regs.get(a)
             name = what if isinstance(what, str) and not isinstance(what, Str) else "?"
             calls[pc] = name
+            given = [value_name(regs.get(r)) for r in range(a + 1, a + b)] if b else [
+                value_name(regs[r]) if r in regs else "?" for r in range(a + 1, max((r for r in regs if r > a), default=a) + 1)] + ["..."]
+            if ":" in name and given:   # (a method's first argument is what it is called on)
+                del given[0]
+            full_calls[pc] = f"{name}({', '.join(given)})"
             if op == CALL and c != 1:   # (some results are used)
                 value = f"{name}()"
                 if name == "require" and isinstance(regs.get(a + 1), Str):
@@ -460,6 +519,9 @@ def follow(f, upvalues):
         elif op == TFORCALL:
             clear = [r for r in regs if r >= a + 3]
         elif op == SETLIST:
+            first = (c - 1) * 50 + 1 if c else 0
+            puts[pc] = (regs.get(a), [(str(first + i) if c else "?", value_name(regs.get(a + 1 + i))) for i in range(b)]
+                        if b else [("...", "...")], "?")
             clear = [r for r in regs if r > a]
             if c == 0:   # (the next word is a number, not an instruction)
                 nexts = [pc + 2]
@@ -485,6 +547,16 @@ def follow(f, upvalues):
             names[v] = names.get(v, 0) + 1
         return names
     f.calls, f.sets, f.returns = once(calls), once(sets), once(returns)
+    f.full_calls = [full_calls[pc] for pc in sorted(full_calls)]
+    # (a table made here with all that is put into it, then what goes into tables from elsewhere)
+    made, f.tables = {}, []
+    for pc in sorted(puts):
+        table, entries, name = puts[pc]
+        if isinstance(table, New):
+            made.setdefault(table.pc, []).extend(f"{k}: {v}" for k, v in entries)
+        else:
+            f.tables.append(f"{name} = {entries[0][1]}")
+    f.tables = [f"t{pc} {{{', '.join(held)}}}" for pc, held in sorted(made.items())] + f.tables
     return inner
 
 
@@ -535,6 +607,10 @@ def tell_script(name, data, out):
                                    ("sets globals: ", list(f.sets), 1), ("returns: ", list(f.returns), 1)):
             if words:
                 out.packed([label + words[0]] + words[1:], "      ", most)
+        if out.full:
+            for label, words in (("each call: ", f.full_calls), ("tables: ", f.tables)):
+                if words:
+                    out.packed([label + words[0]] + words[1:], "      ")
     if rest:
         out.packed(["the others (number, name, instructions): " + rest[0]] + rest[1:], "  ", 6)
 
@@ -567,7 +643,8 @@ def main(argv=None):
             todo.append((os.path.basename(path), f.read()))   # (no folder of the player's in the output)
     if args.romfs_cfg or not args.files:
         root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        todo += game_files(args.romfs_cfg or os.path.join(root, "dump", "modules", "romfs.cfg"), (LAYOUT,) + SCRIPTS)
+        todo += game_files(args.romfs_cfg or os.path.join(root, "dump", "modules", "romfs.cfg"),
+                           (LAYOUT,) + SCRIPTS + (MORE_SCRIPTS if args.full else ()))
     out, failed = Out(args.full), 0
     for name, data in todo:
         try:
