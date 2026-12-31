@@ -2,7 +2,7 @@
 picture (tools/menu_button.py strip) and tools/mods.py's use of them. Made-up scripts, layouts and pictures of the game's formats,
 no game data; names as long as their place allows (test_menu_row.py LONG).
 In the place of Background Matchmaking (Instead, InsteadScript):
-  - the layout: a copy of that button in its place, with our label, icons and picture and without what is its own; the game's pane not
+  - the layout: a copy of that button in its place, as high as Battle Arenas and with its letters, with our label, icons and picture and without what is its own; the game's pane not
     seen, all else of the game's as it was; what is not as known is said;
   - the script: ours has the game's entry and number, the game's button is never given to the selector, its sequence is in no table and a
     decision there opens our page; the event's button does what it did;
@@ -48,6 +48,17 @@ LABEL, BACK_LABEL, BACK_ANIMS = 'mnu_onl_mel_top_event_convention', 'mnu_onl_mel
 RED, TAN, PINK, CLEAR = (40, 3, 0, 255), (190, 135, 97, 255), (240, 130, 120, 255), (0, 0, 0, 0)
 
 
+LETTERS = (54.0, 90.0, 0.0, -20.0)
+
+
+def sized(sec, w, h, letters=()):
+    """The pane so large; letters: a text's two sizes and the room between them and between lines."""
+    sec = bytearray(sec)
+    struct.pack_into('<2f', sec, 76, w, h)
+    struct.pack_into(f'<{len(letters)}f', sec, 0x70, *letters)
+    return bytes(sec)
+
+
 def colours_of(name, tag_name, first, values):
     """What an animation does to the colours of a pane (its four corners) or of a material (its black)."""
     return name, [tag(tag_name, [target(first + k, 2, float(v)) for k, v in enumerate(values)])]
@@ -81,7 +92,7 @@ def online_files():
     like = ml.ONLINE_LIKE
     add(like, bflyt(like, lines(b'txl1', [f'{like}_cnr3_l^u', f'{like}_icon_off^s']), lines(b'fnl1', ['menu_font']),
                     materials([coloured('baseLT', 0, WHITE, WHITE, 1.0), coloured('icon_off', 1, CLEAR, TAN, 1.0), coloured('txt_off', None, CLEAR, TAN, 1.0)]),
-                    pane(b'pan1', 'RootPane'), IN, window('base', 0, [BROWN] * 4, [0]), row.sheet('icon_off', 1, [WHITE] * 4), with_colours(text('txt_off', 2, 'mnu_onl_mel_top_room'), WHITE, WHITE), OUT),
+                    pane(b'pan1', 'RootPane'), IN, sized(window('base', 0, [BROWN] * 4, [0]), 900.0, 270.0), row.sheet('icon_off', 1, [WHITE] * 4), sized(with_colours(text('txt_off', 2, 'mnu_onl_mel_top_room'), WHITE, WHITE), 520.0, 260.0, (90.0, 150.0, 2.0, -40.0)), OUT),
         [(a, bflan(a, ['blink_grp'], [(LONG[28][::-1], []), *THEIR_LOOKS[a]])) for a in ('BlinkOff', 'BlinkOn')])
     mats = [('base_icon', 0), coloured('icon_off', 1, CLEAR, PINK), ('icon_on', 2), ('txt_on', None), coloured('txt_off', None, CLEAR, PINK), ('txt_event_status', None), (LONG[28], None),
             coloured('baseC', 3, CLEAR, WHITE), coloured('baseLT', 3, CLEAR, WHITE)]
@@ -95,8 +106,8 @@ def online_files():
     more = [('set_parts_vip', []), ('icon_sub', [])]
     add(BACK, bflyt(BACK, lines(b'txl1', [f'{BACK}_{n}' for n in ('cnr3_l^u', 'icon_off^s', 'icon_on^t', 'icon_sub^s')]), lines(b'fnl1', ['menu_font']),
                     materials([coloured('baseLT', 0, WHITE, WHITE), coloured('icon_off', 1, CLEAR, TAN), ('icon_on', 2), ('icon_sub', 3), ('txt_on', None), coloured('txt_off', None, CLEAR, TAN)]),
-                    pane(b'pan1', 'RootPane'), IN, window('base', 0, [BROWN] * 4, [0]), row.sheet('icon_off', 1, [WHITE] * 4), pic('icon_on', 2), pic('icon_sub', 3),
-                    text('txt_on', 4, BACK_LABEL), with_colours(text('txt_off', 5, BACK_LABEL), WHITE, WHITE), text('txt_more', 4, BACK_LABEL),
+                    pane(b'pan1', 'RootPane'), IN, sized(window('base', 0, [BROWN] * 4, [0]), 700.0, 250.0), row.sheet('icon_off', 1, [WHITE] * 4), pic('icon_on', 2), pic('icon_sub', 3),
+                    sized(text('txt_on', 4, BACK_LABEL), 500.0, 200.0, LETTERS), sized(with_colours(text('txt_off', 5, BACK_LABEL), WHITE, WHITE), 500.0, 200.0, LETTERS), text('txt_more', 4, BACK_LABEL),
                     part('set_parts_vip', 'online_top_vip'), part('set_pats_btn_key_help', 'com_btn_keyhelp_04', 1), OUT, group('RootGroup', []), group('blink_grp', ['base'])),
         [(a, bflan(a, ['blink_grp'], looks(BROWN, (255, 90, 1, 255), more)[a])) for a in BACK_ANIMS])
     add('online_melee_preview', bflyt('online_melee_preview', lines(b'txl1', ['online_top_preview_anyone^u']), materials([('preview', 0)]), pane(b'pan1', 'RootPane'), IN,
@@ -343,19 +354,55 @@ class Instead(unittest.TestCase):
         self.assertEqual((theirs[8] & 1, was[8] & 1), (0, 1))
         theirs[8] |= 1
         self.assertEqual(theirs, was)               # (one bit of it)
-        self.assertEqual(ours[36:0x60], was[36:0x60])
+        self.assertEqual((ours[36:48], ours[52:68], ours[76:0x60]), (was[36:48], was[52:68], was[76:0x60]))   # (all but its height on the screen and its scale)
         self.assertEqual((ours[8:12], ml.part_uses(ours), ml.part_uses(was)), (was[8:12], 'osmash_btn_online', BACK))
         panes = self.panes(self.after, 'online_melee')
         self.assertEqual({n for n, p in panes.items() if not p[9]}, {'set_parts_btn_02'})   # (the event's: the script's to show or hide)
         names = [n for n, _l in SCREEN]
         self.assertIn(f'group selector_0: {" ".join(names[:3])} {ml.ONLINE_PANE} {names[3]}', probe.read_layout(self.after['blyt/online_melee.bflyt'], True)['told'])
 
+    def test_as_large_as_the_one_beside(self):
+        """As high as Battle Arenas on the screen, grown upwards, and with that button's letters there: one size, whatever the scale."""
+        screen, ours, like = (ml.Layout(self.after[f'blyt/{n}.bflyt']) for n in ('online_melee', 'osmash_btn_online', ml.ONLINE_LIKE))
+        mine, was, beside = (screen.secs[screen.pane(n)[0]] for n in (ml.ONLINE_PANE, 'set_parts_btn_02', 'set_parts_btn_01'))
+        (scale, tall), one = struct.unpack_from('<2f', mine, 68), struct.unpack_from('<f', beside, 72)[0]
+        self.assertAlmostEqual(tall * 250, one * 270, 2)
+        self.assertEqual(scale, tall)
+        foot = [struct.unpack_from('<f', s, 48)[0] - 250 * struct.unpack_from('<f', s, 72)[0] / 2 for s in (mine, was)]
+        self.assertAlmostEqual(*foot, 2)
+        theirs = like.secs[like.pane('txt_off')[0]]
+        for name in ('txt_on', 'txt_off'):
+            sec = ours.secs[ours.pane(name)[0]]
+            for a, b in zip(struct.unpack_from('<4f', sec, 0x70), struct.unpack_from('<4f', theirs, 0x70)):
+                self.assertAlmostEqual(a * tall, b * one, 2)
+            self.assertTrue(all(a * tall >= b * one - 0.01 for a, b in zip(struct.unpack_from('<2f', sec, 76), struct.unpack_from('<2f', theirs, 76))))
+        w, h, drawn = mb.read_picture(self.after[mb.TEXTURES], 'osmash_icon_online_off^s')
+        self.assertLess(max(abs(p - q) for p, q in zip(drawn, mb.icon(5, w, h, ml.ONLINE_ICON))), 40)
+
+    def test_as_the_games_own_where_the_one_beside_is_not_known(self):
+        for change in (lambda f: f.pop(f'blyt/{ml.ONLINE_LIKE}.bflyt'), lambda f: f.update({n: b.replace(b'txt_off\0', b'txt_oof\0') for n, b in f.items() if n == f'blyt/{ml.ONLINE_LIKE}.bflyt'}),
+                       lambda f: f.update({'blyt/online_melee.bflyt': f['blyt/online_melee.bflyt'].replace(ml.ONLINE_LIKE.encode(), b'online_mod_btn3_04')})):
+            said = []
+            after = contents(ml.add_online(arc_with(change), said.append))
+            self.assertEqual(['as large as the game\'s own there' in t for t in said], [True], said)
+            screen, ours = (ml.Layout(after[f'blyt/{n}.bflyt']) for n in ('online_melee', 'osmash_btn_online'))
+            mine, was = (screen.secs[screen.pane(n)[0]] for n in (ml.ONLINE_PANE, 'set_parts_btn_02'))
+            self.assertEqual(mine[36:0x60], was[36:0x60])
+            self.assertEqual(struct.unpack_from('<4f', ours.secs[ours.pane('txt_on')[0]], 0x70), LETTERS)
+
+    def test_no_larger_than_there_is_room(self):
+        def higher(files):
+            name = f'blyt/{ml.ONLINE_LIKE}.bflyt'
+            files[name] = files[name].replace(struct.pack('<2f', 900.0, 270.0), struct.pack('<2f', 900.0, 500.0))
+        screen = ml.Layout(contents(ml.add_online(arc_with(higher)))['blyt/online_melee.bflyt'])
+        self.assertAlmostEqual(struct.unpack_from('<f', screen.secs[screen.pane(ml.ONLINE_PANE)[0]], 72)[0], ml.ONLINE_MOST, 4)
+
     def test_the_button(self):
         """Its own look, picked and not, byte for byte; without the Elite Smash sign, the help sign, other words and other pieces of an icon."""
         for a in BACK_ANIMS:
             self.assertEqual(self.after[f'anim/osmash_btn_online_{a}.bflan'], self.before[f'anim/{BACK}_{a}.bflan'])
         was, now = self.panes(self.before, BACK), self.panes(self.after, 'osmash_btn_online')
-        self.assertEqual([p[:9] for p in now.values()], [p[:9] for p in was.values()])
+        self.assertEqual([p[:9] for n, p in now.items() if n not in ('txt_on', 'txt_off')], [p[:9] for n, p in was.items() if n not in ('txt_on', 'txt_off')])
         self.assertEqual({n for n, p in now.items() if not p[9]}, {'set_parts_vip', 'set_pats_btn_key_help', 'txt_more', 'icon_sub'})
         self.assertEqual([now[n][10] for n in ('icon_off', 'icon_on')], ['= osmash_icon_online_off^s', '= osmash_icon_online_on^t'])
         told = probe.read_layout(self.after['blyt/osmash_btn_online.bflyt'], True)['told']
@@ -410,18 +457,19 @@ def ungrouped():
 class Words(unittest.TestCase):
     def test_every_region(self):
         english = dict(msbt.read_xmsbt(mb.text_patch(ml.ONLINE_TEXTS)))
-        self.assertEqual((english['mnu_osm_private_room'], english['mnu_osm_help_online']), ('Private room', 'Host or join a private room.'))
+        self.assertEqual((english['mnu_osm_private_room'], english['mnu_osm_help_online']), ('Private\nroom', 'Host or join a private room.'))
         for region, language in mb.LANGUAGE_OF.items():
             with open(os.path.join(ROOT, 'locales', language + '.json'), encoding='utf-8') as f:
                 catalog = json.load(f)['messages']
             got = dict(msbt.read_xmsbt(mb.text_patch(ml.ONLINE_TEXTS, region)))
-            self.assertEqual(got['mnu_osm_private_room'].replace('\n', ''), catalog['Private room'])
-            self.assertLessEqual(max(map(len, got['mnu_osm_private_room'].split('\n'))), 13)
+            if language != 'ja':                # (shorter there: the launcher's word does not fit in these letters)
+                self.assertEqual(got['mnu_osm_private_room'].replace('\n', ' '), catalog['Private room'])
+            self.assertLessEqual(max(sum(0.55 if ord(c) < 0x2E80 else 1 for c in line) for line in got['mnu_osm_private_room'].split('\n')), 4.5)
             self.assertNotEqual(got['mnu_osm_help_online'], english['mnu_osm_help_online'])
 
     def test_named_after_the_launchers_page(self):
         with open(os.path.join(ROOT, 'OpenSmash.Avalonia', 'Visuals', 'PlayRoom.cs'), encoding='utf-8') as f:
-            self.assertIn(f'return new(id, "{ml.ONLINE_TEXTS[0][1]}"', f.read())
+            self.assertIn(f'return new(id, "{ml.ONLINE_TEXTS[0][1].replace(chr(10), " ")}"', f.read())
         self.assertEqual(ml.ENTRIES[ml.ONLINE_ENTRY - 1][4], 'online')
 
     def test_the_help_line_is_the_rows(self):

@@ -1,8 +1,8 @@
-// The three pages behind OpenSmash's own tiles on the game's Options screen: Display, Controllers and Connection. The game opens each by
+// The three pages behind OpenSmash's own tiles on the game's Options screen: Display, Devices and Network. The game opens each by
 // itself, and it stands there as the game's own Options > Smash or Options > Sound does: "Options" and the page's name in a black corner on
 // the purple band, slanted rows in the middle, a tall black bar with one line under them, and nothing else of the launcher's. The rows,
 // what they do and how they are held are Settings' own (DetailsArtwork.cs, SettingsKeyboard.cs, SettingsEdit.cs): while one of these pages
-// is open it is the only one in Settings' list of pages. Controllers is Settings' Controls page (ControllerArtwork.cs).
+// is open it is the only one in Settings' list of pages. Devices is Settings' Controls page (ControllerArtwork.cs).
 // The colours and sizes were measured on pictures of those two screens of the game, 681 points high there and 720 units here.
 using System.Drawing;
 using OpenSmash.Launcher;
@@ -11,7 +11,7 @@ public sealed partial class ClassicSurface
 {
     string _options = "";             // (the one that is open, by its name; empty: none, and Settings is as ever)
     SettingTab[] _tabsBeside = [];    // (Settings' own pages meanwhile)
-    static readonly string[] OptionsPages = ["Display", "Controllers", "Connection"];
+    static readonly string[] OptionsPages = ["Display", "Devices", "Network"];
     /// <summary>the categories stand beside the rows. Not on these pages</summary>
     bool SideBySide => SettingsSide && _options == "";
 
@@ -39,7 +39,7 @@ public sealed partial class ClassicSurface
             _settingsTabs = [page switch
             {
                 "Display" => new SettingTab { Name = page, SettingKeys = [.. DisplayRows.SelectMany(r => r.Keys)] },
-                "Controllers" => new SettingTab { Name = "Controls", Label = page, SettingKeys = _settingsTabs.First(t => t.Name == "Controls").SettingKeys },
+                "Devices" => new SettingTab { Name = "Controls", Label = page, SettingKeys = _settingsTabs.First(t => t.Name == "Controls").SettingKeys },
                 _ => new SettingTab { Name = page, SettingKeys = SettingCatalog.Keys("Online", SettingLaunchers.Avalonia) },
             }];
             _settings.First(s => s.Key == AdvancedSwitch).Label = InWords("Show advanced settings", "Advanced settings");
@@ -55,7 +55,7 @@ public sealed partial class ClassicSurface
     void LeaveOptions()
     {
         if (_options == "") return;
-        string at = _options switch { "Display" => "Display & Graphics", "Controllers" => "Controls", _ => "Online" };
+        string at = _options switch { "Display" => "Display & Graphics", "Devices" => "Controls", _ => "Online" };
         (_options, _settingsTabs, _tabsBeside) = ("", _tabsBeside, []);
         (_settingsTab, _settingsOpen, _sideColumn, _settingsScroll, _openDropdownKey) = (Math.Max(0, Array.FindIndex(_settingsTabs, t => t.Name == at)), SettingsSide, true, 0, null);
         _sel = SectionStart(_settingsTab); ArenaSettingsUpdate();   // (it waited: ArenaSettingsArtwork.cs)

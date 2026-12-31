@@ -30,6 +30,8 @@
     "Close it, then try again.": "请关闭后重试。",
     "Applies after a restart.": "重新启动后生效。",
     "Advanced settings": "高级设置",
+    "Devices": "设备",
+    "Network": "网络",
     "Silent while Volume is 0.": "音量为 0 时没有声音。",
     "Press a key for {0}. Esc to cancel.": "按下用于{0}的按键。按 Esc 取消。",
     "Choose a key for {0}.": "选择用于{0}的按键。",

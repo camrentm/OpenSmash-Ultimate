@@ -235,7 +235,7 @@ class Layout(unittest.TestCase):
         w, h, off = linear(self.after[mb.TEXTURES], 'osmash_icon_replays_off^s', 8)
         self.assertEqual((w, h, mb.bc4_decode(off, w, h)), (112, 100, mb.bc4_decode(mb.bc4_encode(mb.icon(1, w, h, ml.VAULT_ICON), w, h), w, h)))
         px = mb.icon(1, w, h, ml.VAULT_ICON)
-        self.assertGreater(max(i // w for i, v in enumerate(px) if v) - min(i // w for i, v in enumerate(px) if v), 0.85 * h)
+        self.assertGreater(max(i // w for i, v in enumerate(px) if v) - min(i // w for i, v in enumerate(px) if v), 0.95 * h)
         self.assertFalse(any(px[:w] + px[-w:]))   # (all of it inside the picture)
         w, h, on = linear(self.after[mb.TEXTURES], 'osmash_icon_replays_on^u', 16)
         self.assertNotEqual(on[:16], mb.sign(17))

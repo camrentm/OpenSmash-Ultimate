@@ -31,6 +31,8 @@
     "Close it, then try again.": "閉じてから、もう一度お試しください。",
     "Applies after a restart.": "再起動後に適用されます。",
     "Advanced settings": "詳細設定",
+    "Devices": "デバイス",
+    "Network": "通信",
     "Silent while Volume is 0.": "音量が 0 の間は鳴りません。",
     "Press a key for {0}. Esc to cancel.": "{0}に使うキーを押してください。Escでキャンセル。",
     "Choose a key for {0}.": "{0}に使うキーを選んでください。",

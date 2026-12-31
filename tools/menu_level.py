@@ -77,7 +77,8 @@ frame, a picture that is orange in itself: ours is that picture in our hue. So t
 Online keeps its orange. Where that can't be made the shop's orange stays, and why is said.
 
 Online > Smash has our button "Private room" in the place of the game's Background Matchmaking; it opens the page of our Online entry
-(ONLINE_ENTRY). It is a copy of that button's own layout (add_online), so it has its size, its look and what it does when it is picked.
+(ONLINE_ENTRY). It is a copy of that button's own layout (add_online), so it has its look and what it does when it is picked. The game has that
+button lower than the two at its left and its letters much smaller: ours is as high as they are and has their letters (as_beside).
 The game's pane stays, not seen. In the script (join_online) ours takes the game's entry itself, its number too:
 
     layer.initialize = function(self, ...)
@@ -145,7 +146,7 @@ Tourney in Online, VR in Games & More. A button's pane is hidden in the player's
 level's own setup_selector it can be neither picked nor taken (join_less), by the calls the game has for its challenger's button. It stays
 in the script's tables. The script goes round what is joined already, so neither needs the row. The replay window keeps all it has.
 
-Options (option_top) is eight tiles in two columns (OPTION_PLACES): five of the game's six, and Controllers, Connection and Display, which are
+Options (option_top) is eight tiles in two columns (OPTION_PLACES): five of the game's six, and Devices, Network and Display, which are
 ours (add_option_buttons, join_options). Display takes the place of the game's Brightness, which is not on the screen. The screen's script is not a layer with tables, but has one function, main(), for all the time the screen is
 open. That makes a selector (LayoutButtonSelector, the class the menus above use too), which it keeps in a local of its own, gives it the
 six one by one, setup_button(BUTTON_ID_.., the pane's name), asks it over and over which is picked and which is decided, and leaves
@@ -176,10 +177,14 @@ Matchmaking above: a button the selector was never told of can be neither picked
 pcall, so an error there leaves the game's.
 The screen has no place left: an animation of ours ("os") puts the eight in four rows in the height the three have now (vault_places), 0.78
 of the size by one player's files, the columns closer by as much. It is also what hides Brightness and shows ours, so a layout whose script is not
-joined, or the other way round, is the game's six. The game's panes stay as they are. The frame round the picked one is a pane
-of the button's own (cur_rect), which the cursor is laid on: in a picture of the screen it is larger by the 1.05 a picked button grows, so
-it is taken to follow our scale too. A picked button of the screen shows no picture the others do not, so ours have one more, clear but for
-the sign, which their two looks (BlinkOn, BlinkOff) show and hide.
+joined, or the other way round, is the game's six. The game's panes stay as they are.
+The frame round the picked one is a part of the screen (btn_cursor), which the game's program lays on the pane cur_rect in the picked button.
+It takes that pane's size and the 1.05 a picked button grows, both from inside the button's own layout, and not the scale the button has on the
+screen: in pictures of the real game the frame was as large round a tile of 0.78 as round a whole one. So cur_rect itself is made smaller, by
+an animation of the buttons' layout, "os" too (sized_to), which the script plays on each of the eight. It is not 0.78 of its size: the frame's line
+is as thick as ever, so what it is larger than the tile stays as many points as with the game's.
+A picked button of the screen shows no picture the others do not, so ours have one more, clear but for the sign, which their two looks
+(BlinkOn, BlinkOff) show and hide.
 
 Where that can't be made (a mod's own script, a layout this does not know), or under `plate`, the screen gets a shortcut instead: a
 small plate over the right column of its buttons, with the X button's picture and "OpenSmash settings" (add_options). Its script then stays
@@ -234,7 +239,7 @@ VAULT_SCRIPT = "ui/script/menu/main/main_menu_layer_replay.lc"
 VAULT_LAYOUT = "ui/layout/menu/colle_popup/colle_popup/layout.arc"
 LEVELS = ("control", "row", "text", "alone", "plate", "1")   # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
 ROWS = LEVELS[2:]                               # (those with a row of our own)
-VERSION = 11                                    # (tools/mods.py makes the files again when this changes)
+VERSION = 12                                    # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
 
 # OpenSmash's entries in the row, in their order: the button's name in the game's script (which slot it is), its pane there,
@@ -262,7 +267,7 @@ OTHER_NAMES = ("initialize", "update_state_in", "button", "layout_view", "get_pa
 # it takes, the first that can be made (Background Matchmaking's, or the event button's).
 ONLINE_SIGN, ONLINE_ENTRY = 18, 5
 ONLINE_NAME, ONLINE_HELP = "mnu_osm_private_room", f"mnu_osm_help_{ENTRIES[ONLINE_ENTRY - 1][4]}"
-ONLINE_TEXTS = ((ONLINE_NAME, "Private room"), (ONLINE_HELP, ENTRIES[ONLINE_ENTRY - 1][6]))
+ONLINE_TEXTS = ((ONLINE_NAME, "Private\nroom"), (ONLINE_HELP, ENTRIES[ONLINE_ENTRY - 1][6]))
 ONLINE_PANE, ONLINE_TAG, ONLINE_BUTTON_ID = "set_parts_btn_osmash", "select_osmash", "ONLINE_MELEE_OSMASH"
 ONLINE_PLACES = ("background", "event")
 BACKGROUND_PANE, BACKGROUND_ID = "set_parts_btn_02", "ONLINE_MELEE_PARALLEL"
@@ -291,13 +296,13 @@ VAULT_NAMES = ("initialize", "setup_selector", "button", "add_id", "COLLECTION_R
 # game's own few and from what stands for none; were one of them taken, the script leaves ours out.
 OPTIONS_LAYOUT = "ui/layout/menu/option_top/option_top/layout.arc"
 OPTIONS_SCRIPT = "ui/script/menu/option/option_top.lc"
-OPTION_BUTTONS = ((19, 9, "set_btn_osmash_0", "osmash_btn_opt0", 71, "mnu_osm_opt_pads", "Controllers", "mnu_osm_help_pads", "Set up controllers and the keyboard."),
-                  (24, 10, "set_btn_osmash_1", "osmash_btn_opt1", 72, "mnu_osm_opt_connect", "Connection", "mnu_osm_help_connect",
+OPTION_BUTTONS = ((19, 9, "set_btn_osmash_0", "osmash_btn_opt0", 71, "mnu_osm_opt_pads", "Devices", "mnu_osm_help_pads", "Set up controllers and the keyboard."),
+                  (24, 10, "set_btn_osmash_1", "osmash_btn_opt1", 72, "mnu_osm_opt_connect", "Network", "mnu_osm_help_connect",
                    "Choose how you connect and what you see online."),
                   (21, 8, "set_btn_osmash_2", "osmash_btn_opt2", 73, "mnu_osm_opt_display", "Display", "mnu_osm_help_display",
                    "Change the window, picture and frame rate."))
 OPTION_TEXTS = tuple(b[5:7] for b in OPTION_BUTTONS) + tuple(b[7:] for b in OPTION_BUTTONS)
-# Where the eight lie, row by row: Smash and Sound, Controls and Controllers, Online and Connection, Display and Language. Brightness's pane
+# Where the eight lie, row by row: Smash and Sound, Controls and Devices, Online and Network, Display and Language. Brightness's pane
 # is not seen, and what it says it is, so that no other of the game's goes in its stead.
 OPTION_PLACES = (("set_btn_00", "set_btn_01"), ("set_btn_03", "set_btn_osmash_0"), ("set_btn_02", "set_btn_osmash_1"), ("set_btn_osmash_2", "set_btn_05"))
 OPTION_GONE, OPTION_GONE_LABEL = "set_btn_04", "mnu_opt_top_video"
@@ -873,6 +878,14 @@ def options_prepare(sizes):
     w(CALL, 2, 4, 1)
     w(LOADBOOL, 2, 1, 0)
     w(SETTABLE, 0, w.k("on"), 2)
+    for pane in (pane for line in OPTION_PLACES for pane in line):   # (the picked one's frame; last, as all else is there without it)
+        w(SELF, 2, 1, w.k("get_parts"))
+        w.code.append(wide(LOADK, 4, w.k(pane) & ~K))
+        w(CALL, 2, 3, 2)
+        w(SELF, 2, 2, w.k("play_animation"))
+        w.code.append(wide(LOADK, 4, w.k(OPTION_LAY) & ~K))
+        w.code.append(wide(LOADK, 5, w.k(1.0) & ~K))
+        w(CALL, 2, 4, 1)
     for at in skips:
         w.code[at] = jump(len(w.code) - at - 1)
     w(RETURN, 0, 1)
@@ -1551,6 +1564,12 @@ def placed(name, x, y, scale, shown=False):
     return name.encode().ljust(28, b"\0") + head + place + more
 
 
+def sized_to(name, wide_, high):
+    """What an animation does to the pane `name` to have it of this size (8 and 9 of the targets place_keys tells of)."""
+    keys = [struct.pack("<BBBBHHI3f", 0, target, 2, 0, 1, 0, 12, 0.0, value, 0.0) for target, value in ((8, wide_), (9, high))]
+    return name.encode().ljust(28, b"\0") + struct.pack("<BBxxI", 1, 0, 36) + b"FLPA" + struct.pack("<B3x2I", 2, 16, 40) + b"".join(keys)
+
+
 def laid(content, name, y, scale):
     """What an arrangement does to a pane (`content`: anim_contents'), for the pane `name`, lying at the height `y` and `scale` as large;
     all else it does stays."""
@@ -1569,7 +1588,7 @@ def laid(content, name, y, scale):
 
 def place_keys(anim):
     """(the animation as a bytearray, where it puts panes (FLPA): {(pane, target): [where each key's (frame, value, slope)
-    lies], none for one that goes in steps}). The targets: 0 to 2 the place, 3 to 5 the turns, 6 and 7 the scale."""
+    lies], none for one that goes in steps}). The targets: 0 to 2 the place, 3 to 5 the turns, 6 and 7 the scale, 8 and 9 the size."""
     a, o = anim_parts(anim)
     count, table = struct.unpack_from("<HI", a, o + 0x0E)
     out = {}
@@ -2197,6 +2216,8 @@ ONLINE_SCREEN, ONLINE_PREVIEW, EVENT_PANE, EVENT_BUTTON = "online_melee", "onlin
 EVENT_TAG, EVENT_PICTURE = "select_convention", "online_top_preview_convention^u"
 ONLINE_BUTTON, ONLINE_PICTURE = "osmash_btn_online", "osmash_preview_online^u"
 ONLINE_LIKE = "online_top_btn3_04"              # (Battle Arenas: of the screen's buttons the one put together as the event's is)
+ONLINE_ICON = 0.95                              # (two people are wide and low: at mb.ICON_PART half as high as the others' icons)
+ONLINE_MOST = 1.1                               # (how much larger ours may get than the game's own: beyond it is the side bar)
 # (the previews whose slanted edge was seen in the real game: the screen's first, and the Vault window's below)
 ONLINE_SEEN, VAULT_SEEN = "online_top_preview_anyone^u", "colle_popup_image_00^u"
 
@@ -2295,6 +2316,41 @@ def background_alone(b):
             b.hide(name)
 
 
+def as_beside(f, screen, b, tell):
+    """Our button in Background Matchmaking's place, `b` the layout it uses, as high as the screen's Battle Arenas and with that one's
+    letters. The game has it lower than the two at its left (250 to 271 and more, in a picture of the screen), its letters 0.6 of theirs. It
+    gets no wider than its shape makes it: between those two and the side bar there is no more room, and none for the name on one line in
+    their letters. Its lower edge stays, as the preview lies right under it. Where something is not as this knows it the button stays as the
+    game's own is, and why is told."""
+    try:
+        like, beside = f.layout(ONLINE_LIKE), next((s for s in screen.secs if s[:4] == b"prt1" and part_uses(s) == ONLINE_LIKE), None)
+        if beside is None:
+            raise Error(f"no button of the screen uses {ONLINE_LIKE}")
+        sec = screen.secs[screen.pane(ONLINE_PANE)[0]]
+        highs = [struct.unpack_from("<f", lay.secs[lay.pane("base")[0]], 80)[0] * struct.unpack_from("<f", s, 72)[0] for lay, s in ((b, sec), (like, beside))]
+        if min(highs) <= 0:
+            raise Error("a button without a height")
+        grow = min(max(highs[1] / highs[0], 1.0), ONLINE_MOST)
+        x, y = struct.unpack_from("<2f", sec, 68)
+        by = struct.unpack_from("<f", beside, 72)[0] / (y * grow)
+        texts, theirs = [], like.secs[like.pane("txt_off")[0]]
+        letters = struct.unpack_from("<4f", theirs, 0x70)   # (their two sizes, the room between them and between lines)
+        if theirs[:4] != b"txt1" or min(letters[:2]) <= 0:
+            raise Error(f"the text of {ONLINE_LIKE} is not as this knows it")
+        for name in ("txt_on", "txt_off"):
+            ours = b.secs[b.pane(name)[0]]
+            room = [max(a, c * by) for a, c in zip(struct.unpack_from("<2f", ours, 76), struct.unpack_from("<2f", theirs, 76))]
+            texts.append((ours, room, [v * by for v in letters]))
+    except NOT_KNOWN as e:
+        tell(f"it is as large as the game's own there, smaller than the others ({e})")
+        return
+    for ours, room, letters in texts:
+        struct.pack_into("<2f", ours, 76, *room)
+        struct.pack_into("<4f", ours, 0x70, *letters)
+    struct.pack_into("<2f", sec, 68, x * grow, y * grow)
+    struct.pack_into("<f", sec, 48, struct.unpack_from("<f", sec, 48)[0] + highs[0] * (grow - 1) / 2)
+
+
 def add_online(arc, tell=lambda text: None, place=ONLINE_PLACES[0]):
     """The main menu's layout archive with our button in Online > Smash, in `place` (ONLINE_PLACES): Background Matchmaking's, whose pane
     is then not seen, or the event's (join_online shows one of the two). Every picture and animation of the game's stays as it is, and
@@ -2311,7 +2367,7 @@ def add_online(arc, tell=lambda text: None, place=ONLINE_PLACES[0]):
     for name in names:
         if "_icon_o" in name:                   # (.._icon_off^s and .._icon_on^t, as in the row's buttons)
             icons[name] = f"osmash_icon_online_{name.partition('_icon_')[2]}"
-            new.append((icons[name], name, mb.picture_like(textures, name, ONLINE_ENTRY)))
+            new.append((icons[name], name, mb.picture_like(textures, name, ONLINE_ENTRY, part=ONLINE_ICON)))
     if len(icons) != 2:
         raise Error(f"the layout {like} does not have two icons")
     if place == "background":
@@ -2328,16 +2384,17 @@ def add_online(arc, tell=lambda text: None, place=ONLINE_PLACES[0]):
             b, looks = in_the_look_of(f, ONLINE_LIKE, like, b)
         except NOT_KNOWN as e:
             tell(f"it keeps the event's red ({e})")
+    screen.copy_part(pane, ONLINE_PANE, like, ONLINE_BUTTON, seen=True)
+    if place == "background":
+        screen.hide(pane)
+        as_beside(f, screen, b, tell)
     f.put(f"blyt/{ONLINE_BUTTON}.bflyt", b.write())
     for anim in anims:
         f.put(f"anim/{ONLINE_BUTTON}_{anim}.bflan", looks.get(anim) or f.anim(like, anim))
     f.list_copy(like, ONLINE_BUTTON, anims)
 
-    screen.copy_part(pane, ONLINE_PANE, like, ONLINE_BUTTON, seen=True)
     if not any(ONLINE_PANE in screen.group(s)[2] for s in screen.secs if s[:4] == b"grp1"):
         raise Error(f"the pane {pane} is in no group of buttons")
-    if place == "background":
-        screen.hide(pane)
     f.put(f"blyt/{ONLINE_SCREEN}.bflyt", screen.write())
 
     # (the preview is made after the event's in both places: that one was seen to be right in the real game)
@@ -2359,7 +2416,7 @@ VAULT_WORDS = ("set_txt", "set_txt_disable")
 # As large as the game's letters are there our longest name (17 of them) would just fill the text's width, a Latin letter being about
 # half as wide as its size says; at 0.8 of that there is room at both sides. (Reckoned, then seen in the real game: 195 of 209 wide.)
 VAULT_LETTERS = 0.8
-VAULT_ICON = 0.9                                # (as large in its picture as the game's three are, which reach its edges: at mb.ICON_PART ours was 0.7 of them)
+VAULT_ICON = 0.99                               # (the game's three reach their pictures' edges; at 0.9 ours was the smallest of the four in a picture of the window)
 
 
 def vault_places(heights, cursor, hit):
@@ -2551,18 +2608,17 @@ def plain_picture(button, name, picture, like=OPTIONS_ICON):
     return icon, body
 
 
-# Our names' letters, as a share of the game's: at its size the longest, "Controllers", is wider than the text (reckoned from a picture of the
-# screen, where "Controls" is 352 of its 413 wide), and six Japanese letters fill it.
-OPTION_LETTERS = 0.88
+# How large our icons are drawn in their picture: about as wide or as high as the game's six are in theirs, which in a picture of the screen are
+# 97 to 118 of 136 (at mb.ICON_PART ours were 84).
+OPTION_ICON = 0.86
 OPTIONS_LIKE_BUTTON, OPTIONS_TEXT, OPTIONS_OUR_SIGN = "set_btn_05", "set_txt_off_melee", "osmash_sign"
+OPTION_LOOKS = "btn_blink"                      # (the group of what a button's two looks change)
 
 
 def option_text(data, pane, label=None):
-    """The text pane at `pane` with letters OPTION_LETTERS as large and room for enough of them; label: the message it shows."""
+    """The text pane at `pane` with room for enough letters, and all else of it the game's; label: the message it shows."""
     if data[pane:pane + 4] != b"txt1" or len(data) < pane + 0x84:
         raise Error(f"the text {OPTIONS_TEXT} is not as this knows it")
-    size = struct.unpack_from("<2f", data, pane + 0x70)
-    struct.pack_into("<2f", data, pane + 0x70, *(v * OPTION_LETTERS for v in size))
     struct.pack_into("<H", data, pane + 0x54, max(TEXT_BYTES, struct.unpack_from("<H", data, pane + 0x54)[0]))
     if label:
         put_label(data, pane, OPTIONS_TEXT, label)
@@ -2601,11 +2657,18 @@ def add_option_buttons(arc, tell=lambda text: None):
     at = given_to(gone).get(OPTIONS_TEXT)
     if not at or cstr(gone, at + struct.unpack_from("<I", gone, at + 0x80)[0]) != OPTION_GONE_LABEL:
         raise Error(f"the button {OPTION_GONE} is not Brightness")
-    frame, hit = (struct.unpack_from("<f", button.secs[button.pane(name)[0]], 80)[0] for name in ("cur_rect", "hit"))
+    (wide_, frame), (hit_wide, hit) = (struct.unpack_from("<2f", button.secs[button.pane(name)[0]], 76) for name in ("cur_rect", "hit"))
     cells, scale = option_places({n: struct.unpack_from("<2f", s, 44) for n, s in parts}, frame * PICKED, hit)
     anims = f.anims(OPTIONS_BUTTON)
     if not {"BlinkOn", "BlinkOff"} <= set(anims):
         raise Error(f"the layout {OPTIONS_BUTTON} does not have the two looks of a button")
+    if "cur_rect" not in dict(groups_of(button)).get(OPTION_LOOKS, ()):
+        raise Error(f"the pane cur_rect is not in the group {OPTION_LOOKS}")
+    # (for all eight, the copies below too: what a frame goes round is as much larger than the tile as it was, not 0.78 of that)
+    frames = anim_for(f.anim(OPTIONS_BUTTON, "BlinkOff"), "BlinkOff", OPTION_LAY, OPTION_LOOKS)
+    f.list_new_anim(OPTIONS_BUTTON, OPTION_LAY)
+    f.put(f"anim/{OPTIONS_BUTTON}_{OPTION_LAY}.bflan", anim_of(frames, [sized_to("cur_rect", hit_wide * scale + wide_ - hit_wide, hit * scale + frame - hit)]))
+    anims = f.anims(OPTIONS_BUTTON)
 
     places = {name: at for line, row in zip(OPTION_PLACES, cells) for name, at in zip(line, row)}
     moves = [placed(n, *at, scale) for n, at in places.items() if n in theirs] + [seen_as(OPTION_GONE, False)]
@@ -2624,8 +2687,8 @@ def add_option_buttons(arc, tell=lambda text: None):
         end = b.pane(OPTIONS_ICON)[1]
         b.secs[end:end] = [mark]
         b.group_with(OPTIONS_ICON, OPTIONS_OUR_SIGN)
-        if OPTIONS_OUR_SIGN not in dict(groups_of(b)).get("btn_blink", ()):
-            raise Error(f"the picture {OPTIONS_ICON} is not in the group btn_blink")
+        if OPTIONS_OUR_SIGN not in dict(groups_of(b)).get(OPTION_LOOKS, ()):
+            raise Error(f"the picture {OPTIONS_ICON} is not in the group {OPTION_LOOKS}")
         new.append((sign_name, OPTIONS_LIKE, mb.picture_like(textures, OPTIONS_LIKE, sign, clear=True)))
         f.put(f"blyt/{layout}.bflyt", b.write())
         for anim in anims:
@@ -2648,7 +2711,7 @@ def add_option_buttons(arc, tell=lambda text: None):
         if place is None:
             raise Error(f"the button {OPTIONS_LIKE_BUTTON} is not given the picture {OPTIONS_ICON}")
         was, icon = names[struct.unpack_from("<H", bodies[number], place)[0]], f"osmash_icon_option_{entry}^s"
-        new.append((icon, was, mb.picture_like(textures, was, entry)))
+        new.append((icon, was, mb.picture_like(textures, was, entry, part=OPTION_ICON)))
         body = bytearray(bodies[number])        # (a material of its own under the same name, as an animation finds it by that)
         struct.pack_into("<H", body, place, len(names))
         struct.pack_into("<H", sec, icon_at + MATERIAL, len(bodies))

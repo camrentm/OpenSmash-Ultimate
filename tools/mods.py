@@ -3059,7 +3059,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
         no_eight = no_option_script or no_eight
         log(f"the game's Options: nothing of OpenSmash's there, the screen stays as it is (SSBU_MENU_LEVEL: {no_options})" if no_options else
             f"the game's Options: the shortcut \"X OpenSmash settings\" is made {place}, and no buttons (SSBU_MENU_LEVEL: {no_eight})" if no_eight else
-            f"the game's Options: OpenSmash's buttons \"Controllers\", \"Connection\" and \"Display\" are made, Display in the place of the game's Brightness, {place} (SSBU_MENU_LEVEL=1)")
+            f"the game's Options: OpenSmash's buttons \"Devices\", \"Network\" and \"Display\" are made, Display in the place of the game's Brightness, {place} (SSBU_MENU_LEVEL=1)")
         no_rooms, no_bar = no_bar or no_rooms, no_bar or unmade_bar
         log(f"the side bar: the letter stays the game's inbox (SSBU_MENU_LEVEL: {no_bar})" if no_bar else
             f"the side bar: the letter is OpenSmash's \"News\" (SSBU_MENU_LEVEL={level})")
