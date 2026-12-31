@@ -46,7 +46,7 @@ NAME, HELP = "OpenSmash", "Replays, mods, controls and more"
 BC4_UNORM = 0x1D01
 BC5_UNORM, BC7_SRGB = 0x1E01, 0x2006
 GLOW = 155                                      # the shadow's strongest value (the game's own reaches it)
-VERSION = 9                                     # (tools/mods.py makes the files again when this changes)
+VERSION = 10                                    # (tools/mods.py makes the files again when this changes)
 
 
 # ---- the picture -----------------------------------------------------------------------------------

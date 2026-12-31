@@ -234,7 +234,7 @@ VAULT_SCRIPT = "ui/script/menu/main/main_menu_layer_replay.lc"
 VAULT_LAYOUT = "ui/layout/menu/colle_popup/colle_popup/layout.arc"
 LEVELS = ("control", "row", "text", "alone", "plate", "1")   # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
 ROWS = LEVELS[2:]                               # (those with a row of our own)
-VERSION = 10                                    # (tools/mods.py makes the files again when this changes)
+VERSION = 11                                    # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
 
 # OpenSmash's entries in the row, in their order: the button's name in the game's script (which slot it is), its pane there,
