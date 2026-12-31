@@ -286,6 +286,7 @@ static void npad_state(u64 out, u32 id, u32 style) {
             buttons = 0; lx = ly = rx = ry = 0;   /* (the menu, or the shader preparation, has them; still connected) */
         }
         web_modes_pad(id, &buttons);
+        door_wait(id, &buttons, &lx, &ly);   /* (an A in the moment of a step in Options, until it is known whose tile it is) */
         door_press(id, &buttons);
         door_row(id, &buttons);   /* (our row in the game's Options > Smash, SSBU_MENU_ROWS=1) */
         door_give(id, &buttons, &lx, &ly, &rx, &ry);   /* (from a page of ours to the game's own screen behind the tile) */

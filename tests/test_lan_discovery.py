@@ -23,7 +23,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tests'))
-from test_net_client_v3 import HAVE_CLANG, SIM, Game, build, free_udp_port  # noqa: E402
+from test_net_client_v3 import FAKE_COOKIE, FAKE_IP, HAVE_CLANG, SIM, FakeLobby, Game, build, free_udp_port  # noqa: E402
+import netproto as R  # noqa: E402
 from netproto import BUILD, OTHER_BUILD, until  # noqa: E402
 
 LAN_OFF, LAN_LOOKING, LAN_NONE, LAN_FOUND, LAN_ANNOUNCING, LAN_QUIET = range(6)   # (net.h's NET_LAN_*)
@@ -157,6 +158,52 @@ class LanDiscovery(unittest.TestCase):
         self.assertEqual(p[61:93].rstrip(b'\0'), b'lanroom')
         self.assertEqual(p[93:125].rstrip(b'\0'), b'Beaconer')
         self.assertEqual(at[0], '127.0.0.1')
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'reads /proc')
+    def test_no_socket_beyond_the_relays_address(self):
+        """SSBU_NET_BIND: every socket the hosting game keeps is on that address, the announcement's too. Unbound, that one was on 0.0.0.0."""
+        def addresses(pid):
+            inodes = set()
+            for fd in os.listdir(f'/proc/{pid}/fd'):
+                try:
+                    inodes.add(os.readlink(f'/proc/{pid}/fd/{fd}'))
+                except OSError:
+                    pass
+            rows = [line.split() for line in Path(f'/proc/{pid}/net/udp').read_text().splitlines()[1:]]
+            return sorted(socket.inet_ntoa(struct.pack('=I', int(r[1].split(':')[0], 16))) for r in rows if f'socket:[{r[9]}]' in inodes)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.bind(('127.0.0.1', self.lan_port))
+            s.settimeout(5)
+            for at in ('127.0.0.1', '127.0.0.2'):
+                with self.subTest(at):
+                    port = free_udp_port()
+                    h = self.game(room='bound', name='Bound', SSBU_NET_HOST=1, SSBU_NET_PORT=port, SSBU_NET_BIND=at, SSBU_NET_LAN_PORT=self.lan_port)
+                    h.ask('join 0')   # (the network starts at its first use)
+                    while True:   # (its announcement has gone out: it is sent from the relay's address)
+                        p, came = s.recvfrom(2048)
+                        if struct.unpack('>H', p[14:16])[0] == port:
+                            break
+                    self.assertEqual(came[0], at)
+                    self.assertTrue(until(lambda: len(addresses(h.p.pid)) == 3, 5), addresses(h.p.pid))   # (the relay, its client, the announcement)
+                    self.assertEqual({a for a in addresses(h.p.pid)} - {at, '127.0.0.1'}, set())
+
+    def test_a_lobby_on_this_pc_says_nothing_of_a_router(self):
+        """The lobby sees the game's own port, as no router is between: that is no word about the router. Behind one (a simulated one) it is, as ever."""
+        for more, says, says_not in (({}, 'the lobby is on this PC: no router between', 'your router'), ({'SSBU_NET_TEST_NAT': 1}, "your router keeps this game's port", 'no router')):
+            with self.subTest(more):
+                lobby = FakeLobby()
+                self.addCleanup(lobby.close)
+                g = self.game(lobby.address, room='here', name='Near', **more)
+                g.send('join 5')
+                join, at = lobby.next(R.JOIN)
+                lobby.s.sendto(b'SN' + bytes((2, R.WELCOME)) + join[4:12] + struct.pack('>IQB', FAKE_IP, FAKE_COOKIE, 3) + b'\0', at)
+                for _ in range(3):
+                    ping, at = lobby.next(R.PING)
+                    lobby.s.sendto(b'SN' + bytes((2, R.PONG)) + ping[12:20] + struct.pack('>HHB', 1, 0, 0) + bytes(4) + b'NA'
+                                   + struct.pack('>HHH', at[1], 0, 0), at)
+                self.assertTrue(until(lambda: any(says in line for line in g.log), 5), ''.join(g.log))
+                self.assertEqual(sum(says in line for line in g.log), 1)
+                self.assertFalse(any(says_not in line for line in g.log), ''.join(g.log))
 
     def test_next_host_after_the_first_leaves(self):
         first = self.host(name='First')

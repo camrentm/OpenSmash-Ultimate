@@ -19,15 +19,17 @@
  * the row has. 17, 18, 19, 21 and 24 are buttons, there while they are
  * the picked one, the last three on tiles of the game's own (Controls, Display, Online), so there A can be the game's too: door_give; 20 is a shortcut in
  * Options, made where those tiles can't be ours: it is there for as long as that screen is, so X is
- * taken for it and A stays the game's, whose own buttons are picked with it. 22 is the letter in the side bar, which the game's program runs:
+ * taken for it and A stays the game's, whose own buttons are picked with it. 29 is for a picture that is there as long as the six tiles are
+ * (no tool makes it yet): door_wait knows the screen by it, and does without. 22 is the letter in the side bar, which the game's program runs:
  * whether it stays drawn as picked once the bar is closed is not known, so it counts only beside 23, drawn while the bar is open. Then
  * nothing else of ours counts, as the menu behind the bar is still drawn, the picture of its last picked button too. B, and everything
  * else, stays the game's. In the game's own row nothing is taken. Under "text" our row has the game's pictures and no sign, so A goes to the game, whose
  * call for the shop opens the pages. */
 #pragma once
 const unsigned char door_sign[16] = {0xC0, 0xE7, 0xB4, 0x1D, 0x9E, 0xA3, 0x01};   /* (tools/menu_button.py SIGN) */
-extern u64 gfx_door_seen[29];      /* gpu_texture.c, by sign: frames shown + 1 when its picture was last used for a draw; 0 never */
+extern u64 gfx_door_seen[30];      /* gpu_texture.c, by sign: frames shown + 1 when its picture was last used for a draw; 0 never */
 extern u64 gfx_stat_presented;
+u64 rt_now_ns(void);
 void menu_request_open_at(int at); /* gpu_menu.c */
 int menu_blocks_input(void);
 int menu_game_screen(void);
@@ -36,7 +38,8 @@ enum { DOOR_ENTRY = 9, DOOR_ENTRIES = 7,     /* (the sign of entry n is DOOR_ENT
        DOOR_BAR_LETTER = 22, DOOR_BAR = 23,  /* (tools/menu_level.py BAR_SIGN, BAR_OPEN_SIGN) */
        DOOR_FPS = 25, DOOR_FPS_ASKS = 28,    /* (door_row: tools/menu_level.py FPS_SIGNS, FPS_ASK_SIGN) */
        DOOR_TILE = 8,                        /* (the entries from here on are those of the game's own tiles in Options) */
-       DOOR_COUNT = 29 };                    /* (gpu_texture.h DOOR_SIGNS) */
+       DOOR_TILES = 29,                      /* (door_wait: the six tiles are on the screen) */
+       DOOR_COUNT = 30 };                    /* (gpu_texture.h DOOR_SIGNS) */
 /* The places in the game's own screens: sign, the entry whose page it opens (1 to 7 the row's, 8 Display, 9 Controllers, 10 Connection), the button of the pad that does, the place's name for
  * the log (tools/menu_level.py VAULT_SIGN, ONLINE_SIGN, OPTION_TILES, OPTIONS_SIGN, BAR_SIGN). The Options screen has no use for X: its script asks for
  * A, B, the directions and the key of the help sign, which says Y. */
@@ -96,6 +99,134 @@ static int door_level(void) {      /* SSBU_MENU_LEVEL is one of its six */
 
 /* The tile whose A is the game's now, by its sign (door_give); 0 none. */
 static u32 door_given;
+
+/* An A that comes with the cursor's step in Options. What is drawn is known some frames late, so for a moment after a step nobody here can say
+ * whose tile is picked: an A in the same moment as the arrow opened the game's Brightness screen in 4 of 5 tries, our page came in 7 of 7 with 20 to
+ * 200 ms between (Windows, Direct3D 11). So that A is held back, and pressed anew for whoever has the tile once that is known: at once when the sign
+ * of another tile of ours comes, else STEP_FRAMES shown and STEP_MS after the step. It needs both: 240 pictures a second are only 60 looks at the pad,
+ * and a slow PC's pictures come later than its clock says. door_press runs after this and sees an A like any other. It is down for
+ * PRESS_MS at least, so a tap shorter than the wait is not lost, and what is still held then goes on as the same press.
+ *
+ * Meanwhile the cursor must stay: a direction held so long that the game may be repeating it is taken off the pads, and so is all that is newly pressed,
+ * until it is let go. A direction pressed just now stays, or the game might never see it. (That the game does not repeat within STEP_MS is a guess: if
+ * it did, the cursor would go one tile too far.) A second A within the wait is part of the first.
+ *
+ * Only while the tiles are known to be there and the launcher has pages. The sign DOOR_TILES says it. Without that sign: from the first tile of ours
+ * that was seen picked until a button goes to the game that may lead away (any but the directions). So the first step of a visit that begins on
+ * a tile of the game's is not covered then. door_give's own A comes after all this and is never seen here. */
+enum { STEP_FRAMES = 7, STEP_MS = 110,        /* (three frames late, door_drawn's three more in which the last tile's sign still counts, and one) */
+       WAIT_MOST_MS = 500, PRESS_FRAMES = 3, PRESS_MS = 50, STICK_STEP = 8192 };
+static int tiles_known, tiles_left;           /* (without DOOR_TILES: they are there; a button went to the game since, and a sign still counts) */
+
+static u32 door_tiles_drawn(void) {           /* a bit for each sign of a tile */
+    u32 drawn = 0;
+    for (u32 i = 0; i < DOOR_PLACES; i++)
+        if (door_places[i].entry >= DOOR_TILE && door_drawn(door_places[i].sign)) drawn |= 1u << door_places[i].sign;
+    return drawn;
+}
+
+static void door_tiles_leave(void) { tiles_known = 0; tiles_left = 1; }
+
+static int door_tiles_up(void) {              /* 0, 1, or 2 by the screen's own sign */
+    static int told;
+    const int own = door_drawn(DOOR_TILES);
+    const u32 drawn = door_tiles_drawn();
+    told |= own;
+    if (door_given) door_tiles_leave();
+    for (u32 s = 0; s < 19 && tiles_known; s++)   /* (the main menu, our row, Online > Smash or the Vault) */
+        if (door_drawn(s)) tiles_known = 0;
+    if (!drawn) tiles_left = 0;
+    else if (!tiles_left) tiles_known = 1;
+    if (door_drawn(DOOR_BAR)) return 0;
+    return told ? own * 2 : tiles_known;
+}
+
+static struct { u64 frame, ms; u32 drawn; int any, clean; } step;   /* (the cursor's last: the signs that counted then; clean: the one before had settled) */
+static int door_settled(u64 ms) { return !step.any || (gfx_stat_presented - step.frame >= STEP_FRAMES && ms - step.ms >= STEP_MS); }
+static void door_step(u64 ms) {
+    step.clean = door_settled(ms);
+    step.any = 1;
+    step.frame = gfx_stat_presented;
+    step.ms = ms;
+    step.drawn = door_tiles_drawn();
+}
+static int door_grew(i32 now, i32 was) { return now && (now > 0 ? now > was : now < was); }
+
+static void door_wait(u32 id, u64 *buttons, i32 *lx, i32 *ly) {
+    enum { NONE, WAITS, GIVES };
+    static struct { u64 was, off, since; i32 x, y; int stick_off, moves; } pads[8];   /* (off: not the game's until let go; since: a direction is held) */
+    static int on = -1, phase, was_up;
+    static u32 owner;
+    static u64 asked, given, given_frame;
+    const u64 A = 1ull << B_A, DIRS = 15ull << B_LEFT;    /* (left, up, right, down) */
+    if (on < 0) {
+        const char *e = getenv("SSBU_SHOP_MENU");
+        on = e && *e == '1' && door_level();
+    }
+    if (!on || id >= 8) return;
+    const u64 ms = rt_now_ns() / 1000000;
+    if (menu_blocks_input()) {   /* (a page or the menu has the pads: what waited is dropped) */
+        phase = NONE;
+        memset(pads, 0, sizeof pads);
+        return;
+    }
+    const int up = door_tiles_up();
+    if (up == 2 && !was_up) door_step(ms);   /* (the screen has just come: its picked tile is as new as after a step) */
+    was_up = up;
+
+    const u64 fresh = *buttons & ~pads[id].was;
+    const i32 x = *lx / STICK_STEP, y = *ly / STICK_STEP;
+    const int centred = !pads[id].x && !pads[id].y;
+    int push = door_grew(x, pads[id].x) || door_grew(y, pads[id].y);   /* (each quarter further is a step: which of them is the game's is not known) */
+    pads[id].was = *buttons;
+    pads[id].x = x; pads[id].y = y;
+    pads[id].off &= *buttons;
+    if (!x && !y) pads[id].stick_off = 0;
+    if (phase && id != owner && ms - asked > 4 * WAIT_MOST_MS) phase = NONE;   /* (the pad that asked is gone) */
+    if (phase) {
+        pads[id].off |= fresh;
+        if (push && centred) pads[id].stick_off = 1;
+    }
+    if (pads[id].stick_off) push = 0;
+    if ((fresh & ~pads[id].off & DIRS) || push) door_step(ms);
+    const int moves = (*buttons & ~pads[id].off & DIRS) || (!pads[id].stick_off && (x || y));
+    if (moves && !pads[id].moves) pads[id].since = ms;
+    pads[id].moves = moves;
+
+    const int asks = !phase && fresh & A && up && !door_given && pages_here();
+    if (!phase && fresh & ~(DIRS | A)) door_tiles_leave();
+    if (asks || phase)
+        for (int i = 0; i < 8; i++) {   /* (a direction the game may be repeating) */
+            if (!pads[i].moves || ms - pads[i].since < STEP_MS) continue;
+            pads[i].off |= pads[i].was & DIRS;
+            pads[i].stick_off = 1;
+            pads[i].moves = 0;
+            if (asks) door_step(ms);
+        }
+    int entry = 0;
+    if (asks && !door_settled(ms)) { phase = WAITS; owner = id; asked = ms; }
+    else if (!phase && fresh & A && !door_picked(3, &entry)) door_tiles_leave();
+    if (phase == WAITS && id == owner) {
+        const u32 sign = door_picked(3, &entry);
+        const int ours = entry >= DOOR_TILE, came = ours && step.clean && !(step.drawn >> sign & 1);
+        if (came || door_settled(ms) || ms - asked >= WAIT_MOST_MS) {
+            phase = GIVES;
+            given = ms;
+            given_frame = gfx_stat_presented;
+            fprintf(stderr, "[menu] Options: A came with a step of the cursor and waited %u ms: the tile is %s\n", (unsigned)(ms - asked), ours ? "ours" : "the game's");
+            if (!ours) door_tiles_leave();
+        }
+    } else if (phase == GIVES && id == owner && gfx_stat_presented - given_frame >= PRESS_FRAMES && ms - given >= PRESS_MS) phase = NONE;
+    if (phase == GIVES) {   /* (no direction beside the press, nor on the screen it opens) */
+        pads[id].off |= *buttons & DIRS;
+        if (x || y) pads[id].stick_off = 1;
+        pads[id].moves = 0;
+    }
+    *buttons &= ~pads[id].off;
+    if (pads[id].stick_off) *lx = *ly = 0;
+    if (phase == WAITS && id == owner) *buttons &= ~A;
+    if (phase == GIVES && id == owner) *buttons |= A;
+}
 
 static void door_press(u32 id, u64 *buttons) {
     static int on = -1, level;

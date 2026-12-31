@@ -130,6 +130,27 @@ int menu_lobby_refused(void)
     return 1;
 }
 
+/* The game's Online failed (2306) in a game that is in a private room, or was started for one. Such a room is a relay of UDP alone, in the host's game: no
+ * game server answers there (hle_online.c), and there would be nobody to meet. So that is said, and where to go; 0: a lobby's, or no network. */
+int menu_private_room(void)
+{
+    static const char SAYS[] = "This game was started for a private room, so Online stays closed. You meet under Rooms (Local Wireless) in the side bar.";
+    char t[480];
+    if (net_lobby() || (!net_private_play() && !net_protocol_spoken()))
+        return 0;
+    if (!ui_locale_initialized) ui_locale_load(display_ini_path());
+    const char *says = ui_text(SAYS), *room = ui_text("Private room");
+    if (!strcmp(says, SAYS) && strcmp(room, "Private room")) /* (a language that has no such line yet: two of the launcher's, which each of them has) */
+    {
+        snprintf(t, sizeof t, "%s\n%s", room,
+                 net_private_play() == 1 ? ui_text("In the game: Local Wireless > Create a Room.") : ui_text("In the game: Local Wireless > Rooms List."));
+        says = t;
+    }
+    toast_for(says, 8000);
+    fprintf(stderr, "[net] said on screen: a private room, so Online stays closed\n");
+    return 1;
+}
+
 static void copy_room_code(void)
 {
     char code[12];
@@ -168,7 +189,10 @@ static void private_play_notices(void)
         if (!copied && net_share_code(code))
         {
             copied = 1;
-            copy_room_code();
+            if (net_room_here()) /* (a room on this PC alone, for a test: its code is of no use to anyone, and the clipboard is the player's) */
+                fprintf(stderr, "[net] the room is open to this PC only: its code is not copied by itself\n");
+            else
+                copy_room_code();
         }
         else if (state == NET_JOIN_REFUSED && !said)
         { /* (the port in use: another game hosts already; once, only a new start of the game helps) */

@@ -120,6 +120,7 @@ The game's own **Online** menu works with OpenSmash's game server, which runs in
 | What you see | What to check |
 | :--- | :--- |
 | An error as soon as you choose **Online** | Start the game with `OpenSmash.exe`, not the launcher's Offline lobby setting, and check that the overlay (<kbd>F1</kbd>) says `Online`. |
+| **This game was started for a private room, so Online stays closed** | Nothing is wrong. A [private room](#private-room) has no game server, so the game's Online has nothing to reach. Your friends are under **Rooms** (**Local Wireless**). To play Online, start the game without Host or Join. |
 | An error code starting with **2306** | The game can't reach the game server. The lobby in `online_server.txt` has none (port 39420, or a lobby that runs without one), or something blocks TCP to it. |
 | Quickplay keeps waiting | Nobody with your lobby code is searching right now. Find players on the [OpenSmash-Ultimate Discord](https://discord.gg/pkgyYGf3YB). |
 | "The connection was interrupted due to excessive inactivity" or "... self-destructs" | The game's own Online rules: a player who stands still or falls off too often is sent back to the menu. |
@@ -344,8 +345,8 @@ The public lobby's game server log names players by name, player ID and account 
 | `SSBU_NET_PORT` | The relay's port. Default `39420`. |
 | `SSBU_NET_UPNP=0` | Don't ask the router to open the port. |
 | `SSBU_ONLINE_STUN=<host:port>` or `off` | When the router opens no port, the hosting game asks this STUN server (default `stun.l.google.com:19302`) how its relay looks from outside, and gives a room code for that address: it works with routers that keep the mapping for everyone. `off`: no STUN. |
-| `OPENSMASH_ROOM_LOCAL=1` | For the launcher, to try Host and Join on one PC: its room listens on `127.0.0.1` alone (`SSBU_NET_BIND`), the router is not asked (`SSBU_NET_UPNP=0`) and the clipboard is left alone. |
-| `SSBU_NET_BIND` | Limit which address the built-in relay listens on; used by local tests. A relay on `127.0.0.1` announces its room to this PC's loopback only. |
+| `OPENSMASH_ROOM_LOCAL=1` | For the launcher, to try Host and Join on one PC: its room listens on `127.0.0.1` alone (`SSBU_NET_BIND`), the router is not asked (`SSBU_NET_UPNP=0`) and the clipboard is left alone, by the launcher and by the game. |
+| `SSBU_NET_BIND` | Limit which address the built-in relay listens on; used by local tests. The room is announced from that address too. A relay on `127.0.0.1` announces its room to this PC's loopback only, and its code is not copied by itself (**Online → Copy room code** still copies it). |
 | `SSBU_NET_LAN=0` | Hosting, don't announce the room on the local network. |
 | `SSBU_NET_LAN_PORT`, `SSBU_NET_LAN_TEST=1` | Local tests: the announcements' port (default `39501`), and announcements to `127.0.0.1` only, the looking game listening there. |
 | `SSBU_NET_DIRECT=0` | Online, send all traffic through the lobby. `OpenSmash.exe` sets it when `online_direct.txt` says `off`. |

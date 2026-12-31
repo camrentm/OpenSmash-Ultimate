@@ -2515,6 +2515,9 @@ static LanHost lan_hosts[LAN_HOSTS];
 static int nlan_hosts;
 static u64 lan_started;            /* (client thread) the listener's start */
 
+static struct in_addr relay_bind;    /* (hosting) SSBU_NET_BIND's address; 0: every one */
+int net_room_here(void) { return hosting && ntohl(relay_bind.s_addr) >> 24 == 127; }
+
 static void lan_options(SOCKET s) {
 #ifdef _WIN32
     int ttl = 1, loop = 1;
@@ -2525,10 +2528,11 @@ static void lan_options(SOCKET s) {
     setsockopt(s, SOL_SOCKET, SO_BROADCAST, (const char *)&yes, sizeof yes);
     setsockopt(s, IPPROTO_IP, IP_MULTICAST_TTL, (const char *)&ttl, sizeof ttl);
     setsockopt(s, IPPROTO_IP, IP_MULTICAST_LOOP, (const char *)&loop, sizeof loop);
+    if (lan_test) return;
     u32 out = outbound_address();   /* (the network the PC goes out on, not a VPN's or a virtual machine's adapter) */
-    if (out && !lan_test) {
+    if (out || relay_bind.s_addr) {
         struct in_addr a;
-        a.s_addr = htonl(out);
+        a.s_addr = relay_bind.s_addr ? relay_bind.s_addr : htonl(out);
         setsockopt(s, IPPROTO_IP, IP_MULTICAST_IF, (const char *)&a, sizeof a);
     }
 }
@@ -2557,6 +2561,17 @@ static DWORD WINAPI lan_beacon_thread(LPVOID unused) {   /* (hosting) */
     SetThreadDescription(GetCurrentThread(), L"netplay lan beacon");
     SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (s == INVALID_SOCKET) return 0;
+    struct sockaddr_in from;   /* (the relay's own address: without a bind the system gives the socket every address of the PC) */
+    memset(&from, 0, sizeof from);
+    from.sin_family = AF_INET;
+    from.sin_addr = relay_bind;
+    if (lan_test && !from.sin_addr.s_addr) from.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (from.sin_addr.s_addr && bind(s, (struct sockaddr *)&from, sizeof from)) {
+        fprintf(stderr, "[net] lan: cannot announce the room from the relay's address: players here join with the room code or address\n");
+        InterlockedExchange(&lan_state, NET_LAN_QUIET);
+        closesocket(s);
+        return 0;
+    }
     lan_options(s);
     struct sockaddr_in to[2];
     memset(to, 0, sizeof to);
@@ -2924,7 +2939,9 @@ static DWORD WINAPI client_thread(LPVOID unused) {
                     InterlockedExchange(&seen_probe, get16(buf + 25));
                     InterlockedExchange(&probe_port, get16(buf + 27));
                     int now_kind = my_nat();
-                    if (now_kind != was && now_kind != NAT_UNKNOWN && lobby) {
+                    if (now_kind != was && now_kind != NAT_UNKNOWN && lobby && bound_loopback && !test_nat) {   /* (nothing learnt about a router) */
+                        if (was == NAT_UNKNOWN) fprintf(stderr, "[net] the lobby is on this PC: no router between (UDP port %u)\n", local_port);
+                    } else if (now_kind != was && now_kind != NAT_UNKNOWN && lobby) {
                         static const char *const said[] = {"", "keeps this game's port", "maps this game to one outside port for every destination",
                                                            "changes ports for each destination, in turn (sequential symmetric NAT: the other player guesses the next)",
                                                            "changes ports for each destination (symmetric NAT: direct paths need UPnP or NAT-PMP on in the router)"};
@@ -3002,7 +3019,8 @@ static void start(void) {
             a.sin_port = htons(port);
             const char *only = getenv("SSBU_NET_BIND");   /* (an address to listen on alone, e.g. 127.0.0.1 for tests) */
             if (only && *only) inet_pton(AF_INET, only, &a.sin_addr);
-            if (ntohl(a.sin_addr.s_addr) >> 24 == 127) lan_test = 1;   /* (a relay on loopback: announced to this PC's loopback only) */
+            relay_bind = a.sin_addr;
+            if (net_room_here()) lan_test = 1;   /* (a relay on loopback: announced to this PC's loopback only) */
             if (relay_sock == INVALID_SOCKET || bind(relay_sock, (struct sockaddr *)&a, sizeof a)) {
                 snprintf(no_port, sizeof no_port, "cannot use port %u for the relay (in use?)", port);
                 fprintf(stderr, "[net] %s\n", no_port);

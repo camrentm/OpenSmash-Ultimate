@@ -54,6 +54,7 @@
  *                  held: "press GIVEN" (1: the game got the press)
  *   reads N        N frames, each a present with those signs drawn and the pad read once with nothing held: "reads KEYS LEVEL TIMES" (KEYS: the
  *                  buttons the game got in any of them, hex; LEVEL: Show FPS, 0, 1, 2; TIMES: in how many of them it got A)
+ *   online         the game's Online failed (hle_env.c, 2306): "online 1" if it was said that this is a private room, else "online 0"
  *   f1             F1 pressed: the overlay's switch turned, then a frame: "ok"
  *   shop           the game asks for the shop (hle_applet.c), then a frame: "ok"
  *   fade SECS FPS  presents for that long, FPS a second by a clock of their own: "fade N", then N lines "MS UP BLOCKS DARK
@@ -149,7 +150,7 @@ void display_set_pacing(Pacing pacing) { (void)pacing; }
 void display_set_hide_cursor(int on) { (void)on; }
 void display_set_latency(int frames) { (void)frames; }
 int display_runahead(void) { return 0; }                     /* (run-ahead: gpu_display.c, hle_rb_core.c) */
-int display_clipboard_copy(const char *text) { (void)text; return 0; }
+int display_clipboard_copy(const char *text) { fprintf(stderr, "[test] copied %s\n", text); return 0; }   /* (never the real one; the log says so) */
 void display_set_runahead(int frames) { (void)frames; }
 static int frame_rate_saved = 60, motion_saved;                /* (frame rate and motion between frames: gpu_display.c) */
 int display_frame_rate(void) { return frame_rate_saved; }
@@ -577,9 +578,12 @@ int main(int argc, char **argv) {
             const char *key = line[5] && line[6] ? strchr(KEYS, line[6]) : NULL;
             u64 b = 1ull << (key ? (unsigned)(key - KEYS) : (unsigned)B_A), was = b, none = 0;
             sign_drawn();
+            i32 stick[2] = {0};
             if (menu_blocks_input()) b = 0;
+            door_wait(0, &b, &stick[0], &stick[1]);
             door_press(0, &b);
             frame();
+            door_wait(0, &none, &stick[0], &stick[1]);
             door_press(0, &none);
             say("press %d", b == was);
         }
@@ -592,6 +596,7 @@ int main(int argc, char **argv) {
                 gfx_stat_presented++;
                 if (signs >= 0 && signs < DOOR_COUNT) gfx_door_seen[signs] = gfx_stat_presented + 1;
                 if (sign_beside >= 0 && sign_beside < DOOR_COUNT) gfx_door_seen[sign_beside] = gfx_stat_presented + 1;
+                door_wait(0, &b, &stick[0], &stick[1]);
                 door_press(0, &b);
                 door_row(0, &b);
                 door_give(0, &b, &stick[0], &stick[1], &stick[2], &stick[3]);
@@ -661,6 +666,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(what, "text")) say("text %d", menu_window_text((unsigned)atoi(line + 4)));
         else if (!strcmp(what, "mouseup")) say("mouseup %d", menu_mouse_up());
         else if (!strcmp(what, "refused")) say("refused %d", menu_lobby_refused());
+        else if (!strcmp(what, "online")) say("online %d", menu_private_room());
         else if (!strcmp(what, "old")) say("old %d", menu_too_old());
         else if (!strcmp(what, "present")) { menu_visible(); say("ok"); }   /* (as every present asks: private_play_notices) */
         else if (!strcmp(what, "mouse")) {

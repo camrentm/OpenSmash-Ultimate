@@ -251,6 +251,7 @@ enum {{ B_A = 0, B_X = 2, B_LEFT = 12, B_RIGHT = 14, PAGES_AT_BUTTON = 1, PAGES_
 {hid}
 u64 gfx_door_guest[DOOR_SIGNS], gfx_door_seen[DOOR_SIGNS], gfx_stat_presented;
 u32 gfx_door_signs;
+u64 rt_now_ns(void) {{ return 0; }}
 static int opened, at;
 void menu_request_open_at(int what) {{ opened++; at = what; }}
 int menu_fps_level(void) {{ return -1; }}
@@ -270,9 +271,9 @@ static u64 frame(const u64 *drawn, u64 buttons) {{
 int main(void) {{
     static const u8 blocks[31][16] = {{{blocks}}};
     assert(DOOR_COUNT == DOOR_SIGNS);
-    for (int n = 0; n < 29; n++) assert(door_sign_number(blocks[n]) == n);
+    for (int n = 0; n < 30; n++) assert(door_sign_number(blocks[n]) == n);
     u8 other[16]; memcpy(other, blocks[3], 16); other[12] = 1;
-    assert(door_sign_number(blocks[29]) == -1 && door_sign_number(other) == -1);
+    assert(door_sign_number(blocks[30]) == -1 && door_sign_number(other) == -1);
     texture_door_used(0); assert(!gfx_door_seen[0]);
     texture_door_read(0x1000, 0); assert(gfx_door_signs == 1);
     if (!getenv("SSBU_MENU_LEVEL")) {{   /* (as ever: the press is ours while the button is the picked one) */

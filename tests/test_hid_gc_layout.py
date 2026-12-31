@@ -68,6 +68,7 @@ static int bench_on(void) { return 0; }
 static int bench_pads(void) { return 0; }
 static u64 bench_buttons(i32*x,i32*y) { (void)x;(void)y;return 0; }
 void vi_lat_poll(u64 b) { (void)b; }   /* (ipc_vi.c's SSBU_LAT_TRACE: off) */
+static void door_wait(u32 id,u64*b,i32*lx,i32*ly) { (void)id;(void)b;(void)lx;(void)ly; }   /* (an A in the moment of a step in Options: off) */
 static void door_press(u32 id,u64*b) { (void)id;(void)b; }   /* (SSBU_SHOP_MENU's A on the main menu: off) */
 static void door_row(u32 id,u64*b) { (void)id;(void)b; }     /* (SSBU_MENU_ROWS, our row in the game's Options: off) */
 static void door_give(u32 id,u64*b,i32*lx,i32*ly,i32*rx,i32*ry) { (void)id;(void)b;(void)lx;(void)ly;(void)rx;(void)ry; }     /* (a page of ours that leads to a screen of the game's: none) */

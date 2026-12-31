@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 sys.path.insert(0, str(ROOT / 'tests'))
 import cc  # noqa: E402
+import localization as L  # noqa: E402
 import netproto as R  # noqa: E402
 from netproto import BUILD, HAVE_LOBBY, NO_LOBBY, OTHER_BUILD, mods, need_lobby, until  # noqa: E402
 from test_net_client_v3 import FAKE_COOKIE, FAKE_IP, HAVE_CLANG, SIM, FakeLobby, Server, V2OnlyLobby, V3Player, free_udp_port  # noqa: E402
@@ -1275,6 +1276,59 @@ class Version(MenuTest):
                     self.assertTrue(until(lambda: m.ok('present') or said.append(m.toast()) or 'cannot' in said[-1], 5), said)
                     self.assertEqual(said[-1], f'cannot use port {taken} for the relay (in use?)')
                     self.assertFalse(until(lambda: m.ok('present') or m.toast(), 1))
+
+    def test_online_in_a_private_room(self):
+        """The game's Online fails there (2306), as a room is a relay of UDP alone: said so, with where to meet, not as a server that broke."""
+        port = free_udp_port()
+        host = self.menu(None, SSBU_PRIVATE_PLAY='host', SSBU_NET_PORT=port, SSBU_NET_BIND='127.0.0.1')
+        self.assertEqual(host.net(), (2, 2, 0))
+        with self.assertRaises(ConnectionRefusedError):   # (why: Online's login is a TCP connection to the relay's port, hle_online.c)
+            socket.create_connection(('127.0.0.1', port), 3)
+        says = 'This game was started for a private room, so Online stays closed. You meet under Rooms (Local Wireless) in the side bar.'
+        self.assertEqual((host.ask('online'), host.toast()), ('online 1', says))
+        guest = self.menu(None, SSBU_PRIVATE_PLAY=f'127.0.0.1:{port}', name='Guest')
+        self.assertEqual(guest.net(), (2, 2, 0))
+        self.assertEqual((guest.ask('online'), guest.toast()), ('online 1', says))
+        plain = self.menu(f'127.0.0.1:{port}', name='Third')   # (joined by the settings' own server: a private room too)
+        self.assertEqual(plain.net(), (2, 2, 0))
+        self.assertEqual(plain.ask('online'), 'online 1')
+        self.assertEqual(self.menu().ask('online'), 'online 0')   # (offline: the server's words, as ever)
+        words = dict(L.load_catalogs())
+        for code in ('de', 'es', 'fr', 'ja', 'ko', 'zh-CN'):   # (never English where the launcher speaks another language)
+            with self.subTest(code):
+                m = self.menu(None, SSBU_PRIVATE_PLAY=f'127.0.0.1:{port}', SSBU_UI_LANGUAGE=code)
+                m.ask('online')
+                t = words[code]['messages']
+                self.assertEqual(m.toast(), t.get(says) or t['Private room'] + '/' + t['In the game: Local Wireless > Rooms List.'])
+
+    def test_online_with_a_lobby(self):
+        """A lobby has a game server: that it does not answer stays the server's fault, also where Join led to it."""
+        lobby = FakeLobby()
+        self.fakes.append(lobby)
+        m = self.menu(None, SSBU_PRIVATE_PLAY=lobby.address)
+        m.ask('net 0')
+        join, at = lobby.next(R.JOIN)
+        lobby.s.sendto(b'SN' + bytes((2, R.WELCOME)) + join[4:12] + struct.pack('>IQB', FAKE_IP, FAKE_COOKIE, 3) + b'\0', at)
+        self.assertEqual(m.net()[2], 1)
+        self.assertEqual((m.ask('online'), m.toast()), ('online 0', ''))
+        env = (ROOT / 'runtime/hle_env.c').read_text(encoding='utf-8')   # (what asks: not built here)
+        self.assertLess(env.index('menu_lobby_refused()) return;'), env.index('if (category == 2306 && menu_private_room()) return;'))
+        self.assertLess(env.index('if (category == 2306 && menu_private_room()) return;'), env.index("the game server didn't answer (error"))
+
+    def test_the_room_code_is_copied_by_itself(self):
+        """Hosting copies the code, once; not that of a room that listens on this PC alone (the test stand-in never touches the real clipboard)."""
+        def copied(m):
+            return [line for line in m.log if line.startswith('[test] copied ')]
+        for more, times in (({'SSBU_NET_LAN': '0'}, 1), ({'SSBU_NET_BIND': '127.0.0.1'}, 0), ({'SSBU_NET_BIND': '127.0.0.2'}, 0)):
+            with self.subTest(more):
+                m = self.menu(None, SSBU_PRIVATE_PLAY='host', SSBU_NET_PORT=free_udp_port(), **more)
+                m.ask('net 5')
+                said = 'room is open to this PC only'
+                until(lambda: m.ok('present') or copied(m) or any(said in line for line in m.log), 5)
+                for _ in range(3):
+                    time.sleep(0.3)
+                    m.ok('present')
+                self.assertEqual((len(copied(m)), sum(said in line for line in m.log)), (times, 1 - times), ''.join(m.log))
 
     def test_hosting_stays_2(self):
         port = free_udp_port()

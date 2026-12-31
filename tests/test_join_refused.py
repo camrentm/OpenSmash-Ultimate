@@ -36,6 +36,7 @@ static int net_unreachable(void) { return 0; }
 static int net_private_play(void) { return 2; }   /* (Join) */
 static int net_share_code(char *code) { (void)code; return 0; }
 static void copy_room_code(void) {}
+static int net_room_here(void) { return 0; }
 static int game_fight_on(void) { return 0; }
 static int game_fight_stale(void) { return 0; }
 static const char *display_ini_path(void) { return ""; }
