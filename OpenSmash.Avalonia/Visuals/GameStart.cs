@@ -108,7 +108,7 @@ public sealed partial class ClassicSurface
             PopFade(g, st);
         }
         // (a way out from the first second: a start that hangs would keep the launcher, and one pressed by mistake is not waited for)
-        if (on && come >= 1 && StartingGame && StartCanStop && !StartStopping && !StartWaits)
+        if (on && come >= 1 && StartingGame && StartCanStop && !StartStopping && !StartWaits && !Covers)   // (Covers: in the game's place between two games, where a game has no Cancel)
         {
             float w = 190 * s, h = 46 * s, x = cx - w / 2, y = Math.Min(H - h - 26 * s, cy + r + 160 * s);
             AddHit("play:stop", x, y, w, h);

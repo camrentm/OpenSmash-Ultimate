@@ -28,7 +28,13 @@ public sealed partial class MainWindow
     // The main menu's OpenSmash button is made by the mods' step before a start (tools/mods.py menu_button), under the switch the game
     // opens the pages from it with. Whoever set that switch themselves keeps it.
     static readonly string? ShopAsked = Environment.GetEnvironmentVariable("SSBU_SHOP_MENU");
-    void ShopButton() { if (string.IsNullOrEmpty(ShopAsked)) Environment.SetEnvironmentVariable("SSBU_SHOP_MENU", OneProgram ? "1" : null); }
+    static readonly string? LevelAsked = Environment.GetEnvironmentVariable("SSBU_MENU_LEVEL");
+    void ShopButton()
+    {
+        if (string.IsNullOrEmpty(ShopAsked)) Environment.SetEnvironmentVariable("SSBU_SHOP_MENU", OneProgram ? "1" : null);
+        // (the button's own row of the game's buttons, tools/menu_level.py: where it can't be made the button opens the pages as before)
+        if (string.IsNullOrEmpty(LevelAsked)) Environment.SetEnvironmentVariable("SSBU_MENU_LEVEL", OneProgram ? "1" : null);
+    }
 
     IReadOnlyDictionary<string, string>? WithPages(IReadOnlyDictionary<string, string>? environment)
     {

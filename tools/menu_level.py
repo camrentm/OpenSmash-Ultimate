@@ -584,7 +584,11 @@ class Layout:
                 continue
             body = bytearray(24 * len(new))
             for k, n in enumerate(new):
-                set_name(body, 24 * k, n, 24)
+                # (a group's names fill their 24 bytes with no closing zero: the game's own set_menu_preview_spirits is 24 long,
+                # which set_name, made for names that end in one, refuses)
+                if len(n.encode()) > 24:
+                    raise Error(f"name too long for a group: {n}")
+                body[24 * k:24 * k + 24] = n.encode().ljust(24, b"\0")
             struct.pack_into("<H", s, count_at, len(new))
             self.secs[i] = sized(s[:at] + body + s[at + 24 * len(names):])
 

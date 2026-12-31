@@ -539,7 +539,7 @@ public sealed partial class ClassicSurface : Control
     {
         if(_board!=null&&id is not ("close" or "min" or "max")){Choose(id,ActivateBoard);return;}   // (PadBoard.cs)
         if(_folders!=null&&id is not ("close" or "min" or "max")){ActivateFolder(id);return;}   // (FolderBoard.cs)
-        if(StartingGame&&!HasPrompt&&(StartWaits||id!="play:stop")&&id is not ("close" or "min" or "max"))return;   // (what a start asks is answered)
+        if(StartingGame&&!HasPrompt&&(StartWaits||Covers||id!="play:stop")&&id is not ("close" or "min" or "max"))return;   // (what a start asks is answered)
         if(!HasPrompt&&_cant.ContainsKey(id)&&id!="act:install"){Refuse(Key.Right);return;}   // (CantUse.cs)
         Fired(id);Choose(id,CarryOut);   // (Feel.cs, MenuSounds.cs)
     }

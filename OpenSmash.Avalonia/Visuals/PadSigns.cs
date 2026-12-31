@@ -280,7 +280,7 @@ public sealed partial class ClassicSurface
             does[Key.Enter] = "Select"; if (BackAnswer is { } answer) does[Key.Escape] = answer.Word;
             return;
         }
-        if (StartingGame) { if (StartCanStop && !StartStopping && !StartWaits) does[Key.Escape] = "Cancel"; return; }   // (GameStart.cs)
+        if (StartingGame) { if (StartCanStop && !StartStopping && !StartWaits && !Covers) does[Key.Escape] = "Cancel"; return; }   // (GameStart.cs)
         if (ConfirmHere) does[Key.Enter] = "Select";
         if (IsInstaller)
         {
