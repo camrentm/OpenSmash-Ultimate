@@ -3073,7 +3073,7 @@ static void chip_hook(Cpu *c) {
         chip_is[i].x = 960 + way[i].x + (ld8(chip + 0x184) ? 0 : run); chip_is[i].y = 540 - way[i].y - (ld8(chip + 0x184) ? 0 : up_); chip_is[i].at = now_ms();
         stf(chip + 0x160, x - ldf(spot + 0x30)); stf(chip + 0x164, y - ldf(spot + 0x34));
         moved |= 1u << i;
-        u32 tag = chip_next >> i & 1 ? 1 : 2;
+        u32 tag = chip_next >> i & 1 && !scene_at ? 1 : 2;   /* (between two rounds the scene says who is next: the one after him had it too soon) */
         u64 pane = ld64(chip + 0x20);
         if (loose) chip_tag[i] = 0;
         else if (chip_tag[i] != tag && pane) {   /* (the game gives it to the first on its own walkway, who may be in another ring) */

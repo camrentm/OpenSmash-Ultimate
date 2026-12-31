@@ -1280,6 +1280,7 @@ int main(void) {
             parts = [subprocess.Popen([str(exe), str(k)], stdout=subprocess.PIPE, text=True) for k in range(3)]
             self.assertEqual([(p.communicate()[0].strip(), p.returncode) for p in parts], [("ok", 0)] * 3)
         self.assertIn('_Static_assert(SCENE_ALL_MS <= ROUND_SCENE_MS', SOURCE)
+        self.assertIn("chip_next >> i & 1 && !scene_at ? 1 : 2;", SOURCE)   # (the new first in the line had "Next" while the old one still came in)
 
     def test_a_chips_size_is_a_part_of_the_games_own(self):
         """The game's own size of a chip is 0.8: a winner grows from there, a loser gets fainter, and after it all is as the game had it."""
