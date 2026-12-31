@@ -21,6 +21,7 @@ typedef uint64_t u64; typedef uint32_t u32; typedef uint8_t u8; typedef int LONG
 #define MemoryBarrier() ((void)0)
 static LONG InterlockedCompareExchange(volatile LONG *at, LONG to, LONG from) { LONG was = *at; if (was == from) *at = to; return was; }
 enum { PAGES_VALUE_MUSIC, PAGES_VALUE_EFFECTS, PAGES_VALUE_VOICES, PAGES_VALUE_MENU_RUMBLE, PAGES_VALUE_BRIGHTNESS, PAGES_VALUES };
+enum { PAGES_VALUE_HELD = 0x100 };
 typedef union { u64 d[2]; float f[4]; } V128;
 typedef struct { u64 x[31], sp; V128 v[32]; } Cpu;
 typedef void FrameHookFn(Cpu *c, const u64 args[8], void *ctx);
@@ -181,7 +182,7 @@ class GameValues(unittest.TestCase):
         cls.tmp.cleanup()
 
     def go(self, *words, **env):
-        env = {k: v for k, v in {**os.environ, 'SSBU_PAGES': 'a|b', 'SSBU_GAME_VALUES': None, **env}.items() if v is not None}
+        env = {k: v for k, v in {**os.environ, 'SSBU_PAGES': 'a|b', 'SSBU_GAME_VALUES': 'brightness', **env}.items() if v is not None}
         r = subprocess.run([str(self.exe), *map(str, words)], capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn('wrong', r.stdout)
@@ -287,6 +288,20 @@ class GameValues(unittest.TestCase):
         self.assertNotIn('a second after', log)
         self.assertEqual(self.go('silent', 'whole', 'install', 60, 'ask4=0', 1, 'bright')[0][0], 'bright 0/0 file 50 reads 0 writes 0')   # (it needs no sound)
 
+    def test_the_brightness_is_a_trial(self):
+        """Set from a page the picture only followed after a restart, so the row is not offered unless it is asked for."""
+        for way in (None, 'log'):
+            out, log = self.go('whole', 'install', 60, 'ask4=40', 120, 'bright', SSBU_GAME_VALUES=way)
+            self.assertEqual(out[0], 'bright 0-/50 file 50 reads 0 writes 0')
+            self.assertNotIn("the game's brightness", log)
+
+    def test_a_held_level_is_not_for_the_file(self):
+        """A row that is held sets the level at once, and B puts the old one back: the file only gets what was kept."""
+        held = 0x100
+        out, _ = self.go('whole', 'install', 60, f'ask4={held + 45}', 300, 'bright', 'ask4=50', 300, 'bright', f'ask4={held + 30}', 300, 'bright', 'ask4=30', 300, 'bright')
+        self.assertEqual(out[:4], ['bright 45/45 file 50 reads 0 writes 0', 'bright 50/50 file 50 reads 0 writes 0',
+                                   'bright 30/30 file 50 reads 0 writes 0', 'bright 30/30 file 30 reads 1 writes 1'])
+
     def test_no_brightness_where_it_is_not_known(self):
         for words in ((), ('otherhead',), ('whole', 'slider=101'), ('whole', 'gone')):
             with self.subTest(words):
@@ -306,9 +321,9 @@ class GameValues(unittest.TestCase):
 
     def test_whether_the_game_leaves_the_brightness(self):
         words = ('whole', 'install', 60, 'ask4=60', 1)
-        _, log = self.go(*words, 120, SSBU_GAME_VALUES='log')
+        _, log = self.go(*words, 120, SSBU_GAME_VALUES='log,brightness')
         self.assertEqual(log.count('[values] brightness: a second after it was set to 60 it is still 60\n'), 1, log)
-        out, log = self.go(*words, 6, 'slider=50', 120, 'bright', SSBU_GAME_VALUES='log')
+        out, log = self.go(*words, 6, 'slider=50', 120, 'bright', SSBU_GAME_VALUES='log,brightness')
         self.assertEqual(log.count('[values] brightness: a second after it was set to 60 it is 50: the game has changed it\n'), 1, log)
         self.assertEqual(out[0], 'bright 50/50 file 50 reads 0 writes 0')
 

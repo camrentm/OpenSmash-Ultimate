@@ -35,6 +35,8 @@ sealed class GamePages : IDisposable
 
     /// <summary>a value of the game's own (0 music, 1 effects, 2 voices, from 0 to 100, 3 the menus' rumble, 0 or 1, 4 the brightness, 0 to 100: runtime/hle_game_values.c); null where the game that runs
     /// can't set it from here now, or is older than this</summary>
+    /// <summary>how many of them the game that runs knows (5 and more: it also takes a level that is only held, PAGES_VALUE_HELD)</summary>
+    public unsafe int GameValueCount => _gone ? 0 : (int)Math.Min(*(uint*)(_at + ValuesAt), 8);
     public unsafe int? GameValue(int which)
     {
         if (_gone || which < 0 || which >= Math.Min(*(uint*)(_at + ValuesAt), 8)) return null;

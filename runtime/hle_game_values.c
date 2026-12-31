@@ -22,9 +22,9 @@
  *
  * The brightness is a byte of the same save, 0 to 100, at SAVE_BRIGHTNESS of system_data.bin. The options lie inside the whole save in
  * memory (told by its first 8 bytes, the file's size and format), and the byte there follows the slider of the game's own Brightness
- * screen as it moves (measured), while the file has it after OK. So that byte is what is read and set here. That setting it is enough is
- * a GUESS: no code that takes the picture's brightness from there was seen. If the game reads the byte only while its Brightness screen
- * is open, a level set here changes the number and the file, but not the picture until that screen is opened or the game starts again.
+ * screen as it moves (measured), while the file has it after OK. So that byte is what is read and set here. Tried in the real game: the number is
+ * kept and the game's own screen shows it, but the picture only follows after a restart. What the game's slider does besides is not
+ * known, so this is a trial behind SSBU_GAME_VALUES=brightness.
  * =log says a second after a level was set whether the game has left it there (brightness_after). This is the television's; where the
  * handheld's lies is not known, and it is left alone.
  *
@@ -36,9 +36,11 @@
  * its own, made in the middle of the code that leaves Options > Controls: there is no function to call for it, and what else hangs on
  * such an entry is not known, so that way is not taken.
  *
+ * A level that the page still holds (PAGES_VALUE_HELD) is set but not written into the file: B puts the old one back, and a crash in
+ * between must not keep a number nobody chose.
  * SSBU_GAME_VALUES=0 leaves this out; =log also tells every change of the bytes around, and where the save's brightness lies in
- * memory (brightness_told), for finding where the game takes that from. Tried in the real game: setting the levels. Not yet: the levels
- * from the start, the rumble, setting the brightness, the file. */
+ * memory (brightness_told), for finding where the game takes that from. Tried in the real game: setting the levels. So were the levels
+ * from the start, the rumble's switch and the file. */
 #ifdef _WIN32
 #define _CRT_SECURE_NO_WARNINGS
 #endif
@@ -71,6 +73,10 @@ static const char *const NAME[VALUES] = {"music", "effects", "voices", "menu rum
 enum { SAVE_OPTIONS = 0x3c6030, SAVE_BRIGHTNESS = 0x424092, FILED = KEPT_LEVELS + 4 * SETS - 1 - KEPT_RUMBLE, FILE_TRIES = 60 };
 
 static int logs, sure, looks, late_told, given_up_;   /* (the game's thread) */
+/* (the brightness set from a page was tried in the real game: the number is kept, but the picture only follows after a restart. So it is
+ * offered only with SSBU_GAME_VALUES=brightness, until what the game's own slider does besides is known.) */
+static int bright_on;
+static u8 held[VALUES];                               /* (a row of the page is held and not kept yet: not for the file) */
 static int bright_known, bright_age = -1;             /* (the looks since the brightness was set here, -1: told, or never set) */
 static int ours[VALUES];                              /* what was set here last, -1 nothing */
 static int told[VALUES], last[VALUES], steady[VALUES];
@@ -228,7 +234,7 @@ static int value_now(const Sets *s, u64 kept, int k) { return k < KINDS ? (int)s
 /* Told once a value stays where it is, not for each step of a slider. */
 static void values_told(const Sets *s, u64 kept) {
     for (int k = 0; k < VALUES; k++) {
-        if (k == BRIGHTNESS && !bright_there(kept)) continue;
+        if (k == BRIGHTNESS && !(bright_on && bright_there(kept))) continue;
         const int now = value_now(s, kept, k);
         steady[k] = now == last[k] ? steady[k] + 1 : 0;
         last[k] = now;
@@ -265,7 +271,7 @@ static int file_same(const struct Part *p, const u8 *is) {   /* (without the lan
 /* The number of `k` is one for this part of the file. The brightness only while it is the one set here: the game's own slider moves
  * the byte before the player has kept it, and what is kept there the game saves itself. */
 static int file_takes(const struct Part *p, u64 kept, int k) {
-    if (ours[k] < 0 || (p == &part[BRIGHT]) != (k == BRIGHTNESS)) return 0;
+    if (ours[k] < 0 || held[k] || (p == &part[BRIGHT]) != (k == BRIGHTNESS)) return 0;
     return k != BRIGHTNESS || (bright_there(kept) && ld8(kept_value(kept, k)) == ours[k]);
 }
 static void file_keep(struct Part *p, u64 kept) {
@@ -353,7 +359,10 @@ static void frame_end(Cpu *c, const u64 args[8], void *ctx) {
     (void)args; (void)ctx;
     if (given_up_ && !logs) return;
     int asked[VALUES], any = 0;
-    for (int k = 0; k < VALUES; k++) any |= (asked[k] = pages_value_asked(k)) >= 0;
+    for (int k = 0; k < VALUES; k++) {   /* (PAGES_VALUE_HELD: the row is still held, B would put the old one back) */
+        any |= (asked[k] = pages_value_asked(k)) >= 0;
+        if (asked[k] >= 0) { held[k] = (asked[k] & PAGES_VALUE_HELD) != 0; asked[k] &= PAGES_VALUE_HELD - 1; }
+    }
     if (!any && ++frame % LOOK_EVERY) return;
     Sets s;
     const int there = sets_read(&s);
@@ -375,7 +384,7 @@ static void frame_end(Cpu *c, const u64 args[8], void *ctx) {
         if (sure < SURE) return;
     }
     const int can = there && kept && mixer_there(), can_rumble = kept && ld8(kept + KEPT_RUMBLE) <= 1;
-    const int can_bright = bright_there(kept);
+    const int can_bright = bright_on && bright_there(kept);
     if (can_bright && !bright_known) {
         bright_known = 1;
         told[BRIGHTNESS] = last[BRIGHTNESS] = value_now(&s, kept, BRIGHTNESS);
@@ -406,7 +415,8 @@ void game_values_install(void) {
     static int done;
     const char *way = getenv("SSBU_GAME_VALUES"), *pages = getenv("SSBU_PAGES");
     if (done || (way && *way == '0')) return;
-    logs = way && !strcmp(way, "log");
+    logs = way && strstr(way, "log") != NULL;
+    bright_on = way && strstr(way, "brightness") != NULL;
     if (!logs && (!pages || !*pages)) return;   /* (nobody would ask) */
     done = 1;
     if (!rt_module_main.build_id || strcmp(rt_module_main.build_id, "21450C647B8C5940ED5B68218EA128FD3C5D597D")) { given_up("this version of the game is not known here"); return; }

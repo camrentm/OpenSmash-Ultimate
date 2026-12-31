@@ -14,14 +14,14 @@ public sealed partial class ClassicSurface
     static Setting GameLevelRow((string Key, string Label) of) => of.Key == GameRumble ? new Setting { Key = of.Key, Label = of.Label, Values = ["1", "0"], Labels = ["On", "Off"] } : new Setting { Key = of.Key, Label = of.Label, Slider = true };
     static int GameLevelOf(string? key) => Array.FindIndex(GameLevels, l => l.Key == key);
 
-    readonly bool[] _gameCan = new bool[GameLevels.Length];
+    readonly bool[] _gameCan = new bool[GameLevels.Length]; bool _gameTakesHeld;
     readonly (int Level, double At)[] _gameSent = [.. GameLevels.Select(_ => (0, -9.0))];   // (what the game was told last: what it says is old until it has taken it)
     (string Key, int Before, int Last)? _gameHeld;   // (the row that is held, its level before, and the one the game has been told since)
 
     /// <summary>what the game says of them, as the pages open and at each of its frames</summary>
     internal void TakeGameValues(GamePages from)
     {
-        SettleGameLevel();
+        SettleGameLevel(); _gameTakesHeld = from.GameValueCount >= 5;
         string chosen = _options != "" && GetVisibleSettings() is var before && _sel >= 0 && _sel < before.Length ? before[_sel].Key : ""; bool rows = false;
         for (int i = 0; i < GameLevels.Length; i++)
         {
@@ -39,12 +39,14 @@ public sealed partial class ClassicSurface
         if (GameLevelOf(key) is not (>= 0 and var which) || !InGame || !_gameCan[which]) return;
         int level = int.Parse(value);
         if (_gameHeld is { } held && held.Key == key) _gameHeld = held with { Last = level };
-        _gameSent[which] = (level, Now); ActionRequested?.Invoke($"game:value:{which}:{level}");
+        // (while the row is held the game sets it but does not write it into its save: runtime/gpu_pages.h PAGES_VALUE_HELD)
+        bool only = _gameHeld?.Key == key && _gameTakesHeld;
+        _gameSent[which] = (level, Now); ActionRequested?.Invoke($"game:value:{which}:{level + (only ? 0x100 : 0)}");
     }
 
     // A row that is no longer held and was not kept: B, a click elsewhere, the page closed by a match.
     void HoldGameLevel(string key, string value) { SettleGameLevel(); _gameHeld = GameLevelOf(key) >= 0 && int.TryParse(value, out int level) ? (key, level, level) : null; }
-    void KeepGameLevel(string key, string value) { if (_gameHeld?.Key != key) return; _gameHeld = null; _iniValues[key] = value; }
+    void KeepGameLevel(string key, string value) { if (_gameHeld?.Key != key) return; bool told = _gameHeld.Value.Last != _gameHeld.Value.Before; _gameHeld = null; _iniValues[key] = value; if (told && _gameTakesHeld) SendGameLevel(key, value); }   // (kept: now it may go into the save)
     void SettleGameLevel(bool closing = false)
     {
         if (_gameHeld is not { } held || _editRow == held.Key && !closing) return;

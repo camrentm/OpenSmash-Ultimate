@@ -81,6 +81,7 @@ enum { PAGES_VALUE_MUSIC, PAGES_VALUE_EFFECTS, PAGES_VALUE_VOICES,   /* (0 to 10
        PAGES_VALUE_MENU_RUMBLE,   /* (0 or 1) */
        PAGES_VALUE_BRIGHTNESS,    /* (0 to 100, the television's) */
        PAGES_VALUES };
+enum { PAGES_VALUE_HELD = 0x100 };   /* added to an order's b: the row is held and not kept yet. Only sent to a game with `values` >= 5 */
 enum { PAGES_SCREEN_CONTROLS = 1, PAGES_SCREEN_BRIGHTNESS, PAGES_SCREEN_ONLINE };
 
 int pages_here(void);         /* a launcher that can draw them is behind this game */
