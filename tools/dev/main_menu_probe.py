@@ -18,6 +18,8 @@ A few hundred lines; --full prints every pane, animation, picture and function, 
   - layout.info's names, in their order;
   - the pictures each select_ animation shows, and the keys (frame:value) of the ones that open and close the first levels,
     of the one the menu comes in with, and of what a button's text looks like picked and not (BlinkOn, BlinkOff);
+  - for the backgrounds, the menu and its middle: the colours of each picture's corners and of its material, as the file has them
+    (light, not the screen's values: menu_level.py light()), and those of the pictures the menu gives its parts;
   - which panes are turned or lie at another depth, and how each text pane is drawn (its flags, 1: with a shadow; its shadow's
     place and colours; its material's flags).
 
@@ -37,7 +39,8 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))   # tools/, which this builds on
 from css_layout import Error, pane_name, sarc_read, sections  # noqa: E402
 from menu_button import LAYOUT, TEXTURES, textures  # noqa: E402
-from menu_level import (CALL, CLOSURE, EQ, EXTRAARG, FORLOOP, FORPREP, GETTABLE, GETTABUP, GETUPVAL, JMP, LE, LOADBOOL,  # noqa: E402,F401
+from menu_level import (CORNERS, MATERIAL, material_colours,  # noqa: E402
+                        CALL, CLOSURE, EQ, EXTRAARG, FORLOOP, FORPREP, GETTABLE, GETTABUP, GETUPVAL, JMP, LE, LOADBOOL,  # noqa: E402,F401
                         LOADK, LOADKX, LOADNIL, LT, LUA_DATA, MOVE, NEWTABLE, RETURN, SELF, SETLIST, SETTABLE, SETTABUP,
                         SETUPVAL, TAILCALL, TEST, TESTSET, TFORCALL, TFORLOOP, VARARG, Str, read_script)
 
@@ -47,6 +50,7 @@ MORE_SCRIPTS = tuple(f"ui/script/menu/main/main_menu_{n}.lc" for n in (
     "common", "button", "footer", "layer_other", "layer_collection", "layer_record", "layer_special", "layer_replay",
     "layer_kumite", "layer_homerun", "layer_dlc", "layer_online_melee")) + ("ui/script/common/state_function.lc",)
 KEYS_OF = re.compile(r"^((dis)?appear_(\w+_top|osmash)|in)$")      # the animations whose keys are told (--full)
+COLOURED = re.compile(r"_bg$|^main_menu(_lct_center_00)?$")         # (the layouts whose colours are told)
 LOOKS = re.compile(r"^Blink(On|Off)$")                            # (and of these a text's: the pane's and its material's)
 SELECTOR = re.compile(r"selector", re.I)                          # the pane whose tree is printed
 MENU = re.compile(r"selector|set_parts_btn|eshop", re.I)          # a layout with such a pane (or name) is one of the menu's
@@ -159,6 +163,32 @@ def material_bodies(secs):
             count = struct.unpack_from("<H", s, 8)[0]
             return [bytes(s[at:]) for at in struct.unpack_from(f"<{count}I", s, 12)]
     return []
+
+
+def colours(lyt):
+    """What the pictures of a .bflyt are coloured by, lines of [who: the four corners, the material's colours], panes that are
+    alike in one; a part's pictures as part/pane."""
+    head, secs = sections(lyt)
+    version, bodies, told = struct.unpack_from("<I", head, 8)[0] >> 24, material_bodies(secs), {}
+    for s in secs:
+        found = [(pane_name(s), 0)] if s[:4] == b"pic1" else []
+        if s[:4] == b"prt1":
+            for k in range(struct.unpack_from("<I", s, 0x54)[0]):
+                e = 0x60 + 0x28 * k
+                at = struct.unpack_from("<I", s, e + 28)[0]
+                if at and s[at:at + 4] == b"pic1":
+                    found.append((f"{pane_name(s)}/{cstr(s[e:e + 24], 0)} ({bytes(s[e + 24:e + 28]).hex()})", at))   # (which of its fields count)
+        for name, at in found:
+            m = struct.unpack_from("<H", s, at + MATERIAL)[0]
+            own = "?"
+            if m < len(bodies):
+                places, size = material_colours(bodies[m], version)
+                many = f"{bodies[m][33]} colours " if version >= 8 else ""
+                own = many + " ".join(",".join(f"{v:.4g}" for v in struct.unpack_from("<4f", bodies[m], p)) if size == 16
+                                      else bodies[m][p:p + 4].hex() for p in places)
+            corners = " ".join(bytes(s[at + CORNERS + 4 * k:at + CORNERS + 4 * k + 4]).hex() for k in range(4))
+            told.setdefault(f"corners {corners}, material {own}", []).append(name)
+    return [f"coloured {' '.join(names)}: {what}" for what, names in told.items()]
 
 
 def user_data(s):
@@ -347,6 +377,8 @@ def tell_layout(arc, out):
         if name.endswith(".bflyt"):
             try:
                 layouts[stem(name)] = read_layout(files[name], out.full)
+                if out.full and COLOURED.search(stem(name)):
+                    layouts[stem(name)]["told"] += colours(files[name])
             except (Error, struct.error, IndexError) as e:
                 bad.append(f"{name}: {e}")
     anims = {n: [] for n in layouts}

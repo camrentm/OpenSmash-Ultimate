@@ -7,6 +7,7 @@ of the game's formats, no game data.
   - the layout: the selector's tree with places, sizes, parts and pictures; the animations' panes; the pictures' sizes;
   - --full's extras: calls with their arguments, tables key by key, text panes' labels (never a text), what a part is
     given, groups, the pictures an animation shows and the keys of the two that open and close Games & More;
+  - the colours of the backgrounds' pictures;
   - the lines kept to a few hundred without --full, and no path of the player's in them;
   - where luac5.3 is installed: the same summary for a script it compiled, stripped or not."""
 import contextlib
@@ -247,6 +248,18 @@ class Tool(unittest.TestCase):
             self.assertIn('    . ' + line + '\n', full)
         self.assertNotIn('words', full)
         self.assertNotIn('    . ', run(path)[1])
+
+    def test_full_colours(self):
+        """The backgrounds' and the menu's own: corners and materials as the file has them, a part's pictures too, and only there."""
+        import test_menu_row as row
+        path = self.file('layout.arc', row.menu_arc())
+        full = run(path, '--full')[1]
+        self.assertIn('    . coloured bg_00: corners ff5a00ff ff5a00ff ffc896c8 ffc896c8, material 2 colours 09080700 ffffffff\n', full)
+        self.assertIn('    . coloured set_parts_btn_eshop/icon_sdw (01000000): corners ff5a00ff', full)
+        self.assertIn('    . coloured online_crs eshop_crs eshop_glow: ', full)   # (alike: one line)
+        self.assertEqual(full.count('. coloured pic_00: '), 2)
+        self.assertNotIn('coloured icon_off', full)
+        self.assertNotIn('coloured', run(path)[1])
 
     def test_full_animations(self):
         def anim(content_of, pictures=(), group=None):

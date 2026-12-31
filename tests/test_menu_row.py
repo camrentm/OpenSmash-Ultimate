@@ -10,6 +10,8 @@ data.
   - names as long as their place allows, with no closing zero, in every kind of place there is (the game has such ones);
   - the two looks of the button whose text is borrowed, and the row's own place and zoom in the menu, reckoned as the console
     does it;
+  - the row's own colour: our copy of the background and our tile alone, Online's and Games & More's as they were, the shop's where
+    it can't be made, and how far the menu's buttons stand out on it;
   - the texts in each region's language;
   - whole starts on both routes and what is left when the layout can't take the row."""
 import cmath
@@ -223,10 +225,16 @@ def lines(kind, names):
     return section(kind, struct.pack('<HH', len(names), 0) + struct.pack(f'<{len(names)}I', *offs) + text)
 
 
+def coloured(name, picture, black, white, floats=0.0):
+    """A material with its picture's number and two colours (r, g, b, a); floats: kept as fractions of that."""
+    flags, both = 0 if picture is None else 1, (*black, *white)
+    colours = struct.pack('<8f', *(v / 255 * floats for v in both)) if floats else bytes(both)
+    return name.encode().ljust(28, b'\0') + struct.pack('<IBBxx', flags, bool(floats), 2) + colours + (b'' if picture is None else struct.pack('<HH', picture, 0))
+
+
 def materials(entries):
-    """[(name, the number of its picture or None)]"""
-    bodies = [n.encode().ljust(28, b'\0') + struct.pack('<IBBxx', 0 if pic is None else 1, 0, 2) + bytes(8)
-              + (b'' if pic is None else struct.pack('<HH', pic, 0)) for n, pic in entries]
+    """[(name, the number of its picture or None)], or a material as it is"""
+    bodies = [n if isinstance(n, bytes) else coloured(*n, bytes(4), bytes(4)) for n in entries]
     offs, at = [], 12 + 4 * len(bodies)
     for b in bodies:
         offs.append(at)
@@ -244,6 +252,23 @@ def pane(kind, name, extra=b'', alpha=255, at=(1.0, 2.0, 0.0), turn=0.0, scale=1
 
 def pic(name, material):
     return pane(b'pic1', name, bytes(16) + struct.pack('<HH', material, 0))
+
+
+def sheet(name, material, corners, at=(0, 0, 0), height=1080.0):
+    """A picture with a colour at each corner."""
+    out = bytearray(pane(b'pic1', name, b''.join(map(bytes, corners)) + struct.pack('<HH', material, 0), at=at))
+    struct.pack_into('<2f', out, 76, 4000.0, height)
+    return bytes(out)
+
+
+def given(name, layout, pictures):
+    """A part that is given pictures of its own: [(pane, material, corners)]."""
+    table, own = b'', b''
+    first = 0x60 + 0x28 * len(pictures) + len(ml.padded(layout))
+    for n, m, corners in pictures:
+        table += n.encode().ljust(24, b'\0') + struct.pack('<4B3I', 1, 0, 0, 0, first + len(own), 0, 0)
+        own += sheet(n, m, corners)
+    return pane(b'prt1', name, struct.pack('<Iff', len(pictures), 1, 1) + table + ml.padded(layout) + own)
 
 
 def text(name, material, label, font=0):
@@ -324,6 +349,17 @@ LABELS = {'other_top_btn3_03': 'mnu_oth_top_make_miifighter_02', 'other_top_btn3
 MENU_PARTS = (('set_menu_other', 'other_top', 0), ('set_header_other', 'main_menu_lct_header_title', 5), ('set_menu_preview_other', 'other_top_preview', 0))
 
 
+ORANGE, PEACH, WHITE = (255, 90, 0, 255), (255, 200, 150, 200), (255, 255, 255, 255)
+
+
+def ground(name, floats=0.0):
+    """A background: two white sheets with colours at their corners, or in their material, and a pattern over them."""
+    return bflyt(name, lines(b'txl1', ['com_white32^s', 'a_pattern^s']),
+                 materials([coloured('bg', 0, (9, 8, 7, 0), WHITE, floats), coloured('bg_up', 0, (0, 0, 0, 0), ORANGE, floats), coloured('pic', 1, (0, 0, 0, 0), (200, 100, 0, 90), floats)]),
+                 pane(b'pan1', 'RootPane', at=(0, 0, 0)), IN, sheet('bg_00', 0, [ORANGE, ORANGE, PEACH, PEACH]), sheet('bg_02', 1, [WHITE] * 4, (0, 872.0, 0), 665.0),
+                 sheet('pic_00', 2, [WHITE] * 4), sheet('pic_01', 2, [PEACH] * 4), OUT, group('anim', ['pic_00', 'pic_01']))
+
+
 def menu_files():
     files, info = {}, []
 
@@ -340,17 +376,23 @@ def menu_files():
         return [('menu_anim', [tag(b'FLPA', [moved_by(k, *((float(f), v * by, v / 10) for f, by in frames)) for k, v in ZOOM.items()])])]
     # (the tile's pane is somewhere else in the file than where the menu's coming in leaves it)
     comes = [('eshop', [tag(b'FLPA', [moved_by(0, (0, 900.0, 0), (9, 100.0, 0)), moved_by(1, (0, 0, 0), (9, -500.0, 0))])])]
-    add('main_menu', bflyt('main_menu', lines(b'txl1', ['com_white32^s']), materials([('bg', 0), (LONG[28], None)]), pane(b'pan1', 'RootPane', at=(0, 0, 0)), IN,
+    add('main_menu', bflyt('main_menu', lines(b'txl1', ['com_white32^s']), materials([('bg', 0), (LONG[28], None), coloured('icon', 0, (0, 0, 0, 0), ORANGE)]), pane(b'pan1', 'RootPane', at=(0, 0, 0)), IN,
+                           pane(b'pan1', 'online'), IN, part('set_parts_bg_online', 'online_bg'), given('set_parts_btn_online', 'main_menu_btn3_00', [('icon_off', 2, [PEACH] * 4)]), OUT,
                            pane(b'pan1', 'menu_anim', at=(0, 0, 0)), IN, pane(b'pan1', 'other', at=(10.0, 20.0, 0)), IN, pane(b'pan1', 'null_btn_other'),
                            pane(b'pan1', 'null_menu_other', at=(390.0, 480.0, 5.0), turn=30.0), IN,
                            *(part(n, l, p, 7) for n, l, p in MENU_PARTS[:2]), OUT, OUT,
                            pane(b'pan1', 'eshop', at=(1.0, 1.0, 0)), IN, pane(b'pic1', 'mask_eshop', bytes(16) + bytes(4), at=(600.0, 200.0, 0)), IN, part('set_parts_bg_eshop', 'online_bg'), OUT,
-                           pane(b'pan1', 'null_btn_eshop', at=(0, 0, 0)), IN, part('set_parts_btn_eshop', 'main_menu_btn3_00'), OUT, OUT,
+                           pane(b'pan1', 'null_btn_eshop', at=(0, 0, 0)), IN, given('set_parts_btn_eshop', 'main_menu_btn3_00', [('icon_sdw', 2, [ORANGE] * 4), ('icon_off', 2, [PEACH] * 4)]), OUT, OUT,
                            pane(b'pan1', 'center', at=(0, 0, 0)), OUT, pane(b'pan1', 'nul_preview_other'), IN, part(*MENU_PARTS[2][:2]), OUT, pane(b'pan1', LONG[24]), OUT,
                            group('RootGroup', []), group(LONG[34][:33], [LONG[24]]),
                            group('menu_anim_grp', ['menu_anim', LONG[24], 'null_menu_other', 'null_btn_other', 'set_menu_other', 'set_header_other', 'set_menu_preview_other'])),
         [(a, bflan(a, ['menu_anim_grp'], k + moves + [(LONG[28], [])])) for a, k in (('appear_other_top', zoom((0, 0), (20, 1))), ('disappear_other_top', zoom((0, 1), (15, 0))))]
         + [('in', bflan('in', ['anim_in'], comes))])
+    for name in ('online_bg', 'other_bg'):
+        add(name, ground(name))
+        info.extend([name, ''])
+    add('main_menu_lct_center_00', bflyt('main_menu_lct_center_00', lines(b'txl1', ['a_cursor^t']), materials([coloured('crs', 0, ORANGE, WHITE)]), pane(b'pan1', 'RootPane'), IN,
+                                         *(sheet(n, 0, [WHITE] * 4) for n in ('online_crs', 'eshop_crs', 'eshop_glow')), OUT))
     every = [f'set_parts_btn_0{k}' for k in range(9)]
     uses = dict((e[1], e[2]) for e in ml.ENTRIES) | {'set_parts_btn_05': 'other_top_btn3_06', 'set_parts_btn_07': 'p3_other_top_btn3_07'}
     add('other_top', bflyt('other_top', lines(b'fnl1', ['menu_font']), materials([('txt_play', None), ('txt_edit', None)]), pane(b'pan1', 'RootPane'), IN,
@@ -404,16 +446,17 @@ class Row(unittest.TestCase):
     def test_the_games_own_stay(self):
         for after in (self.after, self.plain):
             changed = {n for n in self.before if after[n] != self.before[n]}
-            self.assertLessEqual(changed, {'blyt/main_menu.bflyt', 'info/layout.info', mb.TEXTURES})
+            self.assertLessEqual(changed, {'blyt/main_menu.bflyt', 'blyt/main_menu_lct_center_00.bflyt', 'info/layout.info', mb.TEXTURES})
             self.assertTrue(all('osmash' in n or 'osm_row' in n for n in set(after) - set(self.before)))
         self.assertEqual(self.plain[mb.TEXTURES], self.before[mb.TEXTURES])
         self.assertEqual({n for n in self.after if n.startswith('blyt/') and n not in self.before},
-                         {f'blyt/{n}.bflyt' for n in ('osm_row', 'osmash_preview', 'osmash_header', *(f'osmash_btn_{k}' for k in range(1, 8)))})
+                         {f'blyt/{n}.bflyt' for n in ('osm_row', 'osmash_bg', 'osmash_preview', 'osmash_header', *(f'osmash_btn_{k}' for k in range(1, 8)))})
 
     def test_the_menu_has_ours_beside_its_own(self):
         before, after = self.told(self.before, 'main_menu'), self.told(self.after, 'main_menu')
         ours = {'set_menu_osmash': 'osm_row', 'set_header_osmash': 'osmash_header', 'set_menu_preview_osmash': 'osmash_preview'}
-        self.assertEqual([p for p in after['panes'] if p[2] not in ours and p[2] != 'null_menu_osmash'], before['panes'])
+        self.assertEqual([p for p in after['panes'] if p[2] not in ours and p[2] != 'null_menu_osmash'],
+                         [(*p[:10], '-> osmash_bg') if p[2] == 'set_parts_bg_eshop' else p for p in before['panes']])
         for (name, layout), (old, *_r) in zip(ours.items(), MENU_PARTS):
             a, b = (next(p for p in after['panes'] if p[2] == n) for n in (old, name))
             self.assertEqual((b[:2], b[3:10], b[10].split()[1]), (a[:2], a[3:10], layout))
@@ -583,11 +626,102 @@ class Row(unittest.TestCase):
         was, now = (dict((r[0], r[1:]) for r in (run.split(b'\0') for run in f['info/layout.info'].split(b'\0\0')) if r[0])
                     for f in (self.before, self.after))
         self.assertEqual({n: r for n, r in now.items() if b'osm' not in n and n[:10] != b'main_menu.'}, {n: r for n, r in was.items() if n[:10] != b'main_menu.'})
-        self.assertEqual({n for n in now if b'osm' in n}, {b'osmash_preview', b'osmash_header', *(b'osmash_btn_%d' % n for n in range(1, 8))})
+        self.assertEqual({n for n in now if b'osm' in n}, {b'osmash_bg', b'osmash_preview', b'osmash_header', *(b'osmash_btn_%d' % n for n in range(1, 8))})
         self.assertEqual(names[:7], [b'main_menu.bflyt', b'appear_other_top', b'appear_osmash', b'disappear_other_top', b'disappear_osmash', b'in', b''])
         at = names.index(b'osmash_btn_1')
         self.assertEqual(names[at - 1:at + 9], [b'', b'osmash_btn_1', *(a.encode() for a in sorted(ANIMS)), b''])
         self.assertEqual(names[names.index(b'osmash_preview'):][:9], [b'osmash_preview', b'anim_in', *(b'select_%d' % n for n in range(1, 8))])
+
+    def colours(self, layout, section, at=0):
+        """(the corners, what the material makes of black and of white) of a picture's pane, each as on the screen."""
+        def screen(v):
+            return round(255 * (v * 12.92 if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055))
+        body = layout.materials()[struct.unpack_from('<H', section, at + 0x64)[0]]
+        full, form, place = (1.0, '<4f', 16) if body[32] else (255, '4B', 4)
+        both = [struct.unpack_from(form, body, 36 + place * k) for k in range(2)]
+        corners = [struct.unpack_from('4B', section, at + 0x54 + 4 * k) for k in range(4)]
+        return ([(*(screen(v / 255) for v in c[:3]), c[3]) for c in corners], [(*(screen(v / full) for v in c[:3]), c[3]) for c in both], body)
+
+    def seen(self, layout, name):
+        """What a white sheet is at its four corners on the screen: material and corner together, as light."""
+        def light(v):
+            return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+        corners, (black, white), _b = self.colours(layout, layout.secs[layout.pane(name)[0]])
+        self.assertEqual(black[:3], white[:3])
+        return [tuple(round(255 * (1.055 * (light(a / 255) * light(b / 255)) ** (1 / 2.4) - 0.055)) for a, b in zip(c[:3], white[:3])) for c in corners]
+
+    def test_the_rows_own_colour(self):
+        """The background our tile uses is ours and slate, for colours kept as bytes and as fractions of 1 or of 255; Online's and
+        Games & More's are what they were."""
+        for floats in (0.0, 1.0, 255.0):
+            files, said = menu_files(), []
+            files['blyt/online_bg.bflyt'] = ground('online_bg', floats)
+            after = contents(ml.add_row(menu_arc(files), False, said.append))
+            for name in ('online_bg', 'other_bg'):
+                self.assertEqual(after[f'blyt/{name}.bflyt'], files[f'blyt/{name}.bflyt'])
+            self.assertTrue(any('colour of its own (536877 to 617a8b)' in t for t in said), said)
+            self.assertEqual({p[2]: p[10] for p in self.told(after, 'main_menu')['panes'] if '_bg_' in p[2]}, {'set_parts_bg_online': '-> online_bg', 'set_parts_bg_eshop': '-> osmash_bg'})
+            b = ml.Layout(after['blyt/osmash_bg.bflyt'])
+            if floats == 255.0:                 # (screen values from fractions of 255: as from fractions of 1)
+                bodies = b.materials()
+                for m in bodies:
+                    struct.pack_into('<8f', m, 36, *(v / 255 for v in struct.unpack_from('<8f', m, 36)))
+                b.set_materials(bodies)
+            for name, want in (('bg_00', [ml.ROW_TOP] * 2 + [ml.ROW_BOTTOM] * 2), ('bg_02', [ml.ROW_TOP] * 4)):
+                for got, wanted in zip(self.seen(b, name), want):
+                    self.assertTrue(all(abs(x - y) <= 1 for x, y in zip(got, wanted)), (floats, name, got, wanted))
+            corners, (black, white), _body = self.colours(b, b.secs[b.pane('pic_00')[0]])
+            self.assertEqual((corners, black), ([WHITE] * 4, (0, 0, 0, 0)))
+            self.assertTrue(white[0] < white[1] < white[2], white)
+            self.assertAlmostEqual(white[3], 90 if not floats else 90 / 255, places=4)
+            self.assertEqual(self.told(after, 'osmash_bg')['told'], self.told(files, 'online_bg')['told'])   # (the group the game moves)
+
+    def test_the_tiles_icon_and_cursor_follow(self):
+        before, after = (ml.Layout(f['blyt/main_menu.bflyt']) for f in (self.before, self.after))
+        self.assertEqual(before.materials(), after.materials()[:3])
+        self.assertEqual(before.secs[before.pane('set_parts_btn_online')[0]], after.secs[after.pane('set_parts_btn_online')[0]])
+        for (section, at), alpha in zip(ml.part_pictures(after, 'set_parts_btn_eshop'), (255, 200)):
+            corners, (_black, white), body = self.colours(after, section, at)
+            for c in (*corners, white):
+                self.assertTrue(c[0] < c[1] < c[2] == 255, c)
+            self.assertEqual((corners[0][3], body[:28].rstrip(b'\0')), (alpha, b'icon'))
+        center = ml.Layout(self.after['blyt/main_menu_lct_center_00.bflyt'])
+        numbers = [struct.unpack_from('<H', center.secs[center.pane(n)[0]], 0x64)[0] for n in ('online_crs', *ml.TILE_CURSOR)]
+        self.assertEqual((numbers, len(center.materials())), ([0, 1, 2], 3))
+        self.assertEqual(center.materials()[0], coloured('crs', 0, ORANGE, WHITE))
+        self.assertEqual(self.colours(center, center.secs[center.pane('eshop_crs')[0]])[1][1], WHITE)
+
+    def test_the_shops_colour_where_ours_cannot_be_made(self):
+        """The row is there all the same, nothing is half done, and the line says why."""
+        good = menu_files()
+        for change, word in ((lambda f: f.pop('blyt/online_bg.bflyt'), 'has no blyt/online_bg'),
+                             (lambda f: f.update({'blyt/online_bg.bflyt': good['blyt/online_bg.bflyt'].replace(b'com_white32', b'mod_picture')}), 'no plain sheet'),
+                             (lambda f: f.update({'blyt/main_menu.bflyt': good['blyt/main_menu.bflyt'].replace(b'set_parts_bg_eshop', b'set_parts_bg_other')}), 'set_parts_bg_eshop'),
+                             (lambda f: f.update({'blyt/online_bg.bflyt': good['blyt/online_bg.bflyt'][:-200]}), 'background stays')):
+            files, said = menu_files(), []
+            change(files)
+            after = contents(ml.add_row(menu_arc(files), False, said.append))
+            self.assertTrue(any("its tile's background stays the shop's (" in t and word in t for t in said), said)
+            self.assertNotIn('blyt/osmash_bg.bflyt', after)
+            self.assertNotIn(b'osmash_bg', after['info/layout.info'] + after['blyt/main_menu.bflyt'])
+            self.assertIn('blyt/osm_row.bflyt', after)
+            self.assertEqual(after['blyt/main_menu_lct_center_00.bflyt'], good['blyt/main_menu_lct_center_00.bflyt'])
+            a, b = (ml.Layout(f['blyt/main_menu.bflyt']) for f in (files, after))
+            self.assertEqual((a.materials(), a.secs[a.pane('set_parts_btn_eshop')[0]]), (b.materials(), b.secs[b.pane('set_parts_btn_eshop')[0]]))
+        files, said = menu_files(), []          # (the cursor alone)
+        del files['blyt/main_menu_lct_center_00.bflyt']
+        self.assertIn('blyt/osmash_bg.bflyt', contents(ml.add_row(menu_arc(files), False, said.append)))
+        self.assertTrue(any("cursor keeps the shop's tint" in t for t in said), said)
+
+    def test_buttons_stand_out_on_the_colour(self):
+        """WCAG's contrast, with the buttons' colours as measured on a picture of the row and where each lies (0: the top)."""
+        def bright(c):
+            return sum(k * ml.light(v) for k, v in zip((0.2126, 0.7152, 0.0722), c)) + 0.05
+        top, bottom = bright(ml.ROW_TOP), bright(ml.ROW_BOTTOM)
+        for colour, at in (((0, 0, 114), 0.15), ((40, 0, 97), 0.5), ((0, 39, 80), 0.72)):
+            self.assertGreaterEqual((top + (bottom - top) * at) / bright(colour), 3.0)
+        self.assertGreaterEqual(1.05 / bottom, 4.5)
+        self.assertGreaterEqual(bright((255, 255, 5)) / bottom, 4.0)
 
     def test_refused(self):
         def without(name):

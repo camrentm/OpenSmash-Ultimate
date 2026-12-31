@@ -60,6 +60,10 @@ Opening a level of the menu is a zoom: the animation moves the whole menu (menu_
 button's tile fills the screen. Ours lies in our button's own tile, so the zoom goes there (own_place); where the tile's place
 can't be worked out it lies beside Games & More's and opens without a zoom.
 
+What is behind a row is its tile's background, a layout as large as the screen: Online's, for the shop's tile too. Ours is a
+copy of it in a colour of our own (own_colour), and so are the tile's icon, its glow and its cursor: the tile, the zoom and the
+row are one colour, and Online keeps its orange. Where that can't be made the shop's orange stays, and why is said.
+
 The player's PC has no Lua compiler, so our functions are put together here, instruction by instruction, and the
 player's script goes in between byte for byte: a function in our main function, the way luac's joined scripts hold theirs.
 One byte of it changes. A main function finds the globals in the loader's hand (its one upvalue is marked "of the caller's
@@ -85,7 +89,7 @@ from css_layout import PANES, Error, pane_name, sarc_read, sarc_write, sections 
 SCRIPT = "ui/script/menu/main/main_menu_layer_top.lc"
 OTHER_SCRIPT = "ui/script/menu/main/main_menu_layer_other.lc"
 LEVELS = ("control", "row", "text", "1")        # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
-VERSION = 3                                     # (tools/mods.py makes the files again when this changes)
+VERSION = 4                                     # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
 
 # OpenSmash's entries in the row, in their order: the button's name in the game's script (which slot it is), its pane there,
@@ -798,6 +802,161 @@ def anim_moved(anim, change):
     return bytes(a)
 
 
+# ---- the row's colour ---------------------------------------------------------------------------------------------------------
+# The hue of the launcher's dark plates (OpenSmash.Avalonia/Visuals/SmashLook.cs Slate: 46, 58, 66), 1.8 times as light at the
+# top of the screen and 2.1 times at the bottom. As dark as it is there, the menu's buttons were lost on it (1.3 to 1.5 : 1, as
+# WCAG counts it, by their colours in a picture of the row). On these each stands out by 3 : 1 where it lies (Replays 3.0, the
+# middle row 3.2, the lowest 3.1), a white letter by 4.5 or more, the yellow cursor by about 4.2 or more.
+ROW_TOP, ROW_BOTTOM = (83, 104, 119), (97, 122, 139)
+SHOP_GROUND, OUR_GROUND = "online_bg", "osmash_bg"
+TILE_GROUND, TILE_BUTTON = "set_parts_bg_eshop", "set_parts_btn_eshop"
+CENTER, TILE_CURSOR = "main_menu_lct_center_00", ("eshop_crs", "eshop_glow")
+CORNERS, MATERIAL = 0x54, 0x64                  # (in a picture's pane: its corners' colours, its material)
+NOT_KNOWN = (Error, struct.error, IndexError, ValueError)
+
+
+def light(value):
+    """A colour's channel (0 to 255, as on the screen) as the layouts keep it: the light it gives, 0.0 to 1.0. Found by the
+    animations' keys for a button's text that is not picked: Mods' is 141, 156, 255 there and 196, 205, 255 on the screen."""
+    v = value / 255
+    return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+
+HUE = tuple(light(v) / light(max(ROW_BOTTOM)) for v in ROW_BOTTOM)
+
+
+def in_our_hue(colour):
+    """A colour (r, g, b) in the row's hue, as bright and as pale as it was: white stays white, orange is a bright slate."""
+    most = max(colour)
+    pale = min(colour) / most if most > 0 else 1.0
+    return [most * (pale + (1 - pale) * h) for h in HUE]
+
+
+def material_colours(material, version):
+    """(where a material's first two colours lie, bytes each): what its picture's black and white are drawn as, in the order the
+    layouts before version 8 have them. One of a later version may have fewer."""
+    if version < 8:
+        return (28, 32), 4
+    kind, colours = material[32], material[33]
+    size, at = 16 if kind == 1 else 4, 32 + (2 + colours + 3) // 4 * 4
+    if kind > 1 or at + colours * size > len(material):
+        raise Error("a material whose colours are not as this knows them")
+    return tuple(at + size * k for k in range(min(colours, 2))), size
+
+
+def colours_scale(bodies, version):
+    """What a full channel is in materials that keep their colours as fractions: 1, or 255 where any goes past 1."""
+    most = 0.0
+    for m in bodies:
+        places, size = material_colours(m, version)
+        if size == 16:
+            most = max([most] + [v for at in places for v in struct.unpack_from("<4f", m, at)])
+    return 255.0 if most > 1.5 else 1.0
+
+
+def paint(data, at, change, scale=None):
+    """The colour at `at` through `change` ((r, g, b) of 0.0 to 1.0 to the same), its alpha as it is. scale: it is kept as
+    fractions (floats), a full channel being that; None: as bytes."""
+    if scale:
+        got = change([v / scale for v in struct.unpack_from("<3f", data, at)])
+        struct.pack_into("<3f", data, at, *(v * scale for v in got))
+    else:
+        data[at:at + 3] = bytes(min(255, max(0, round(255 * v))) for v in change([v / 255 for v in data[at:at + 3]]))
+
+
+def painted(layout, pictures, corners, change):
+    """Pictures of the layout in other colours: each gets a material of its own, a copy of the one it had under the same name
+    (an animation finds it by that), as others may use that too. pictures: [(section, where in it the picture's pane begins)];
+    corners(k), change: what paint() does to corner k and to the two colours of the material."""
+    bodies, version, made = layout.materials(), layout.version, []
+    scale = colours_scale(bodies, version)
+    for sec, at in pictures:
+        number = struct.unpack_from("<H", sec, at + MATERIAL)[0]
+        if number >= len(bodies) or at + MATERIAL + 2 > len(sec):
+            raise Error("a picture without its material")
+        made.append(bytearray(bodies[number]))
+        places, size = material_colours(made[-1], version)
+        for place in places:
+            paint(made[-1], place, change, scale if size == 16 else None)
+    for number, (sec, at) in enumerate(pictures, len(bodies)):   # (from here on nothing is refused: a layout is done whole or not at all)
+        for k in range(4):
+            paint(sec, at + CORNERS + 4 * k, corners(k))
+        struct.pack_into("<H", sec, at + MATERIAL, number)
+    layout.set_materials(bodies + made)
+
+
+def own_ground(data):
+    """The shop's background (SHOP_GROUND) in our colour. It is white sheets under a pattern: a sheet is all ours, from ROW_TOP at
+    the screen's upper edge to ROW_BOTTOM at its lower one, whichever of its colours made it orange; the pattern keeps its
+    strength in our hue. The colour is the material's, for black and white alike (the sheet's picture is white), and the corners
+    only darken it: that the corners too are kept as light is taken from how the materials are, not seen."""
+    b = Layout(data)
+    b.rename(SHOP_GROUND, OUR_GROUND)
+    names, bodies = b.names(b"txl1"), b.materials()
+    sheets, pattern = [], []
+    for s in b.secs:
+        if s[:4] != b"pic1":
+            continue
+        number = struct.unpack_from("<H", s, MATERIAL)[0]
+        place = picture_place(bodies[number], b.version) if number < len(bodies) else None
+        shown = names[struct.unpack_from("<H", bodies[number], place)[0]] if place is not None else ""
+        (sheets if not shown or shown.startswith("com_white") else pattern).append((s, 0))
+    if not sheets:
+        raise Error(f"the background {SHOP_GROUND} has no plain sheet")
+    full = [light(v) for v in ROW_BOTTOM]
+    dark = sum(light(t) / light(v) for t, v in zip(ROW_TOP, ROW_BOTTOM)) / 3
+    for s, at in sheets:
+        y, half = struct.unpack_from("<f", s, 48)[0], struct.unpack_from("<f", s, 80)[0] / 2 * abs(struct.unpack_from("<f", s, 72)[0])
+
+        # (a material without both colours can't say which it has: the corners then have all of it)
+        whole = len(material_colours(bodies[struct.unpack_from("<H", s, MATERIAL)[0]], b.version)[0]) == 2
+        inside, corner_full = (full, [1.0] * 3) if whole else ([1.0] * 3, full)
+
+        def corner(k):                          # (the upper two first; sheets above and below the screen go on in its edge's colour)
+            down = min(1.0, max(0.0, 0.5 - (y + (half if k < 2 else -half)) / 1080))
+            return lambda _was: [v * (dark + (1 - dark) * down) for v in corner_full]
+        painted(b, [(s, at)], corner, lambda _was: inside)
+    painted(b, pattern, lambda _k: in_our_hue, in_our_hue)
+    return b.write()
+
+
+def part_pictures(menu, name):
+    """The pictures the part `name` is given by the layout it lies in, as painted() takes them."""
+    s = menu.secs[menu.pane(name)[0]]
+    if s[:4] != b"prt1":
+        raise Error(f"the pane {name} is not a part")
+    given = [struct.unpack_from("<I", s, 0x60 + 0x28 * k + 28)[0] for k in range(struct.unpack_from("<I", s, 0x54)[0])]
+    return [(s, at) for at in given if at and s[at:at + 4] == b"pic1"]
+
+
+def own_colour(f, menu, tell):
+    """Our tile and what is behind our row in the row's colour; as they were, and said why, where that can't be done. The tile's
+    icon, its glow and its cursor are tinted for the shop's orange, and the zoom goes right through them: they follow."""
+    try:
+        menu.set_part(TILE_GROUND, SHOP_GROUND, SHOP_GROUND)   # (only asks: it uses the one this copies)
+        body = own_ground(f.get(f"blyt/{SHOP_GROUND}.bflyt"))
+        anims = f.anims(SHOP_GROUND)
+        f.list_copy(SHOP_GROUND, OUR_GROUND, anims)
+        f.put(f"blyt/{OUR_GROUND}.bflyt", body)
+        for anim in anims:
+            f.put(f"anim/{OUR_GROUND}_{anim}.bflan", f.anim(SHOP_GROUND, anim))
+        menu.set_part(TILE_GROUND, SHOP_GROUND, OUR_GROUND)
+    except NOT_KNOWN as e:
+        tell(f"its tile's background stays the shop's ({e})")
+        return
+    tell("its tile's background has a colour of its own (%02x%02x%02x to %02x%02x%02x)" % (*ROW_TOP, *ROW_BOTTOM))
+    try:
+        painted(menu, part_pictures(menu, TILE_BUTTON), lambda _k: in_our_hue, in_our_hue)
+    except NOT_KNOWN as e:
+        tell(f"its tile's icon keeps the shop's tint ({e})")
+    try:
+        center = f.layout(CENTER)
+        painted(center, [(center.secs[center.pane(name)[0]], 0) for name in TILE_CURSOR], lambda _k: in_our_hue, in_our_hue)
+        f.put(f"blyt/{CENTER}.bflyt", center.write())
+    except NOT_KNOWN as e:
+        tell(f"its tile's cursor keeps the shop's tint ({e})")
+
+
 class Files:
     """The layout archive's files: layouts, their animations (named after them) and layout.info, which lists both: names
     with a zero after each, a layout's own first, then its animations', then an empty one."""
@@ -1051,6 +1210,7 @@ def add_row(arc, pictures=True, tell=lambda text: None):
         tell(f"it opens with no zoom ({e})")
     for (old, name), before, after in zip(ours.items(), (ROW, HEADER, PREVIEW), (OUR_ROW, OUR_HEADER, OUR_PREVIEW)):
         menu.copy_part(old, name, before, after, into if before != PREVIEW else None)
+    own_colour(f, menu, tell)
     f.put(f"blyt/{MENU}.bflyt", menu.write())
     for old, name in (OPEN, CLOSE):
         f.put(f"anim/{MENU}_{name}.bflan", anim_moved(anim_named(f.anim(MENU, old), old, name, moved), zoom))
