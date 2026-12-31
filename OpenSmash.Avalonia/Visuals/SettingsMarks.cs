@@ -14,7 +14,7 @@ public sealed partial class ClassicSurface
     // The mark of a row, by its key.
     static string RowMark(string key) => key switch
     {
-        "game_files" => "opt:card", "ui_language" => "opt:letter", "language" => "opt:speech", "volume" => "opt:sound", "game_music" => "opt:note", "game_effects" => "opt:spark", "game_voices" => "opt:speech",
+        "game_files" => "opt:card", "ui_language" => "opt:letter", "language" => "opt:speech", "volume" => "opt:sound", "game_music" => "opt:note", "game_effects" => "opt:spark", "game_voices" => "opt:voice",
         "window" => "opt:window", "window_size" => "opt:resize", "aspect" => "opt:aspect", "render_scale" => "opt:scale", "pacing" => "opt:watch",
         "renderer" => "opt:cube", "gpu" => "opt:chip", "preload_shaders" => "opt:spark", "overlay" => "opt:meter", "hide_cursor" => "opt:pointer",
         "lobby" => "opt:online", "region" => "opt:pin", "code" or "room_password" => "opt:key", "server" or "room_server" => "opt:server", "direct" => "opt:link",
@@ -91,6 +91,8 @@ public sealed partial class ClassicSurface
             "opt:keys" => [[[.. Round(1, 9, 46, 30, 3)], .. Enumerable.Range(0, 5).Select(i => Box(6 + i * 7.6f, 14, 5, 5)), .. Enumerable.Range(0, 5).Select(i => Box(6 + i * 7.6f, 21.5f, 5, 5)), Box(12, 29.5f, 24, 5)]],
             "opt:stick" => [[Oval(24, 11.5f, 14, 9.5f)], [P((20, 23), (28, 23), (28.6f, 31), (19.4f, 31))], [[.. ArcLine(0, 0, 1, 180, 180).Select(p => (24 + 20 * p.X, 41 + 11 * p.Y)), (44, 46), (4, 46)], P((15.6f, 34.5f), (32.4f, 34.5f), (32, 37.5f), (16, 37.5f))]],
             "opt:cross" => [[P((17, 3), (31, 3), (31, 17), (45, 17), (45, 31), (31, 31), (31, 45), (17, 45), (17, 31), (3, 31), (3, 17), (17, 17)), P((24, 7), (28, 12.5f), (20, 12.5f)), P((24, 41), (20, 35.5f), (28, 35.5f)), P((7, 24), (12.5f, 20), (12.5f, 28)), P((41, 24), (35.5f, 28), (35.5f, 20))]],
+            // (somebody speaking: the bubble with three dots. The one with a letter is a language)
+            "opt:voice" => [[[.. Round(2, 4, 44, 32, 6)[..18], (40, 36), (24, 36), (12, 46), (13, 36), .. ArcLine(8, 30, 6, 90, 90, 8)], Dot(13.5f, 20, 3.6f), Dot(24, 20, 3.6f), Dot(34.5f, 20, 3.6f)]],
             "opt:note" => [[P((16, 7), (43, 2), (43, 13), (16, 18))], [Box(16, 10, 5, 29)], [Box(38, 6, 5, 28)], [Oval(12.5f, 39, 9, 6.5f)], [Oval(34.5f, 34, 9, 6.5f)]],
             "opt:sun" => [[Dot(24, 24, 10.5f)], .. Enumerable.Range(0, 8).Select(i => new[] { Turned(24, 24, i * MathF.PI / 4, (-2.6f, -22.5f), (2.6f, -22.5f), (2.6f, -14.5f), (-2.6f, -14.5f)) })],
             // (something that shakes: a body with waves at both sides)

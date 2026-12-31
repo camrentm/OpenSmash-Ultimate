@@ -2175,6 +2175,7 @@
     "OpenSmash is already open.": "OpenSmash ya está abierto.",
     "It is running behind the game. Close the game, then open OpenSmash again.": "Se está ejecutando detrás del juego. Cierra el juego y vuelve a abrir OpenSmash.",
     "Menu Rumble": "Vibración en los menús",
-    "The same switch as in the game's own controls.": "El mismo ajuste que en los controles del propio juego."
+    "The same switch as in the game's own controls.": "El mismo ajuste que en los controles del propio juego.",
+    "Changes apply when you leave this page.": "Los cambios se aplican al salir de esta página."
   }
 }

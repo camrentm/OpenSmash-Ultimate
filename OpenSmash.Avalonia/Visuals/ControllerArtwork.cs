@@ -504,7 +504,7 @@ public sealed partial class ClassicSurface
         {
             string says = r?.Capturing != null ? r.Status : measuring ? StickCalibration.Prompt(st!.Cal.Now) : "";
             if (says != "") _help = UiLocaleText(says);
-            else if (_help == "") _help = OpenSmash.Launcher.UiLocale.Message(_padSays != "" ? _padSays : "Changes apply the next time the game starts.");
+            else if (_help == "") _help = OpenSmash.Launcher.UiLocale.Message(_padSays != "" ? _padSays : InGame ? "Changes apply when you leave this page." : "Changes apply the next time the game starts.");   // (the running game reads controllers.ini again when the pages close)
         }
 
         // both sticks as they are now, one part of the page: pressed, it opens
