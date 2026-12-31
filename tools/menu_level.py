@@ -85,7 +85,7 @@ from css_layout import PANES, Error, pane_name, sarc_read, sarc_write, sections 
 SCRIPT = "ui/script/menu/main/main_menu_layer_top.lc"
 OTHER_SCRIPT = "ui/script/menu/main/main_menu_layer_other.lc"
 LEVELS = ("control", "row", "text", "1")        # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
-VERSION = 2                                     # (tools/mods.py makes the files again when this changes)
+VERSION = 3                                     # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
 
 # OpenSmash's entries in the row, in their order: the button's name in the game's script (which slot it is), its pane there,
@@ -1060,7 +1060,7 @@ def add_row(arc, pictures=True, tell=lambda text: None):
     return sarc_write(f.files)
 
 
-SHADOW_ON = 1                                   # (a text pane's flags at 0x5E, this one: public layout editors' documentation)
+SHADOW_ON, BORDER_HIDDEN, BORDER_TWICE = 1, 4, 8   # (a text pane's flags at 0x5E: public layout editors' documentation)
 
 
 def give_words(b, words):
@@ -1089,7 +1089,9 @@ def give_words(b, words):
     put_fixed(off_body, 0, "txt_off", 28, "a material")   # (a material of its own: an animation finds it by its name)
     struct.pack_into("<H", off[0], 0x58, len(bodies) + 1)
     shadow = off[0][0x5E] & SHADOW_ON
-    off[0][0x5E] &= ~SHADOW_ON
+    # (Without the shadow a thin black line stayed around the letters in the real game: the font's own border, drawn twice by
+    # flag 8. The game's own texts for a button that is not picked carry 4 alone, the border not drawn: so does this one.)
+    off[0][0x5E] = off[0][0x5E] & ~(SHADOW_ON | BORDER_TWICE) | BORDER_HIDDEN
     more[0][10] = 0                             # (not picked until the menu says so)
     b.set_materials(bodies + [body, off_body])
     b.hide("nul_logo")

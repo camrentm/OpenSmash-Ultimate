@@ -170,6 +170,7 @@ static class InGameChecks
             Key(27); Check(asked.SequenceEqual(["game:back"]) && !hub && !p.S.HasPrompt, "and Esc leads to the game, with no menu between", p.S.CurrentView + string.Join(",", asked)); p.S.CloseInGame();
             Open(16 + n); p.S.Activate(Hits().Last(h => h.Id is "nav:back" or "play:back").Id); Frame(); Check(asked.SequenceEqual(["game:back"]) && !hub, "and so does the arrow in the corner", p.S.CurrentView + string.Join(",", asked)); p.S.CloseInGame();
             Open(16 + n); p.S.GameWants.Add("mods"); Key(27); Check(p.S.HasPrompt && !asked.Contains("game:back") && !hub, "which asks when something needs a restart");
+            Key(13); Check(asked.Contains("game:back") && !asked.Contains("game:again") && !p.S.HasPrompt, "with Later marked from the start: Enter takes it", string.Join(",", asked)); asked.Clear(); p.S.GameWants.Add("mods"); Key(27);
             p.S.Activate("modal:yes"); Check(asked.Contains("game:again"), "and restarts", string.Join(",", asked)); p.S.CloseInGame();
             Open(1); Check(p.S.CurrentView == "hub" && (int)p.Get("_sel") == n - 1, "the main menu's button opens the menu after that", p.S.CurrentView); p.S.Activate(tiles[n - 1]); Frame(); Key(27); Check(p.S.CurrentView == "hub" && asked.Count == 0, "to which back leads again", p.S.CurrentView + string.Join(",", asked)); p.S.CloseInGame();
         }

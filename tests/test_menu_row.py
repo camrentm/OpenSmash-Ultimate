@@ -536,7 +536,7 @@ class Row(unittest.TestCase):
                          (['pic_logo_on', 'txt_other', 'txt_off'], [False]))
         self.assertIn('group blink_grp: icon_on icon_off txt_other txt_off', told['told'])
         on, off = (lay.secs[lay.pane(n)[0]] for n in ('txt_other', 'txt_off'))
-        for sec, name, flags, alpha in ((on, 'txt_other', 0x11, 0), (off, 'txt_off', 0x10, 255)):   # (picked: with its shadow)
+        for sec, name, flags, alpha in ((on, 'txt_other', 0x11, 0), (off, 'txt_off', 0x14, 255)):   # (picked: with its shadow)
             material, font = struct.unpack_from('<HH', sec, 0x58)
             self.assertEqual((ml.cstr(lay.materials()[material], 0), lay.names(b'fnl1')[font]), (name, 'other_font'))
             self.assertEqual(lay.materials()[material][28:], given.materials()[4][28:])

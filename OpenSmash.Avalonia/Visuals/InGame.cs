@@ -205,6 +205,7 @@ public sealed partial class ClassicSurface
     {
         if (!InGame) return;
         if (GameWants.Count == 0) { ActionRequested?.Invoke("game:back"); return; }
+        _keys = true;   // (in the game the question comes by a key or the pad: an answer is marked from the start)
         Choose("Restart the game?", "Some of your changes need a restart.", "Restart", "Later",
             () => ActionRequested?.Invoke("game:again"), () => { GameWants.Clear(); ActionRequested?.Invoke("game:back"); });
     }
