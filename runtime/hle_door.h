@@ -35,8 +35,8 @@ enum { DOOR_ENTRY = 9, DOOR_ENTRIES = 7,     /* (the sign of entry n is DOOR_ENT
  * the log (tools/menu_level.py VAULT_SIGN, ONLINE_SIGN, OPTION_BUTTONS, OPTIONS_SIGN, BAR_SIGN). The Options screen has no use for X: its script asks for
  * A, B, the directions and the key of the help sign, which says Y. */
 static const struct { u8 sign, entry, key; const char *where; } door_places[] = {
-    {17, 1, B_A, "Vault > Replays"}, {18, 5, B_A, "Online > Smash"}, {19, 9, B_A, "Options (controllers)"}, {20, 4, B_X, "Options"},
-    {21, 8, B_A, "Options (display)"}, {24, 10, B_A, "Options (connection)"},
+    {17, 1, B_A, "Vault > Replays"}, {18, 5, B_A, "Online > Smash"}, {19, 9, B_A, "Options (devices)"}, {20, 4, B_X, "Options"},
+    {21, 8, B_A, "Options (display)"}, {24, 10, B_A, "Options (network)"},
     {DOOR_BAR_LETTER, 7, B_A, "the side bar"}};
 enum { DOOR_PLACES = sizeof door_places / sizeof *door_places };
 
