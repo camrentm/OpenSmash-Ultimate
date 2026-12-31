@@ -367,7 +367,7 @@ int main(void) {{
                        "[menu] OpenSmash's shortcut in Options is on the screen: X opens the page of entry 4",
                        "[menu] X on OpenSmash's shortcut in Options: the page of entry 4 opens",
                        "[menu] OpenSmash's shortcut in Options is no longer on the screen",
-                       *(line for name, entry in (('display', 8), ('controllers', 9), ('connection', 10)) for line in (
+                       *(line for name, entry in (('display', 8), ('devices', 9), ('network', 10)) for line in (
                            f"[menu] OpenSmash's button in Options ({name}) is the picked one: A opens the page of entry {entry}",
                            f"[menu] A on OpenSmash's button in Options ({name}): the page of entry {entry} opens",
                            f"[menu] OpenSmash's button in Options ({name}) is no longer the picked one")),
