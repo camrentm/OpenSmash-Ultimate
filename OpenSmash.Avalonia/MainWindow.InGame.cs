@@ -78,12 +78,15 @@ public sealed partial class MainWindow
     static bool NeedsGameClosed(string id) => id == "play" || ActionWords.Any(id.StartsWith);
     static bool StartsAgain(string id) => id is "play" or "room:host" or "room:join" or "hdr:play" or "hdr:skip" || id.StartsWith("replay:game:");   // (a match played in the game: afterwards its page is there, in this window)
 
+    /// <summary>said once in a run: a mod switched on in Vanilla would otherwise seem to do nothing</summary>
+    bool _toldModded;
+    void TellModded() { if (!Surface.ModWanted.On || _toldModded) return; _toldModded = true; Surface.TellAfter("Mods run in Modded", "Choose Modded under Way to play to use them."); }
     /// <summary>true: done here, or asked about first</summary>
     async Task<bool> ActionInGame(string id)
     {
         if (id.StartsWith("game:")) { GameAction(id); return true; }
         if (!Surface.InGame) return false;
-        if (id == "mods:set") { await ModCommand("switch", [.. Surface.ModWanted.Names, Surface.ModWanted.On ? "on" : "off"]); if (Surface.LaunchMode == "mods") Surface.GameWants.Add("mods"); return true; }   // (counts at the next start: tools/os_mods.py)
+        if (id == "mods:set") { await ModCommand("switch", [.. Surface.ModWanted.Names, Surface.ModWanted.On ? "on" : "off"]); if (Surface.LaunchMode == "mods") Surface.GameWants.Add("mods"); else TellModded(); return true; }   // (counts at the next start: tools/os_mods.py)
         if (id is "close" or "min" or "max") return true;   // (the game's window has its own)
         if (BesideGame(id)) return false;
         if (id == "play" && Surface.PrivatePlay == null && !Surface.HdrLaunch && _playedAs == PlayedAs() && Surface.GameWants.Count == 0) { GameAction("game:back"); return true; }

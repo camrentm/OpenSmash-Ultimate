@@ -247,6 +247,12 @@ static class InGameChecks
         bool Cancels() => ((List<(string Id, System.Drawing.RectangleF R)>)p.Get("_hits")).Any(h => h.Id == "play:stop");
         void Later(double by) { p.S.FrozenTime += by; p.S.InvalidateVisual(); Dispatcher.UIThread.RunJobs(); p.Frame(); }
         On("_pages", pages); p.S.GameRunning = true; p.S.GameBegins(); p.S.OpenInGame(1920, 1080, 1, pages.PadSource); for (int i = 0; i < 30; i++) Frame();
+        {   // (a mod switched on in Vanilla: said once that it runs in Modded; switched off, or a second time: nothing)
+            var tell = typeof(MainWindow).GetMethod("TellModded", BindingFlags.Instance | BindingFlags.NonPublic)!; void Wanted(bool on) => p.S.GetType().GetField("_modWanted", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(p.S, (new[] { "a" }, on));
+            Wanted(false); tell.Invoke(p.Window, null); Check(!p.S.HasPrompt, "a mod switched off in Vanilla says nothing");
+            Wanted(true); tell.Invoke(p.Window, null); Check(p.S.HasPrompt, "a mod switched on in Vanilla says that mods run in Modded"); p.S.Activate("modal:yes"); if (p.S.HasPrompt) p.S.Activate("modal:no");
+            tell.Invoke(p.Window, null); Check(!p.S.HasPrompt, "once in a run");
+        }
         p.S.Confirm("Restart the game?", "The game closes and opens again for this.", () => typeof(MainWindow).GetMethod("LeaveGameFor", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(p.Window, ["play"]), "Restart", main: true);
         for (int i = 0; i < 30; i++) Frame(); Shot(memory, "restart-asks", 1920, 1080); int before = memory.ReadInt32(8) & 3; p.S.Activate("modal:yes");
         // (the box is nearly white, and the starting screen black where its left edge was)

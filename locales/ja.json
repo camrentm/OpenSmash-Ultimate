@@ -19,6 +19,8 @@
     "Choose Vanilla, Modded or HDR.": "バニラ、MODあり、HDRから選びます。",
     "See what is new in OpenSmash.": "OpenSmashの新しい情報を見ます。",
     "Restart the game?": "ゲームを再起動しますか？",
+    "Mods run in Modded": "MODは「MODあり」で動きます",
+    "Choose Modded under Way to play to use them.": "使うには「遊び方」で「MODあり」を選んでください。",
     "Some of your changes need a restart.": "変更の一部には再起動が必要です。",
     "The game closes and opens again for this.": "ゲームを一度閉じて、もう一度開きます。",
     "Close the game?": "ゲームを閉じますか？",
