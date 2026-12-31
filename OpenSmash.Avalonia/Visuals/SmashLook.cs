@@ -17,6 +17,7 @@ public sealed partial class ClassicSurface
         "news" => NewsYellow,
         Hub => PanelColor(Hub),
         "profile" or "replay" => Color.FromArgb(255, 214, 52, 110),
+        "settings" when _options != "" => OptionsPurple,
         "settings" or "rooms" => Color.FromArgb(255, 124, 36, 226),
         "play" => PanelColor(_playOpen != "" ? _playOpen : _playPanel != "" ? _playPanel : PlayMenus()[0].Id),
         _ => Color.FromArgb(255, 36, 106, 212),

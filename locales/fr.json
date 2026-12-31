@@ -2148,6 +2148,15 @@
     "Your keys": "Vos clés",
     "The Vulkan part is missing": "La partie Vulkan manque",
     "OpenSmash's Vulkan part could not be downloaded or built. The game works without it, but slower, and online play may suffer. Its shaders take longer to prepare too.\n\nCheck your internet connection, then press Rebuild OpenSmash in Settings, under Update.": "La partie Vulkan d'OpenSmash n'a pu être ni téléchargée ni compilée. Le jeu fonctionne sans elle, mais plus lentement, et le jeu en ligne peut en souffrir. La préparation des shaders prend aussi plus de temps.\n\nVérifiez votre connexion internet, puis choisissez Recompiler OpenSmash dans Paramètres, sous Mise à jour.",
-    "Another program ended the build, perhaps an antivirus. Try again.": "Un autre programme a mis fin à la compilation, peut-être un antivirus. Réessayez."
+    "Another program ended the build, perhaps an antivirus. Try again.": "Un autre programme a mis fin à la compilation, peut-être un antivirus. Réessayez.",
+    "Button actions": "Actions des boutons",
+    "Choose what each button does in a fight.": "Choisissez ce que fait chaque bouton en combat.",
+    "Swap buttons on your controller.": "Échangez des boutons sur votre manette.",
+    "Keyboard keys": "Touches du clavier",
+    "Choose a key for each button.": "Choisissez une touche pour chaque bouton.",
+    "Brightness": "Luminosité",
+    "Make the game brighter or darker.": "Rendez le jeu plus clair ou plus sombre.",
+    "Online profile": "Profil en ligne",
+    "Your tag, icon and messages for online play.": "Votre badge, votre icône et vos messages pour jouer en ligne."
   }
 }

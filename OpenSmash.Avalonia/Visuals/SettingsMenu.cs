@@ -94,7 +94,7 @@ public sealed partial class ClassicSurface
     void OptFrame(Graphics g, float x, float y, float w, float h, float since)
     {
         float s = _s * (SettingsSide && !IsInstaller && h < 50 * _s ? .74f : 1), o = (ArtworkTheme.Ease(Clamp01(since / .09f)) - 1) * 6 * s, wave = .5f + .5f * Life * MathF.Sin((float)(Now % 100) * 2.4f);
-        Color gold = Color.FromArgb(255, 255, 232, 74), copper = Color.FromArgb(255, 206, 122, 34);
+        Color gold = _options != "" ? OptionsGold : Color.FromArgb(255, 255, 232, 74), copper = _options != "" ? OptionsCopper : Color.FromArgb(255, 206, 122, 34);   // (OptionsPages.cs)
         for (int i = 4; i > 0; i--) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.Black, .045f)))) { float k = 12 * s + o + i * 1.6f * s; using var ring = Ring(x, y + 2 * s, w, h, k, 8 * s + o); g.FillPath(b, ring); }
         float d = 12 * s + o;
         using (var b = new LinearGradientBrush(new RectangleF(x - d, y - d, w + 2 * d, h + 2 * d), A(ArtworkTheme.Mix(copper, gold, wave)), A(ArtworkTheme.Mix(gold, copper, wave)), LinearGradientMode.Horizontal)) using (var ring = Ring(x, y, w, h, d, 4 * s)) g.FillPath(b, ring);
@@ -284,7 +284,7 @@ public sealed partial class ClassicSurface
     {
         float s = _s, k = 3.5f * s, r = 5 * s, end = arrow ? 38 * s : 0;
         px = px > 0 ? px : 19 * s;
-        Color fill = on ? enabled ? Color.FromArgb(255, 248, 202, 66) : Color.FromArgb(255, 205, 212, 217) : enabled ? ArtworkTheme.Mix(Color.FromArgb(255, 183, 194, 200), Color.White, .45f * over) : Color.FromArgb(255, 211, 218, 224);
+        Color fill = on ? enabled ? ChosenYellow : Color.FromArgb(255, 205, 212, 217) : enabled ? ArtworkTheme.Mix(Color.FromArgb(255, 183, 194, 200), Color.White, .45f * over) : Color.FromArgb(255, 211, 218, 224);
         if (on && !plain) using (var p = ArtworkTheme.RoundRect(x - k, y - k, w + 2 * k, h + 2 * k, r + 2 * s)) using (var b = new SolidBrush(A(enabled ? Color.Black : Color.FromArgb(255, 120, 128, 134)))) g.FillPath(b, p);
         if (on && over > 0) fill = ArtworkTheme.Mix(fill, Color.White, .3f * over);
         if (!plain) using (var p = ArtworkTheme.RoundRect(x, y, w, h, r)) using (var b = new SolidBrush(A(fill))) g.FillPath(b, p);
@@ -321,6 +321,8 @@ public sealed partial class ClassicSurface
     static string[] RowCards(string key) => key switch
     {
         "game_files" => ["opt:card", "get", "opt:key", "opt:drive", "opt:page"],
+        "screen:controls" => ["pad", "opt:cross", "opt:stick", "opt:speech", "person"], "screen:brightness" => ["opt:sun", "opt:display", "opt:sun", "opt:scale", "opt:sun"], "screen:online" => ["person", "opt:speech", "opt:card", "opt:online", "opt:pin"],
+        "page:layout" => ["pad", "opt:link", "opt:cross", "opt:stick", "retry"], "page:sticks" => ["opt:stick", "opt:cross", "opt:meter", "opt:stick", "retry"], "page:keys" => ["opt:keys", "opt:letter", "opt:cross", "opt:link", "retry"],
         _ => ["note", "opt:wrench", "opt:page", "retry", "pad"],
     };
     void OptCards(Graphics g, string key, float x, float y, float w, float h, bool on)

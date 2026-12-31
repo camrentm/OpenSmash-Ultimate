@@ -2147,6 +2147,15 @@
     "Your keys": "キー",
     "The Vulkan part is missing": "Vulkan 用の部品がありません",
     "OpenSmash's Vulkan part could not be downloaded or built. The game works without it, but slower, and online play may suffer. Its shaders take longer to prepare too.\n\nCheck your internet connection, then press Rebuild OpenSmash in Settings, under Update.": "OpenSmash の Vulkan 用の部品をダウンロードもビルドもできませんでした。ゲームは動きますが遅くなり、オンラインにも影響することがあります。シェーダーの準備にも時間がかかります。\n\nインターネット接続を確認してから、設定の「更新」で「OpenSmash を再ビルド」を押してください。",
-    "Another program ended the build, perhaps an antivirus. Try again.": "別のプログラムがビルドを終了させました。ウイルス対策ソフトかもしれません。もう一度お試しください。"
+    "Another program ended the build, perhaps an antivirus. Try again.": "別のプログラムがビルドを終了させました。ウイルス対策ソフトかもしれません。もう一度お試しください。",
+    "Button actions": "ボタンの操作",
+    "Choose what each button does in a fight.": "対戦中の各ボタンの操作を決めます。",
+    "Swap buttons on your controller.": "コントローラーのボタンを入れ替えます。",
+    "Keyboard keys": "キーボードのキー",
+    "Choose a key for each button.": "各ボタンに使うキーを決めます。",
+    "Brightness": "明るさ",
+    "Make the game brighter or darker.": "ゲームの画面を明るく、または暗くします。",
+    "Online profile": "オンラインプロフィール",
+    "Your tag, icon and messages for online play.": "オンラインで使うタグ、アイコン、メッセージ。"
   }
 }

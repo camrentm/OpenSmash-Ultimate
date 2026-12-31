@@ -201,12 +201,13 @@ public sealed partial class ClassicSurface
         LeaveForGame(); return true;
     }
     /// <summary>back to the game; first asked whether it starts again, when something waits for that</summary>
-    internal void LeaveForGame()
+    /// <param name="to">or on to a screen of the game's own (OptionsPages.cs)</param>
+    internal void LeaveForGame(string to = "game:back")
     {
         if (!InGame) return;
-        if (GameWants.Count == 0) { ActionRequested?.Invoke("game:back"); return; }
+        if (GameWants.Count == 0) { ActionRequested?.Invoke(to); return; }
         _keys = true;   // (in the game the question comes by a key or the pad: an answer is marked from the start)
         Choose("Restart the game?", "Some of your changes need a restart.", "Restart", "Later",
-            () => ActionRequested?.Invoke("game:again"), () => { GameWants.Clear(); ActionRequested?.Invoke("game:back"); });
+            () => ActionRequested?.Invoke("game:again"), () => { GameWants.Clear(); ActionRequested?.Invoke(to); });
     }
 }

@@ -95,7 +95,8 @@ void InitializeSettings() {
             _settingsTabs = tabs.ToArray();
 
             _settings = SettingCatalog.For(SettingLaunchers.Avalonia).Select(SettingRow)
-                .Append(new Setting { Key = AdvancedSwitch, Label = "Advanced settings", Values = ["1", "0"], Labels = ["On", "Off"] }).ToArray();   // (only on Options > Display in the game: OptionsPages.cs. Settings here shows every row)
+                .Append(new Setting { Key = AdvancedSwitch, Label = "Advanced settings", Values = ["1", "0"], Labels = ["On", "Off"] })
+                .Concat(OptionsOpeners.Select(o => new Setting { Key = o.Key, Label = o.Label, Action = "options:" + o.Key })).ToArray();   // (only on Options > Display in the game: OptionsPages.cs. Settings here shows every row)
             AddArenaSettings();   // (Windows, while SSBU Arena is installed: its tab, ArenaSettingsArtwork.cs)
             // (filled here: the interface languages, and the lobby list - "host" only while the game's menu has it set)
             var language = _settings.First(s => s.Key == "ui_language");
@@ -166,6 +167,7 @@ void InitializeSettings() {
         bool SettingOn(Setting s)
         {
             if (s.Key.StartsWith("arena")) return ArenaSettingOn(s.Key);
+            if (s.Key is "page:layout" or "page:sticks") return PadThere;   // (OptionsPages.cs)
             if (s.Key == "unlock_fighters") return _iniValues.GetValueOrDefault("complete_save", "on") == "off";   // (Complete save unlocks them: CompleteSave.cs CompleteIn)
             if (s.Key == "preload_shaders") return Project?.IsBuilt == true;
             if (s.Key == "window_size") return _iniValues.GetValueOrDefault("window", SettingDefaults.Of("window")) == "windowed";   // (as the game's own menu: gpu_menu.c R_SIZE)

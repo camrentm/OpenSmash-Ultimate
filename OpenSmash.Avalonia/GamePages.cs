@@ -18,7 +18,7 @@ sealed class GamePages : IDisposable
     const long Size = PicturesAt + 3L * PictureSize;
 
     internal enum Said { Open = 1, Closed, Frame, Key, Char, Mouse }
-    internal enum Order { Close = 1, Settings, Quit }
+    internal enum Order { Close = 1, Settings, Quit, GameScreen }   // (GameScreen: the page closes and the game opens a screen of its own: 1 Controls, 2 Brightness, 3 Online)
     internal readonly record struct Note(Said What, int A, int B, int C);
 
     readonly MemoryMappedFile _memory; readonly MemoryMappedViewAccessor _view; readonly NamedPipeServerStream _pipe; readonly string? _file; readonly unsafe byte* _at;
@@ -28,6 +28,9 @@ sealed class GamePages : IDisposable
 
     /// <summary>SSBU_PAGES for the game that starts</summary>
     public string Name { get; }
+
+    /// <summary>the game that runs can open its own screens for a page (Order.GameScreen). Where it can't, the rows for them are left out</summary>
+    public bool GameScreens { get; set; } = true;
 
     /// <summary>null where it can't be had: the game then has its own settings menu, as without a launcher</summary>
     public static GamePages? Create()
@@ -90,11 +93,11 @@ sealed class GamePages : IDisposable
         catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException) { }
     }
 
-    public unsafe void Send(Order what)
+    public unsafe void Send(Order what, int which = 0)
     {
         if (_gone) return;
         int* count = (int*)(_at + 12); int n = Volatile.Read(ref *count); var to = (int*)(_at + OrdersAt + n % Orders * 16);
-        (to[0], to[1], to[2], to[3]) = ((int)what, 0, 0, 0); Volatile.Write(ref *count, n + 1);
+        (to[0], to[1], to[2], to[3]) = ((int)what, which, 0, 0); Volatile.Write(ref *count, n + 1);
     }
 
     /// <summary>where the next picture goes: RGBA, w * 4 bytes a line. Nobody looks at it until Show</summary>

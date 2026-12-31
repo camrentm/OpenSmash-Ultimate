@@ -2147,6 +2147,15 @@
     "Your keys": "키",
     "The Vulkan part is missing": "Vulkan 부분이 없습니다",
     "OpenSmash's Vulkan part could not be downloaded or built. The game works without it, but slower, and online play may suffer. Its shaders take longer to prepare too.\n\nCheck your internet connection, then press Rebuild OpenSmash in Settings, under Update.": "OpenSmash의 Vulkan 부분을 다운로드하지도 빌드하지도 못했습니다. 게임은 작동하지만 더 느리고 온라인 플레이에도 영향이 있을 수 있습니다. 셰이더 준비도 더 오래 걸립니다.\n\n인터넷 연결을 확인한 뒤 설정의 업데이트에서 OpenSmash 다시 빌드를 누르세요.",
-    "Another program ended the build, perhaps an antivirus. Try again.": "다른 프로그램이 빌드를 종료했습니다. 백신일 수 있습니다. 다시 시도하세요."
+    "Another program ended the build, perhaps an antivirus. Try again.": "다른 프로그램이 빌드를 종료했습니다. 백신일 수 있습니다. 다시 시도하세요.",
+    "Button actions": "버튼 동작",
+    "Choose what each button does in a fight.": "대전에서 각 버튼이 할 동작을 정합니다.",
+    "Swap buttons on your controller.": "컨트롤러의 버튼을 서로 바꿉니다.",
+    "Keyboard keys": "키보드 키",
+    "Choose a key for each button.": "각 버튼에 쓸 키를 정합니다.",
+    "Brightness": "밝기",
+    "Make the game brighter or darker.": "게임 화면을 더 밝거나 어둡게 합니다.",
+    "Online profile": "온라인 프로필",
+    "Your tag, icon and messages for online play.": "온라인에서 쓰는 태그, 아이콘, 메시지."
   }
 }

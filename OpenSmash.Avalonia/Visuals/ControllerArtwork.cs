@@ -173,6 +173,7 @@ public sealed partial class ClassicSurface
         _padsPolled = System.Diagnostics.Stopwatch.GetTimestamp();
         Said(() => { r.Poll(); st.Poll(); });
         if (r.Selected != null && st.Selected != r.Selected) st.Choose(st.Pads.ToList().IndexOf(r.Selected));   // (one unplugged: both on the same next one)
+        if (r.Selected == null && _optionsUnder is OptionsLayout or OptionsSticks) OptionsUp();   // (the last one: OptionsPages.cs)
     }
     // Does something with the pad and keeps what came of it for the help line.
     void Said(Action what) { what(); Heard(); }
@@ -243,7 +244,7 @@ public sealed partial class ClassicSurface
 
     // The sticks are one part of the page until they are opened, and a slider there moves only once it was pressed.
     bool _sticksOpen;
-    void CloseSticks() { _sticks?.Cancel(); _sticksOpen = false; _editRow = null; _padSays = ""; _remapFocus = _keys ? "sticks:open" : ""; }
+    void CloseSticks() { _sticks?.Cancel(); if (_optionsUnder == OptionsSticks && OptionsUp()) return; _sticksOpen = false; _editRow = null; _padSays = ""; _remapFocus = _keys ? "sticks:open" : ""; }
 
     bool HandleRemapKey(Key key)
     {

@@ -206,7 +206,7 @@ static class InGameChecks
         p.S.GameRunning = false;
     }
 
-    // The pages behind our tiles on the game's Options screen: each stands alone on its own rows, under "Options" and its name.
+    // The pages behind Controls, Display and Online on the game's Options screen: each stands alone on its own rows, under "Options" and its name.
     static void Options(string temporary)
     {
         using var p = new Place(temporary, "options", ("display.ini", "show_advanced = 0\nwindow = borderless\n")); var asked = new List<string>(); p.S.ActionRequested += id => { if (id.StartsWith("game:")) asked.Add(id); };
@@ -226,9 +226,9 @@ static class InGameChecks
         foreach (var (w, h) in new[] { (1920, 1080), (1280, 720), (2560, 1440) })
         {
             (W, H) = (w, h);
-            foreach (var (entry, name) in new[] { (8, "Display"), (9, "Devices"), (10, "Network") })
+            foreach (var (entry, name) in new[] { (8, "Display"), (9, "Controls"), (10, "Online") })
             {
-                Open(entry); Check(p.S.CurrentView == "settings" && Page() == "Options/" + name && Alone() && !p.S.InColumn && p.S.OnPadPage == (entry == 9), $"entry {entry} opens Options > {name}, with nothing beside it ({W}x{H})", p.S.CurrentView + Page() + string.Join(",", Hits().Select(x => x.Id).Distinct()));
+                Open(entry); Check(p.S.CurrentView == "settings" && Page() == "Options/" + name && Alone() && !p.S.InColumn && !p.S.OnPadPage, $"entry {entry} opens Options > {name}, with nothing beside it ({W}x{H})", p.S.CurrentView + Page() + string.Join(",", Hits().Select(x => x.Id).Distinct()));
                 float u = H / 720f; long at = GamePages.PicturesAt + (long)(memory.ReadInt32(8) & 3) * GamePages.MostWide * GamePages.MostHigh * 4; (int R, int G, int B, int A) Dot(float x, float y) { long o = at + ((long)(y * u) * W + (long)(x * u)) * 4; return (memory.ReadByte(o), memory.ReadByte(o + 1), memory.ReadByte(o + 2), memory.ReadByte(o + 3)); }
                 var band = Dot(700, 6); var foot = Dot(4, 652); Check(band.B > band.R && band.R > band.G + 40 && foot == (0, 0, 0, 255) && Dot(100, 640).R > 200, "with the purple band and the tall black bar of the game's own", $"{band} {foot} {Dot(100, 640)}");
                 Check(Enumerable.Range(0, 400).All(i => Solid(memory, W, i % 20 * (W - 1) / 19f, i / 20 * (H - 1) / 19f) == 255), "solid all over");
@@ -241,8 +241,8 @@ static class InGameChecks
         (W, H) = (1920, 1080);
 
         // Display: the rows in their sections, the ones few people touch only with the switch, which is the last and stays chosen
-        string[] plain = [.. new[] { "window", "window_size", "aspect", "render_scale", "pacing", "overlay", "hide_cursor", "volume", "show_advanced" }]; string[] more = OperatingSystem.IsWindows() ? ["renderer", "gpu"] : ["renderer"];
-        Open(8); Check(Rows().SequenceEqual(plain) && Heads().Where(h => h != "").SequenceEqual(["Window", "Picture", "Interface", "Advanced"]) && Array.IndexOf(Heads(), "Advanced") == 8, "Display has its rows under their headings", string.Join(",", Rows()) + "|" + string.Join(",", Heads()));
+        string[] plain = [.. new[] { "window", "window_size", "aspect", "screen:brightness", "render_scale", "pacing", "overlay", "hide_cursor", "volume", "show_advanced" }]; string[] more = OperatingSystem.IsWindows() ? ["renderer", "gpu"] : ["renderer"];
+        Open(8); Check(Rows().SequenceEqual(plain) && Heads().Where(h => h != "").SequenceEqual(["Window", "Picture", "Interface", "Advanced"]) && Array.IndexOf(Heads(), "Advanced") == 9, "Display has its rows under their headings", string.Join(",", Rows()) + "|" + string.Join(",", Heads()));
         Check(Chosen() == "window", "it begins on the first", Chosen()); Key(Right); Check(p["window"] == "borderless" && p.Get("_editRow") is null, "an arrow alone changes nothing", p["window"]);
         Key(Enter); Key(Left); Check((string?)p.Get("_editRow") == "window" && p["window"] == "borderless", "A holds the row"); Shot(memory, "options-display-held", W, H);
         Key(Esc); Check(asked.Count == 0 && p["window"] == "borderless", "Esc puts it back and stays on the page", p["window"]); Key(Enter); Key(Left); Key(Enter);
@@ -259,36 +259,76 @@ static class InGameChecks
         Click(Id("window") + ":opt:1"); Check(p["window"] == "borderless", "a click on a choice takes it", p["window"]); for (int i = 0; i < 20; i++) p.S.MouseInGame(.5, .5, 5); Frame(); Click(Id("show_advanced") + ":opt:1"); Check(p["show_advanced"] == "0" && Rows().SequenceEqual(plain), "the wheel reaches the last row, and a click turns it off", p["show_advanced"]);
         p.S.MouseInGame(.5, .5, 3); Check(asked.Contains("game:back"), "the mouse's back button leads to the game"); p.S.CloseInGame();
 
-        // Network: what the online mode uses, and no more
-        foreach (var (mode, rows) in new[] { ("auto", "lobby,region,name,net_ping,online_delay"), ("private", "lobby,region,code,name,net_ping,online_delay"), ("custom", "lobby,code,server,direct,name,net_ping,online_delay") })
+        // Online: the profile first, then what the online mode uses, and no more
+        foreach (var (mode, rows) in new[] { ("auto", "screen:online,name,lobby,region,net_ping,online_delay"), ("private", "screen:online,name,lobby,region,code,net_ping,online_delay"), ("custom", "screen:online,name,lobby,code,server,direct,net_ping,online_delay") })
         {
-            Open(10); p.S.ChangeSetting("lobby", mode); Frame(); Check(string.Join(",", Rows()) == rows && Heads().Where(h => h != "").SequenceEqual(["Connection", "In game"]), $"Network has the rows of its online mode ({mode})", string.Join(",", Rows()) + "|" + string.Join(",", Heads())); Shot(memory, "options-network-" + mode, W, H); p.S.CloseInGame();
+            Open(10); p.S.ChangeSetting("lobby", mode); Frame(); Check(string.Join(",", Rows()) == rows && Heads().Where(h => h != "").SequenceEqual(["Profile", "Connection", "In game"]), $"Online has the rows of its online mode ({mode})", string.Join(",", Rows()) + "|" + string.Join(",", Heads())); Shot(memory, "options-online-" + mode, W, H); p.S.CloseInGame();
         }
-        Open(10); p.S.ChangeSetting("lobby", "auto"); Frame(); To("net_ping"); string ping = p["net_ping"]; Key(Enter); Key(ping == "1" ? Left : Right); Key(Enter); Check(p["net_ping"] != ping && p.S.GameWants.Contains("net_ping") && p.Text("display.ini").Contains("net_ping = " + p["net_ping"]), "a row there is changed and saved, for the next start", p["net_ping"]);
+        Open(10); p.S.ChangeSetting("lobby", "auto"); Frame(); To("net_ping"); Frame(); Shot(memory, "options-online-ping", W, H); string ping = p["net_ping"]; Key(Enter); Key(ping == "1" ? Left : Right); Key(Enter); Check(p["net_ping"] != ping && p.S.GameWants.Contains("net_ping") && p.Text("display.ini").Contains("net_ping = " + p["net_ping"]), "a row there is changed and saved, for the next start", p["net_ping"]);
         To("region"); Check(Help() == "Players on another region are not listed. Applies after a restart.", "its own words come first", Help());
         Key(Esc); Check(p.S.HasPrompt, "asked about on the way out"); p.S.Activate("modal:yes"); Check(asked.Contains("game:again"), "and restarted", string.Join(",", asked)); p.S.CloseInGame();
 
-        // Devices: the page of the launcher's Settings, and none of the way it is left there
-        Open(9); Check(Hits().Any(h => h.Id == "keys:player" || h.Id.StartsWith("keys:set:")) && !Hits().Any(h => h.Id.StartsWith("set:")), "Devices is the Controls page", string.Join(",", Hits().Select(h => h.Id).Distinct().Take(9)));
-        for (int i = 0; i < 12; i++) Key(Left); Check(Page() == "Options/Devices" && p.S.OnPadPage && asked.Count == 0, "left at its end leads nowhere", Page()); Key(Esc); Check(asked.SequenceEqual(["game:back"]), "Esc to the game", string.Join(",", asked)); p.S.CloseInGame();
+        // (every row of Settings' Online is somewhere on the page: which ones show is the online mode's)
+        var table = (System.Collections.IDictionary)typeof(ClassicSurface).GetField("OptionsRows", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!; var online = (((string, string[])[])table["Online"]!).SelectMany(r => r.Item2).ToArray();
+        Check(SettingCatalog.Keys("Online", SettingLaunchers.Avalonia).All(online.Contains), "no row of Settings' Online is missing there", string.Join(",", SettingCatalog.Keys("Online", SettingLaunchers.Avalonia).Except(online)));
+
+        // the rows for the game's own screens: the game is told which one, once, and closes the page itself
+        string[] ownRows = ["screen:controls", "screen:brightness", "screen:online"];
+        foreach (var (entry, key, number) in new[] { (9, ownRows[0], 1), (8, ownRows[1], 2), (10, ownRows[2], 3) })
+        {
+            string to = "game:screen:" + number;
+            Open(entry); To(key); Frame(); Shot(memory, "options-opens-" + number, W, H); Check(!Help().Contains("restart") && Help().Length > 20, "its line says what is there", Help());
+            Key(Enter); Key(Enter); Check(asked.SequenceEqual([to]) && !p.S.HasPrompt, $"A on {key} asks the game for its screen {number}, once", string.Join(",", asked)); p.S.CloseInGame();
+            Open(entry); Click(Id(key)); Check(asked.SequenceEqual([to]), "and so does a click, also when the pages come again", string.Join(",", asked)); p.S.CloseInGame();
+            Open(entry); To(key); p.S.GameWants.Add("renderer"); Key(Enter); Check(p.S.HasPrompt && asked.Count == 0, "a restart that waits is asked about first"); Key(Enter); Check(asked.SequenceEqual([to]) && p.S.GameWants.Count == 0, "Later goes on to the game's screen", string.Join(",", asked)); p.S.CloseInGame();
+            Open(entry); To(key); p.S.GameWants.Add("renderer"); Key(Enter); p.S.Activate("modal:yes"); Check(asked.SequenceEqual(["game:again"]), "and Restart restarts", string.Join(",", asked)); p.S.CloseInGame();
+            p.S.GameScreens = false; Open(entry); Check(!Rows().Any(ownRows.Contains) && Rows().Length > 0 && !Rows().Any(k => k.StartsWith("screen:")), "without a way to the game's screens there is no row for them", string.Join(",", Rows())); p.S.CloseInGame(); p.S.GameScreens = true;
+        }
+        Open(8); To("volume"); Key(Enter); Key(Left); string volume = p["volume"]; asked.Clear(); Click(Id("screen:brightness")); Check(p["volume"] == volume && p.Get("_editRow") is null && asked.SequenceEqual(["game:screen:2"]), "a level that is still held keeps its old value on the way there", p["volume"] + string.Join(",", asked)); p.S.CloseInGame();
+        {   // (what the game finds in its memory: that settings were saved, and the order with its number)
+            typeof(MainWindow).GetField("_pages", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(p.Window, pages); int before = memory.ReadInt32(12);
+            typeof(MainWindow).GetMethod("GameAction", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(p.Window, ["game:screen:3"]); int at = GamePages.OrdersAt + (before + 1) % GamePages.Orders * 16;
+            Check(memory.ReadInt32(12) == before + 2 && (memory.ReadInt32(at), memory.ReadInt32(at + 4)) == (4, 3), "order 4 carries the screen's number", $"{memory.ReadInt32(12) - before} {memory.ReadInt32(at)} {memory.ReadInt32(at + 4)}"); typeof(MainWindow).GetField("_pages", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(p.Window, null);
+        }
+
+        // Controls: its rows, without a controller those for one are grey, and the keyboard's page is one step further in
+        string[] controls = ["screen:controls", "page:layout", "page:sticks", "page:keys", "keyboard_player"];
+        Open(9); Check(Rows().SequenceEqual(controls) && Heads().Where(h => h != "").SequenceEqual(["Buttons", "Controller", "Keyboard"]) && Chosen() == controls[0], "Controls has its rows under their headings", string.Join(",", Rows()) + "|" + string.Join(",", Heads()));
+        Key(Down); Check(Chosen() == "page:keys", "without a controller the arrows pass over its rows", Chosen()); Click(Id("page:layout")); Check(!p.S.OnPadPage && Page() == "Options/Controls", "and a click opens none", Page());
+        To("page:keys"); Key(Enter); Check(p.S.OnPadPage && p.S.OnKeyboard && Page() == "Options/Keyboard keys" && Alone() && Hits().Any(h => h.Id.StartsWith("keys:set:")), "A on Keyboard keys opens the drawn keyboard", Page() + string.Join(",", Hits().Select(h => h.Id).Distinct().Take(9))); Shot(memory, "options-keys", W, H);
+        for (int i = 0; i < 12; i++) Key(Left); Check(Page() == "Options/Keyboard keys" && p.S.OnPadPage && asked.Count == 0, "left at its end leads nowhere", Page());
+        Key(Esc); Check(!p.S.OnPadPage && Page() == "Options/Controls" && Chosen() == "page:keys" && asked.Count == 0, "Esc comes back to its row", Page() + Chosen());
+        Key(Enter); p.S.Activate("nav:back"); Frame(); Check(Page() == "Options/Controls" && asked.Count == 0, "and so does the arrow in the corner", Page()); To("keyboard_player"); Key(Enter); Key(Down); Frame(); Shot(memory, "options-controls-list", W, H); Key(Enter); Check(p["keyboard_player"] == "2" && p.S.GameWants.Count == 0, "Keyboard player is a row of the page", p["keyboard_player"]);
+        Key(Enter); p.S.MouseInGame(.03, .5, 0); Frame(); p.S.MouseInGame(.03, .5, 1); p.S.MouseInGame(.03, .5, 2); Frame(); Check(p.Get("_openDropdownKey") is null && p["keyboard_player"] == "2", "a click beside an open list closes it", p["keyboard_player"]); asked.Clear();
+        Key(Esc); Check(asked.SequenceEqual(["game:back"]), "Esc to the game", string.Join(",", asked)); p.S.CloseInGame();
+        Open(9); To("page:keys"); Key(Enter); p.S.CloseInGame(); Check(!p.S.OnPadPage || p.S.InColumn, "closed from there it leaves Settings as it was"); Open(9); Check(Page() == "Options/Controls" && !p.S.OnPadPage, "and opens on its rows the next time", Page()); p.S.CloseInGame();
 
         // Settings is what it was, on the category that belonged to the page
         string[] tabs = [.. ((Array)p.Get("_settingsTabs")).Cast<object>().Select(t => Of<string>(t, "Name"))]; Check(tabs.Take(5).SequenceEqual(["Game", "Display & Graphics", "Controls", "Online", "Privacy"]) && !Rows().Contains("show_advanced") && Rows().Contains("renderer") && tabs[(int)p.Get("_settingsTab")] == "Controls", "closed, Settings has its own pages again", string.Join(",", tabs) + p.Get("_settingsTab"));
         Open(-16); Check(p.S.CurrentView == "settings" && Page() == "Settings" && p.S.InColumn && Hits().Count(h => h.Id.StartsWith("tab:")) >= 5, "and Esc in the game opens it there", Page()); Key(Esc); Check(p.S.CurrentView == "hub" && asked.Count == 0, "with the menu behind it", p.S.CurrentView); p.S.CloseInGame();
         foreach (int entry in new[] { 3, 4 }) { Open(8); p.S.CloseInGame(); Open(entry); Check(Page() == "Settings" && p.S.OnPadPage == (entry == 3) && p.S.InColumn == (entry == 4) && Hits().Count(h => h.Id.StartsWith("tab:")) >= 5, $"entry {entry} is as it was", Page()); p.S.CloseInGame(); }
 
-        // a controller there: A, a direction, A, and B out of it; with a pad connected the drawing is on Devices
+        // a controller there: A, a direction, A, and B out of it; with a pad connected its own pages can be opened
         memory.WriteArray(GamePages.PadsAt, "Pad"u8.ToArray(), 0, 3); memory.WriteArray(GamePages.PadsAt + 96, "xbox360"u8.ToArray(), 0, 7); memory.Write(GamePages.PadsAt + 160, 1);
         void Pad(int bit) { memory.Write(GamePages.PadsAt + 164, 0u); Frame(); memory.Write(GamePages.PadsAt + 164, 1u << bit); Frame(); memory.Write(GamePages.PadsAt + 164, 0u); Frame(); }
         Open(8); Pad(12); Check(Chosen() == "window_size" || Chosen() == "aspect", "down on the controller goes on", Chosen()); Pad(11); Check(Chosen() == "window", "and up back", Chosen()); string mode0 = p["window"]; Pad(0); Pad(14); Pad(0); Check(p["window"] != mode0, "A, right and A change it", p["window"]); foreach (int bit in new[] { 9, 10 }) Pad(bit); Check(Page() == "Options/Display" && asked.All(a => a == "game:settings"), "the shoulders lead nowhere", Page());
         for (int i = 0; i < 20 && Chosen() != "show_advanced"; i++) Pad(12); Check(Chosen() == "show_advanced", "the last row is reached", Chosen()); asked.Clear(); Pad(1); Check(asked.SequenceEqual(["game:back"]), "B leads to the game", string.Join(",", asked)); p.S.CloseInGame();
-        Open(9); Pad(12); Check(Hits().Any(h => h.Id == "remap:set:A") && Hits().Any(h => h.Id == "sticks:open") && Alone(), "with a controller connected Devices shows its drawing", string.Join(",", Hits().Select(h => h.Id).Distinct().Take(12))); Shot(memory, "options-devices-pad", W, H);
-        p.S.Activate("sticks:open"); Frame(); Shot(memory, "options-devices-sticks", W, H); Key(Esc); Check(asked.Count == 0 && Hits().Any(h => h.Id == "sticks:open"), "back from the sticks is the page"); Key(Esc); Check(asked.SequenceEqual(["game:back"]), "and from there the game", string.Join(",", asked)); p.S.CloseInGame();
+        foreach (int entry in new[] { 8, 9, 10 })
+        {   // (every row there is, one after the other, and round to the first again)
+            Open(entry); var all = Enumerable.Range(0, Rows().Length).Where(i => (bool)p.Call("SettingOn", Visible()[i])!).Select(i => Rows()[i]).ToArray(); var seen = new List<string> { Chosen() }; for (int i = 1; i < all.Length; i++) { Pad(12); seen.Add(Chosen()); }
+            Check(seen.SequenceEqual(all) && (entry != 9 || all.SequenceEqual(controls)), $"down on the controller goes through every row ({Page()})", string.Join(",", seen)); for (int i = 1; i < all.Length; i++) Pad(11); Check(Chosen() == all[0], "and up back to the first", Chosen());
+            seen = [Chosen()]; for (int i = 1; i < all.Length; i++) { Key(Down); seen.Add(Chosen()); } Check(seen.SequenceEqual(all), "and so do the keys", string.Join(",", seen)); p.S.CloseInGame();
+        }
+        Open(9); Pad(12); Check(Chosen() == "page:layout", "with a controller connected its rows can be used", Chosen()); Shot(memory, "options-controls-pad", W, H); Pad(0); Check(p.S.OnPadPage && !p.S.OnKeyboard && Page() == "Options/Button layout" && Hits().Any(h => h.Id == "remap:set:A") && Hits().Any(h => h.Id == "sticks:open") && Alone(), "A on Button layout opens the controller's drawing", Page() + string.Join(",", Hits().Select(h => h.Id).Distinct().Take(12))); Shot(memory, "options-layout", W, H);
+        p.S.Activate("sticks:open"); Frame(); Key(Esc); Check(asked.Count == 0 && Hits().Any(h => h.Id == "sticks:open"), "back from the sticks there is the drawing"); Pad(1); Check(asked.Count == 0 && !p.S.OnPadPage && Chosen() == "page:layout", "and B from there the row", Page() + string.Join(",", asked));
+        Pad(12); Pad(0); Check(Page() == "Options/Calibrate sticks" && Hits().Any(h => h.Id == "sticks:dz:0") && Alone(), "A on Calibrate sticks opens them at once", Page() + string.Join(",", Hits().Select(h => h.Id).Distinct().Take(12))); Shot(memory, "options-sticks", W, H); Pad(1); Check(asked.Count == 0 && Chosen() == "page:sticks" && !p.S.OnPadPage, "and B leads straight back to the row", Page());
+        Pad(0); p.S.Activate("sticks:done"); Frame(); Check(Chosen() == "page:sticks" && !p.S.OnPadPage, "as Done does", Page()); Pad(1); Check(asked.SequenceEqual(["game:back"]), "and from there the game", string.Join(",", asked)); p.S.CloseInGame();
+        Open(9); Pad(12); Pad(0); memory.Write(GamePages.PadsAt + 160, 0); Frame(); for (int i = 0; i < 400 && p.S.OnPadPage; i++) { Thread.Sleep(10); p.Call("PollPads"); } Frame(); Check(!p.S.OnPadPage && Page() == "Options/Controls", "the controller unplugged, its page makes way for the rows", Page()); memory.Write(GamePages.PadsAt + 160, 1); p.S.CloseInGame();
 
         // how long a picture takes, against the pages Settings has already: said, as a number that fails would depend on the PC
         double Took(int entry) { Open(entry); var took = new List<double>(); for (int i = 0; i < 40; i++) { p.S.FrozenTime += 1 / 60.0; p.S.InvalidateVisual(); p.S.FrameInGame(W, H, pages); took.Add(p.S.GamePaintTook); } p.S.CloseInGame(); took.Sort(); return took[20]; }
         Took(4); double settings = Took(4), pads = Took(3); var ours = new[] { 8, 9, 10 }.Select(Took).ToArray();
-        Check(ours[0] < 3 * settings + 5 && ours[1] < 3 * pads + 5 && ours[2] < 3 * settings + 5, FormattableString.Invariant($"a picture takes about as long as on Settings ({W}x{H}: Display {ours[0]:0.0}, Controllers {ours[1]:0.0}, Connection {ours[2]:0.0} ms; Settings {settings:0.0}, its Controls {pads:0.0})"));
+        Check(ours[0] < 3 * settings + 5 && ours[1] < 3 * settings + 5 && ours[2] < 3 * settings + 5, FormattableString.Invariant($"a picture takes about as long as on Settings ({W}x{H}: Display {ours[0]:0.0}, Controls {ours[1]:0.0}, Online {ours[2]:0.0} ms; Settings {settings:0.0}, its Controls {pads:0.0})"));
         // in every language the words are the page's own, and none is cut
         try
         {

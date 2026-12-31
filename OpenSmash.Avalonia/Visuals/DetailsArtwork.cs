@@ -100,7 +100,7 @@ public sealed partial class ClassicSurface
                 if (!inView && (ry - rowHeadH[i] > listTop + viewH || ry < listTop) || SettingsIn(i - pageStart) <= 0 || Later) continue;
                 // (beside the categories a row goes out as it leaves the list at the top: no sliver of it stays under the band)
                 float left = side ? 1 - Clamp01((listTop - ry) / (bh * .8f)) : 1; if (left <= 0) continue;
-                if (on) HeldShade(g, W, H, _editRow == set.Key || _openDropdownKey == set.Key || _editingKey == set.Key);   // (SettingsEdit.cs)
+                if (on) HeldShade(g, W, H, _editRow == set.Key || _openDropdownKey == set.Key && !options || _editingKey == set.Key);   // (SettingsEdit.cs)
                 var st = PushIn(g, i - pageStart); _alpha *= left; if (on && _openDropdownKey == null && _editingKey == null) Lean(g);
                 // (a heading is above its row, so it leaves the list first: gone before its letters reach the band)
                 float headLeft = side ? 1 - Clamp01((SideTop(W) - ry) / (8 * s)) : 1;
@@ -144,7 +144,7 @@ public sealed partial class ClassicSurface
                 void Hit(string hit, float hx, float hy, float hw, float hh) { float t = Top(hy), b = Math.Min(hy + hh, listTop + viewH); if (live && b > t) AddHit(hit, hx, t, hw, b - t); }
                 Hit(id, x, ry, cw, bh);
                 if (!enabled && inView && Math.Min(ry + bh, listTop + viewH) - Top(ry) is > 0 and var inList) AddCant(id, WhyOff(set), x, Top(ry), cw, inList);   // (SettingsWhyOff.cs)
-                if (cards) OptCards(g, set.Key, split, ry, cw - (split - x), bh, on);
+                if (cards) { float was = _alpha; if (options && !enabled) _alpha *= .5f; OptCards(g, set.Key, split, ry, cw - (split - x), bh, on); _alpha = was; }
                 else if (set.Slider) { if (inView) PaintLevel(g, set, x, ry, cw, bh, split, on, enabled); Hit("vol:" + set.Key, ctlX, ry, ctlW - 90 * s, bh); }
                 else if (pills)
                 {
@@ -259,15 +259,20 @@ public sealed partial class ClassicSurface
             if (_dropdownHoverIndex >= _ddFirst + MaxRows) _ddFirst = _dropdownHoverIndex - MaxRows + 1;
             _ddFirst = Math.Clamp(_ddFirst, 0, Math.Max(0, vals.Length - MaxRows));
 
-            float itemH = 40 * s, listH = count * itemH + 8 * s;
+            bool window = _options != "";   // (OptionsPages.cs)
+            float itemH = (window ? 47 : 40) * s, listH = count * itemH + 8 * s;
             float ly = fy + fh + 9 * s;
-            bool up = ly + listH > H - StatusH * s - 8 * s;
+            bool up = !window && ly + listH > H - StatusH * s - 8 * s;
             if (up) ly = Math.Max(_settingsViewTop, fy - 9 * s - listH);   // (a long one over a low window's row covers its field, not the page's head)
             var st = g.Save();
             float shown = listH * (.35f + .65f * e); _alpha = Math.Min(1, e * 1.4f);   // (it grows out of its field and is there at once)
-            g.SetClip(new RectangleF(fx - 4 * s, up ? ly + listH - shown : ly - 4 * s, fw + 8 * s, shown + 8 * s), CombineMode.Intersect);
-            using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, fx - 3.5f * s, ly - 3.5f * s, fw + 7 * s, listH + 7 * s);
-            using (var b = new SolidBrush(A(ArtworkTheme.Bg2))) g.FillRectangle(b, fx, ly, fw, listH);
+            if (window) (fx, ly, fw) = OptionsList(g, W, H, set, idx, fw, listH, e, open);
+            else
+            {
+                g.SetClip(new RectangleF(fx - 4 * s, up ? ly + listH - shown : ly - 4 * s, fw + 8 * s, shown + 8 * s), CombineMode.Intersect);
+                using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, fx - 3.5f * s, ly - 3.5f * s, fw + 7 * s, listH + 7 * s);
+                using (var b = new SolidBrush(A(ArtworkTheme.Bg2))) g.FillRectangle(b, fx, ly, fw, listH);
+            }
             // (a long list glides from line to line)
             float first = Glide("list:" + set.Key, _ddFirst, 24);
             var inside = g.Save(); g.SetClip(new RectangleF(fx, ly + 4 * s, fw, count * itemH), CombineMode.Intersect);
@@ -276,9 +281,9 @@ public sealed partial class ClassicSurface
                 float iy = ly + 4 * s + (vi - first) * itemH;
                 bool hot = open && _dropdownHoverIndex == vi, sel = vals[vi] == current;
                 if (sel || hot)
-                    using (var b = new SolidBrush(A(hot ? Vivid(PageColor()) : Color.FromArgb(255, 248, 202, 66)))) g.FillRectangle(b, fx + 4 * s, iy, fw - 8 * s, itemH);
+                    using (var b = new SolidBrush(A(hot ? Vivid(PageColor()) : ChosenYellow))) g.FillRectangle(b, fx + 4 * s, iy, fw - 8 * s, itemH);
                 string opt = set.Labels != null && vi < set.Labels.Length ? set.Labels[vi] : vals[vi];
-                float opx = 19 * s, ow = WordWidth(opt, opx), oroom = fw - 66 * s; if (ow > oroom) { opx *= Math.Max(.6f, oroom / ow); ow = Math.Min(oroom, WordWidth(opt, opx)); }
+                float opx = (window ? 22 : 19) * s, ow = WordWidth(opt, opx), oroom = fw - 66 * s; if (ow > oroom) { opx *= Math.Max(.6f, oroom / ow); ow = Math.Min(oroom, WordWidth(opt, opx)); }
                 Color ink = hot ? Color.White : sel ? OptInk : ArtworkTheme.Mix(OptInk, Color.White, .25f);
                 Still(g, $"line:{opt}:{opx}:{ink.ToArgb()}", fx + 20 * s, iy, ow, itemH, 3 * s, (d, l, t) => PaintWord(d, opt, l + ow / 2, t + itemH / 2, opx, ink));
                 if (sel)
