@@ -24,7 +24,7 @@ DARK, FADE = (int(re.search(rf'\b{n} = (\d+)', HEADER)[1]) for n in ('PAGES_DARK
 SIZE = PIXELS + 3 * PICTURE
 MAGIC = 0x4750534F
 OPEN, CLOSED, FRAME, KEY, CHAR, MOUSE = range(1, 7)
-CLOSE, SETTINGS, QUIT = range(1, 4)
+CLOSE, SETTINGS, QUIT, GAME_SCREEN = range(1, 5)
 
 
 class Launcher:
@@ -71,8 +71,8 @@ class Launcher:
         self.put(8, struct.pack('<i', self.mine | 4))
         self.mine = was & 3
 
-    def order(self, what):
-        self.put(1792 + self.orders % 32 * 16, struct.pack('<Iiii', what, 0, 0, 0))
+    def order(self, what, a=0):
+        self.put(1792 + self.orders % 32 * 16, struct.pack('<Iiii', what, a, 0, 0))
         self.orders += 1
         self.put(12, struct.pack('<i', self.orders))
 
@@ -364,6 +364,86 @@ class GamePages(unittest.TestCase):
         m.ok('sign 0')   # (from the button itself: as ever)
         m.ok('shop')
         self.assertEqual(l.said()[-1][3], 1)
+
+    def reads(self, m, n):
+        """n frames with nothing held: (what the game got in any of them, in how many it got A)."""
+        keys, _level, times = m.ask(f'reads {n}').split()[1:]
+        return int(keys, 16), int(times)
+
+    def told(self, m):
+        """What the log says of the game's own screens, once no line has come for a moment."""
+        end, n = time.time() + 2, -1
+        while time.time() < end and n != len(m.log):
+            n = len(m.log)
+            time.sleep(0.05)
+        return [line.strip() for line in m.log if "the game's own" in line]
+
+    def test_the_games_own_screen_behind_a_tile(self):
+        """From the page of a tile in Options back into the game's own screen: the pages go, then A is pressed on the tile for some frames, and is the
+        game's until the tile is gone. The launcher is told by `ways` which screen there is a way to."""
+        for sign, entry, screen, name in ((19, 9, 1, 'controls'), (21, 8, 2, 'display'), (24, 10, 3, 'online')):
+            with self.subTest(screen=screen):
+                l, m = self.start(SSBU_SHOP_MENU='1', SSBU_MENU_LEVEL='1')
+                m.ok(f'sign {sign}')
+                self.assertEqual((m.ask('press A'), l.said()[-1][::3], l.at(40, '<I')), ('press 0', (OPEN, 16 + entry), (1 << screen - 1,)))
+                l.picture(320, 180, (1, 2, 3, 255))
+                self.fade(m, 0.3)
+                self.assertEqual(self.reads(m, 5), (0, 0))
+                m.ok('pad A 0')                 # (the A that chose the row, still held)
+                l.order(GAME_SCREEN, screen)
+                self.assertTrue(all(r[2] for r in self.fade(m, 0.4)))
+                self.assertEqual((self.reads(m, 5), self.told(m), l.said()[-1][0]), ((0, 0), [], CLOSED))
+                m.ok('pad - 0')
+                self.fade(m, 0.05)
+                self.assertEqual(self.reads(m, 30), (1, 10))
+                self.assertEqual(m.ask('press A'), 'press 1')              # (a second press is the game's too)
+                self.assertEqual(self.pages(m)[0], 0)
+                m.ok('sign -')
+                self.assertEqual(self.reads(m, 30), (0, 0))
+                self.assertEqual(self.told(m), [f"[menu] the game's own screen of Options ({name}): A is pressed on its tile",
+                                                f"[menu] the game's own screen of Options ({name}): the tiles are gone, the game opens it"])
+                m.ok(f'sign {sign}')            # (B, and the tiles are there again: A is ours, and nothing is pressed)
+                self.assertEqual(self.reads(m, 30), (0, 0))
+                self.assertEqual((m.ask('press A'), self.pages(m)[0]), ('press 0', 1))
+
+    def test_no_way_to_a_screen_of_the_games(self):
+        """Pages opened from elsewhere, a number nobody knows, another tile than the one asked for: they only close."""
+        l, m = self.start(SSBU_SHOP_MENU='1', SSBU_MENU_LEVEL='1')
+        for sign, opens, screen in ((20, 'X', 1), (13, 'A', 1), ('-', 'ESC', 2), (19, 'A', 2), (19, 'A', 9), (19, 'A', 0), (19, 'A', -1)):
+            with self.subTest(sign=sign, screen=screen):
+                m.ok(f'sign {sign}')
+                m.key('ESC') if opens == 'ESC' else self.assertEqual(m.ask(f'press {opens}'), 'press 0')
+                l.said()
+                self.assertEqual(l.at(40, '<I'), (int(sign == 19),))
+                l.order(GAME_SCREEN, screen)
+                self.fade(m, 0.4)
+                self.assertEqual((self.pages(m)[0], self.menu(m), l.said()[-1][0]), (0, 0, CLOSED))
+                before = len(self.told(m))
+                self.assertEqual(self.reads(m, 30), (0, 0))
+                self.assertEqual(['nothing is pressed' in line for line in self.told(m)[before:]], [True] * (screen > 0))
+        l.order(GAME_SCREEN, 1)                 # (with no page open: nothing at all)
+        m.ok('sign 19')
+        self.fade(m, 0.1)
+        self.assertEqual(self.reads(m, 30), (0, 0))
+
+    def test_a_tile_that_does_not_open(self):
+        """The game does not take the press: A is ours again after a while. A page opened before the press forgets it."""
+        l, m = self.start(SSBU_SHOP_MENU='1', SSBU_MENU_LEVEL='1')
+        m.ok('sign 19')
+        m.ask('press A')
+        l.order(GAME_SCREEN, 1)
+        self.fade(m, 0.4)
+        self.assertEqual(self.reads(m, 310), (1, 10))
+        self.assertIn('still there', self.told(m)[-1])
+        self.assertEqual((m.ask('press A'), self.pages(m)[0]), ('press 0', 1))
+        l.order(GAME_SCREEN, 1)
+        self.fade(m, 0.05)
+        m.ok('ask')
+        self.fade(m, 0.1)
+        self.assertEqual(l.at(40, '<I'), (0,))
+        l.order(CLOSE)
+        self.fade(m, 0.4)
+        self.assertEqual(self.reads(m, 30), (0, 0))
 
     def test_the_menus_button_without_a_level(self):
         l, m = self.start(SSBU_SHOP_MENU='1')

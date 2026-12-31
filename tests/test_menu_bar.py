@@ -376,7 +376,7 @@ class Starts(tmb.StartsCase):
             top, other = row.Scripts.compiled
             Starts.files_ = {mb.LAYOUT: onl.arc_with(), tmb.MSG: tmb.GAME_TEXT, ml.SCRIPT: top, ml.OTHER_SCRIPT: other, ml.ONLINE_SCRIPT: onl.compiled(onl.SOURCE),
                              ml.VAULT_LAYOUT: vlt.window(), ml.VAULT_SCRIPT: onl.compiled(vlt.SOURCE), ml.OPTIONS_LAYOUT: opt.options(),
-                             ml.OPTIONS_SCRIPT: onl.compiled(opt.SOURCE), ml.BAR_LAYOUT: bar(), ml.LINE_SCRIPT: onl.compiled(SOURCE)}
+                             ml.BAR_LAYOUT: bar(), ml.LINE_SCRIPT: onl.compiled(SOURCE)}
         return dict(self.files_)
 
     def news(self, *titles):

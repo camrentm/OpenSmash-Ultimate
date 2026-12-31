@@ -288,6 +288,7 @@ static void npad_state(u64 out, u32 id, u32 style) {
         web_modes_pad(id, &buttons);
         door_press(id, &buttons);
         door_row(id, &buttons);   /* (our row in the game's Options > Smash, SSBU_MENU_ROWS=1) */
+        door_give(id, &buttons, &lx, &ly, &rx, &ry);   /* (from a page of ours to the game's own screen behind the tile) */
         rb_pad(id, &buttons, &lx, &ly, &rx, &ry, &lt, &rt);
         if (id == NPAD_NO1) { void vi_lat_poll(u64 b); vi_lat_poll(buttons); }   /* (SSBU_LAT_TRACE: ipc_vi.c) */
         {

@@ -421,6 +421,8 @@ static int overlay_level(void) { return overlay_on && *overlay_on ? (overlay_det
 static volatile LONG fps_level = -1, fps_asked;   /* (our row in the game's own Options, hle_door.h: what is on, as of the last frame; the level it wants, + 1) */
 int menu_fps_level(void) { return fps_asked ? (int)fps_asked - 1 : (int)fps_level; }
 void menu_fps_set(int level) { InterlockedExchange(&fps_asked, level + 1); }
+static volatile LONG screen_asked;   /* (PAGES_ORDER_GAME_SCREEN's, until the game's thread takes it) */
+int menu_game_screen(void) { return (int)InterlockedExchange(&screen_asked, 0); }
 /* Switch player: the controllers claimed so far, in player order */
 static int assign_n = 1, assign_dirty, assign_wait;
 static char assign_guid[PAD_SLOTS][100]; /* (each claimed pad's own unit) */
@@ -641,6 +643,7 @@ static void open_menu(void);
  * the game's own), without a launcher behind the game, or where that one draws nothing. */
 static void player_opens(int at)
 {
+    InterlockedExchange(&screen_asked, 0); /* (one that nobody took is not for the next time) */
     if (!match_near() && pages_open(at))
         live_look(0);
     else
@@ -3769,7 +3772,7 @@ int menu_frame(int *overlay, int f3)
     int shot = script_events() || (f3 && (open_ || pages_up()));
     if (pages_up() || pages_leaving())
         releasing = 2; /* (however they end, a launcher that dies too: the game gets input back once nothing is held) */
-    int order = pages_frame(pads);
+    int value = 0, order = pages_frame(pads, &value);
     if (pages_leaving() && match_near())
         pages_cut();
     if (order == PAGES_ORDER_QUIT)
@@ -3779,8 +3782,11 @@ int menu_frame(int *overlay, int f3)
     if (pages_up())
     {
         int asked = osk_state == 1 || (picks_state == 1 && !osk_state), none = pages_waiting(), match = match_near();
-        if (toggle || order == PAGES_ORDER_CLOSE || asked || none || match)
+        const int screen = order == PAGES_ORDER_GAME_SCREEN;
+        if (toggle || order == PAGES_ORDER_CLOSE || screen || asked || none || match)
         {
+            if (screen && !asked && !none && !match)
+                InterlockedExchange(&screen_asked, value > 0 ? value : 0); /* (first: the game's input comes back with it known) */
             pages_close(match);
             nav_held = news_held = news_y_held = nb;
             mouse_held = 0;

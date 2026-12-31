@@ -158,26 +158,18 @@ def _round(x, y, w, h, r):
     return _arc(x + r, y + r, r, 180, 270) + _arc(x + w - r, y + r, r, 270, 360) + _arc(x + w - r, y + h - r, r, 0, 90) + _arc(x + r, y + h - r, r, 90, 180)
 
 
-def _of_128(*pieces, up=0):
-    """Pieces drawn in a square of 128, `up` higher, in the square of 100 the icons are in."""
-    return [[[(x / 1.28, (y - up) / 1.28) for x, y in line] for line in piece] for piece in pieces]
+def _of_128(*pieces):
+    """Pieces drawn in a square of 128, in the square of 100 the icons are in."""
+    return [[[(x / 1.28, y / 1.28) for x, y in line] for line in piece] for piece in pieces]
 
 
-# The icons of our three tiles in the game's Options. The project's own drawings, as heavy as the game's icons there: a controller, three
-# boxes joined by lines, a window with the corners of a full picture in it.
-DEVICES = _of_128([_bend((92, 30), (106, 30), (116, 39), (119, 53)) + _bend((126, 87), (129, 101), (122, 110), (112, 110))
-                   + _bend((112, 110), (105, 110), (100, 106), (96, 100)) + [(90, 90), (38, 90)] + _bend((32, 100), (28, 106), (23, 110), (16, 110))
-                   + _bend((16, 110), (6, 110), (-1, 101), (2, 87)) + _bend((9, 53), (12, 39), (22, 30), (36, 30)),
-                   [(34, 44), (34, 54), (24, 54), (24, 66), (34, 66), (34, 76), (46, 76), (46, 66), (56, 66), (56, 54), (46, 54), (46, 44)],
-                   _arc(90, 54, 8, 0, 360), _arc(76, 70, 8, 0, 360)], up=6)   # (it lies 6 low in its square: in the middle here)
-NETWORK = _of_128([_round(44, 8, 40, 34, 5)], [_round(6, 86, 40, 34, 5)], [_round(82, 86, 40, 34, 5)],
-                  [[(58, 42), (70, 42), (70, 58), (108, 58), (108, 86), (96, 86), (96, 70), (32, 70), (32, 86), (20, 86), (20, 58), (58, 58)]])
+# A window with the corners of a full picture in it, for the display's settings. The project's own drawing, as heavy as the game's icons in its Options.
 DISPLAY = _of_128([_round(6, 16, 116, 96, 6), [(18, 46), (110, 46), (110, 100), (18, 100)], [(92, 24), (110, 24), (110, 36), (92, 36)],
                    [(30, 58), (56, 58), (56, 68), (40, 68), (40, 84), (30, 84)], [(98, 88), (72, 88), (72, 78), (88, 78), (88, 62), (98, 62)]])
 
 
 # (each in a square of 100, as pieces for fill(): replays, mods, controls, settings, online, way to play, news; then what is in no row: display,
-# devices, network, by the numbers of their pages (menu_level.py OPTION_BUTTONS), and rooms, which opens none)
+# by the number of its page (menu_level.py FPS_ENTRY), and rooms, which opens none)
 ICONS = (
     [[_arc(50, 50, 45, -35, 265) + _arc(50, 50, 34, 265, -35)], [[(44, -3), (66, 10), (46, 24)]], [[(41, 33), (69, 50), (41, 67)]]],
     [[[(10, 32), (33, 32)] + _arc(42, 21, 13, 130, 410) + [(51, 32), (74, 32), (74, 54)] + _arc(83, 63, 12, 220, 500)
@@ -193,7 +185,7 @@ ICONS = (
     _person(25, 20, 0.95) + _person(75, 20, 0.95),
     [[[(22, 10), (88, 50), (22, 90)]]],
     [[[(6, 20), (94, 20), (50, 54)]], [[(4, 28), (50, 64), (96, 28), (96, 80), (4, 80)]]],
-    DISPLAY, DEVICES, NETWORK,
+    DISPLAY,
     [piece for x in (24, 76) for piece in (
         [[(x - 22, 8), (x + 22, 8), (x + 22, 94), (x + 14, 94), (x + 14, 16), (x - 14, 16), (x - 14, 94), (x - 22, 94)]],
         [_arc(x, 41, 8, 0, 360)], [_arc(x, 65, 10, 180, 360) + [(x + 10, 94), (x - 10, 94)]])],
@@ -209,7 +201,7 @@ ICON_PART = 0.72                                # an icon's square, as a share o
 
 
 def icon(number, w, h, part=ICON_PART):
-    """Entry `number`'s icon (1..11; 0: OpenSmash's mark, for the row's header), `w` x `h` bytes, 0 clear .. 255 solid. One so large that it
+    """Entry `number`'s icon (1..9; 0: OpenSmash's mark, for the row's header), `w` x `h` bytes, 0 clear .. 255 solid. One so large that it
     would reach over the picture's upper or lower edge, as its drawing is not in the middle of its square, lies a pixel inside it."""
     if not number:
         got = cover(w, h, 0.9)
@@ -605,8 +597,8 @@ SIGN = _mark_block()
 # while a beaten challenger waits for another fight, so the level's other eight are what a player sees as a rule:
 #   1 Classic Mode, 2 amiibo, 4 Stage Builder, 5 Home-Run Contest, 6 Mii Fighter, 7 Mob Smash, 8 Training, 9 VR.
 # OpenSmash's own row (tools/menu_level.py) has pictures of its own with ROW_SIGN + n, n = 1..7, which nothing else shows; its
-# button in Online > Smash has 18, the one in Vault > Replays 17, the three in Options 21 (display), 19 (devices) and 24 (network), the
-# shortcut that takes their place 20, the letter in the side bar 22, and the open side bar itself 23 (menu_level.py ONLINE_SIGN, VAULT_SIGN, OPTION_BUTTONS,
+# button in Online > Smash has 18, the one in Vault > Replays 17, the game's three tiles in Options that are ours 21 (display), 19 (controls) and
+# 24 (online), the shortcut that is there without them 20, the letter in the side bar 22, and the open side bar itself 23 (menu_level.py ONLINE_SIGN, VAULT_SIGN, OPTION_TILES,
 # OPTIONS_SIGN, BAR_SIGN, BAR_OPEN_SIGN; runtime/hle_door.h). Our row in Options > Smash has 25, 26 and 27 for its three choices and
 # 28 while the runtime may put it right (menu_level.py FPS_SIGNS, FPS_ASK_SIGN).
 LEVEL_PREVIEWS = tuple(f"other_top_preview_{n}^u" for n in ("standard", "amiibo", "challengers", "edit_stage", "homerun",
@@ -1012,10 +1004,6 @@ WORDS = {
     "OpenSmash settings": {
         "de": "OpenSmash-Einstellungen", "es": "Ajustes de OpenSmash", "fr": "Paramètres OpenSmash", "ja": "OpenSmash設定",
         "ko": "OpenSmash 설정", "zh-CN": "OpenSmash设置"},
-    "Choose how you connect and what you see online.": {
-        "de": "Verbindung und Online-Anzeigen einstellen.", "es": "Elige cómo te conectas y qué ves en línea.",
-        "fr": "Choisir la connexion et ce qui s'affiche en ligne.", "ja": "接続方法とオンライン中の表示を選びます。",
-        "ko": "연결 방법과 온라인 중 표시할 내용을 고릅니다.", "zh-CN": "选择连接方式和联机时显示的内容。"},
     # (a row of the game's Options > Smash: French shorter than the launcher's, for the room before the row's choices)
     "Show FPS": {"fr": "Voir les FPS"},
     "Show the frame rate while playing.": {

@@ -44,7 +44,9 @@ typedef struct PagesShared {
     volatile LONG middle;                 /* a picture's number, | PAGES_FRESH */
     volatile LONG orders;                 /* how many orders the launcher has written, ever */
     struct { i32 w, h; } picture[3];
-    u32 spare[54];
+    u32 ways;                             /* at 40: which of the game's own screens PAGES_ORDER_GAME_SCREEN can open now, 1 << (PAGES_SCREEN_* - 1)
+                                             each. Written before each PAGES_NOTE_OPEN and as it is until the next; 0 in a game that has no such way */
+    u32 spare[53];
     PagesPad pad[PAGES_PADS];             /* at 256 */
     PagesOrder order[PAGES_ORDERS];       /* at 1792: order n lies in n % PAGES_ORDERS */
 } PagesShared;
@@ -60,14 +62,18 @@ enum { PAGES_AT_MENU, PAGES_AT_BUTTON,     /* (opened by Esc / Home; by the main
        PAGES_AT_ENTRY = 16 };              /* + n, by entry n of OpenSmash's own row in the main menu, or a button of ours elsewhere in
                                               the menu for the same page (hle_door.h): 1 Replays, 2 Mods, 3 Controls,
                                               4 Settings, 5 Online, 6 Way to play, 7 News (tools/menu_level.py ENTRIES); 8 Display, 9 Controllers,
-                                              10 Connection, from Options alone (OPTION_BUTTONS). The page of that entry is
+                                              10 Connection, from three tiles of the game's Options alone (OPTION_TILES). The page of that entry is
                                               meant; closed, the row is there again with the same entry picked */
 typedef struct PagesNote { u32 what; i32 a, b, c; } PagesNote;
 
 /* launcher to game */
 enum { PAGES_ORDER_CLOSE = 1,
        PAGES_ORDER_SETTINGS,  /* the settings files changed: read again */
-       PAGES_ORDER_QUIT };    /* the game ends (the player chose something that starts it again, or to quit) */
+       PAGES_ORDER_QUIT,      /* the game ends (the player chose something that starts it again, or to quit) */
+       PAGES_ORDER_GAME_SCREEN };   /* a: PAGES_SCREEN_*. The pages close as by PAGES_ORDER_CLOSE, and the game's Options goes into that screen of its
+                                       own, as if the player had pressed its tile (hle_door.h door_give); B leads back to the tiles. Where `ways` does
+                                       not have it, the pages only close */
+enum { PAGES_SCREEN_CONTROLS = 1, PAGES_SCREEN_BRIGHTNESS, PAGES_SCREEN_ONLINE };
 
 int pages_here(void);         /* a launcher that can draw them is behind this game */
 int pages_open(int at);       /* 1: they open (or are open); 0: not here */
@@ -77,8 +83,9 @@ int pages_leaving(void);      /* closed, and their last picture still going: the
 void pages_cut(void);         /* what is still leaving is gone at once: something else takes its place */
 float pages_dark(void);       /* how far the game has darkened, 0..1 */
 int pages_picture(void);      /* a picture of theirs is on the screen */
-/* At each present, before the overlay (menu_frame): sends the frame and the pads; returns the launcher's next order, 0 none. */
-int pages_frame(const PadInfo pads[PAD_SLOTS]);
+/* At each present, before the overlay (menu_frame): sends the frame and the pads; returns the launcher's next order, 0 none, and
+ * its `a` in *value. */
+int pages_frame(const PadInfo pads[PAD_SLOTS], int *value);
 int pages_waiting(void);      /* open for three seconds without a picture: the settings menu instead */
 void pages_draw(float w, float h);
 void pages_key(int vk, int down, int repeat, int mods);

@@ -19,7 +19,7 @@ int pages_leaving(void) { return 0; }
 void pages_cut(void) {}
 float pages_dark(void) { return 0; }
 int pages_picture(void) { return 0; }
-int pages_frame(const PadInfo pads[PAD_SLOTS]) { (void)pads; return 0; }
+int pages_frame(const PadInfo pads[PAD_SLOTS], int *value) { (void)pads; (void)value; return 0; }
 int pages_waiting(void) { return 0; }
 void pages_draw(float w, float h) { (void)w; (void)h; }
 void pages_key(int vk, int down, int repeat, int mods) { (void)vk; (void)down; (void)repeat; (void)mods; }
@@ -35,7 +35,7 @@ void pages_mouse(i32 x, i32 y, int what) { (void)x; (void)y; (void)what; }
 #include <unistd.h>
 #endif
 
-_Static_assert(sizeof(PagesPad) == 192 && offsetof(PagesShared, pad) == 256 && offsetof(PagesShared, order) == 1792 &&
+_Static_assert(sizeof(PagesPad) == 192 && offsetof(PagesShared, ways) == 40 && offsetof(PagesShared, pad) == 256 && offsetof(PagesShared, order) == 1792 &&
                sizeof(PagesShared) <= PAGES_PIXELS && sizeof(PagesNote) == 16 && sizeof(PagesOrder) == 16, "as GamePages.cs reads them");
 
 static PagesShared *mem;
@@ -163,6 +163,15 @@ void pages_cut(void) {
     InterlockedExchange(&going, 0);
 }
 
+/* The game's own screens that can be gone to from pages opened by `at`: the one behind the tile of Options that opened them, which is still the
+ * picked one under them. From anywhere else the game is not in Options, or on another tile. */
+static u32 ways_from(int at) {
+    static const struct { u8 entry, screen; } TILES[] = {{9, PAGES_SCREEN_CONTROLS}, {8, PAGES_SCREEN_BRIGHTNESS}, {10, PAGES_SCREEN_ONLINE}};
+    for (u32 i = 0; i < sizeof TILES / sizeof *TILES; i++)
+        if (at == PAGES_AT_ENTRY + TILES[i].entry) return 1u << (TILES[i].screen - 1);
+    return 0;
+}
+
 int pages_open(int at) {
     if (state != 1) return 0;
     if (open_) return 1;
@@ -174,6 +183,8 @@ int pages_open(int at) {
     InterlockedAnd(&mem->middle, ~(LONG)PAGES_FRESH);
     InterlockedExchange(&open_, 1);
     InterlockedExchange(&going, 0);
+    mem->ways = ways_from(at);
+    MemoryBarrier();
     note(PAGES_NOTE_OPEN, pic_w, pic_h, at);
     if (!open_) { pages_cut(); return 0; }   /* (nobody there any more: the settings menu, at once) */
     fprintf(stderr, "[pages] open\n");
@@ -193,7 +204,7 @@ void pages_close(int match) {
 
 int pages_waiting(void) { return open_ && !fresh && rt_now_ns() - opened > 3000000000ull; }
 
-int pages_frame(const PadInfo pads[PAD_SLOTS]) {
+int pages_frame(const PadInfo pads[PAD_SLOTS], int *value) {
     if (!state) look();
     step();
     if (state != 1) return 0;
@@ -220,7 +231,9 @@ int pages_frame(const PadInfo pads[PAD_SLOTS]) {
     if (n == orders_done) return 0;
     if ((u32)(n - orders_done) > PAGES_ORDERS) orders_done = n - PAGES_ORDERS;
     MemoryBarrier();
-    int what = (int)mem->order[(u32)orders_done % PAGES_ORDERS].what;
+    const volatile PagesOrder *o = &mem->order[(u32)orders_done % PAGES_ORDERS];
+    int what = (int)o->what;
+    *value = o->a;
     orders_done++;
     return what;
 }

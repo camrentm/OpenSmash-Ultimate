@@ -245,7 +245,7 @@ class Signs(unittest.TestCase):
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-typedef uint64_t u64; typedef uint32_t u32; typedef uint8_t u8;
+typedef uint64_t u64; typedef uint32_t u32; typedef uint8_t u8; typedef int32_t i32;
 enum {{ B_A = 0, B_X = 2, B_LEFT = 12, B_RIGHT = 14, PAGES_AT_BUTTON = 1, PAGES_AT_ENTRY = 16 }};
 {head}
 {hid}
@@ -255,6 +255,10 @@ static int opened, at;
 void menu_request_open_at(int what) {{ opened++; at = what; }}
 int menu_fps_level(void) {{ return -1; }}
 void menu_fps_set(int level) {{ (void)level; }}
+static int here = 1;
+int pages_here(void) {{ return here; }}
+int menu_blocks_input(void) {{ return 0; }}
+int menu_game_screen(void) {{ return 0; }}
 static u64 frame(const u64 *drawn, u64 buttons) {{
     for (; *drawn; drawn++) texture_door_used(*drawn);
     gfx_stat_presented += 4;   /* (a sign counts for 3 frames: here each step stands alone) */
@@ -318,7 +322,7 @@ int main(void) {{
     assert(frame((u64[]){{0}}, 4) == 0 && opened == 5);                  /* (still the same press: not the next screen's either) */
     frame((u64[]){{0}}, 0);
     assert(frame((u64[]){{0}}, 4) == 4 && opened == 5);                  /* (a sub-screen, which has uses for X) */
-    frame((u64[]){{0}}, 0);              /* (our three buttons in Options, one after the other: A, and never X) */
+    frame((u64[]){{0}}, 0);              /* (our three tiles in Options, one after the other: A, and never X) */
     frame((u64[]){{0x8000, 0}}, 0);
     assert(frame((u64[]){{0x8000, 0}}, 4) == 4 && opened == 5);
     assert(frame((u64[]){{0x8000, 0}}, 0xFFF) == 0xFFE && opened == 6 && at == PAGES_AT_ENTRY + 8);
@@ -330,6 +334,12 @@ int main(void) {{
     assert(frame((u64[]){{0}}, 1) == 0 && opened == 7);                  /* (on to a button of the game's with A held: not its press) */
     frame((u64[]){{0}}, 0);
     assert(frame((u64[]){{0}}, 1) == 1 && opened == 7);
+    frame((u64[]){{0xD000, 0}}, 0);      /* (without a launcher's pages the tiles are the game's) */
+    here = 0;
+    assert(frame((u64[]){{0xD000, 0}}, 1) == 1 && opened == 7);
+    here = 1;
+    frame((u64[]){{0xD000, 0}}, 1); assert(opened == 7);                 /* (held since: no press of ours) */
+    frame((u64[]){{0}}, 0);
     /* the side bar: its letter only while the bar is open too, and nothing else of ours then, whatever is still drawn behind it */
     texture_door_read(0xB000, 22); texture_door_read(0xC000, 23);
     frame((u64[]){{0xB000, 0}}, 0);
@@ -369,10 +379,15 @@ int main(void) {{
                        "[menu] OpenSmash's shortcut in Options is on the screen: X opens the page of entry 4",
                        "[menu] X on OpenSmash's shortcut in Options: the page of entry 4 opens",
                        "[menu] OpenSmash's shortcut in Options is no longer on the screen",
-                       *(line for name, entry in (('display', 8), ('devices', 9), ('network', 10)) for line in (
+                       *(line for name, entry in (('display', 8), ('controls', 9), ('online', 10)) for line in (
                            f"[menu] OpenSmash's button in Options ({name}) is the picked one: A opens the page of entry {entry}",
                            f"[menu] A on OpenSmash's button in Options ({name}): the page of entry {entry} opens",
                            f"[menu] OpenSmash's button in Options ({name}) is no longer the picked one")),
+                       "[menu] OpenSmash's button in Options (online) is the picked one: A opens the page of entry 10",
+                       "[menu] no launcher's pages behind the game: Controls, Display and Online in Options open the game's own screens",
+                       "[menu] OpenSmash's button in Options (online) is no longer the picked one",
+                       "[menu] OpenSmash's button in Options (online) is the picked one: A opens the page of entry 10",
+                       "[menu] OpenSmash's button in Options (online) is no longer the picked one",
                        "[menu] OpenSmash's button in the side bar is the picked one: A opens the page of entry 7",
                        "[menu] A on OpenSmash's button in the side bar: the page of entry 7 opens",
                        "[menu] OpenSmash's button in the side bar is no longer the picked one"])

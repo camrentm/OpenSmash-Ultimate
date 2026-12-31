@@ -565,7 +565,7 @@ class Starts(tmb.StartsCase):
             row.Scripts.setUpClass()
             top, other = row.Scripts.compiled
             Starts.files_ = {mb.LAYOUT: onl.arc_with(), tmb.MSG: tmb.GAME_TEXT, ml.SCRIPT: top, ml.OTHER_SCRIPT: other, ml.OPTIONS_LAYOUT: opt.options(),
-                             ml.OPTIONS_SCRIPT: onl.compiled(opt.SOURCE), ml.FPS_LAYOUT: smash(), ml.FPS_SCRIPT: onl.compiled(SOURCE)}
+                             ml.FPS_LAYOUT: smash(), ml.FPS_SCRIPT: onl.compiled(SOURCE)}
         return dict(self.files_)
 
     def begin(self, command='apply', level='1', rows='1', **env):
@@ -605,7 +605,7 @@ class Starts(tmb.StartsCase):
         self.assertEqual(bool(self.said_of()), bool(why))
 
     def options_made(self, arcropolis):
-        return self.gives(arcropolis, ml.OPTIONS_SCRIPT) == ml.join_options(self.files_[ml.OPTIONS_SCRIPT])
+        return b'osmash_btn_opt2' in (self.gives(arcropolis, ml.OPTIONS_LAYOUT) or b'')
 
     def test_both_routes(self):
         for arcropolis in (False, True):
@@ -649,7 +649,7 @@ class Starts(tmb.StartsCase):
                 self.assert_none(False, why, files.get(ml.FPS_LAYOUT), files.get(ml.FPS_SCRIPT))
                 self.assertTrue(self.options_made(False))
         shutil.rmtree(self.root / 'mods' / 'Theme')
-        self.mod('Theme', {ml.FPS_LAYOUT: changed, ml.OPTIONS_SCRIPT: b'none', ml.OPTIONS_LAYOUT: b'none', mb.LAYOUT: b'no layout'})
+        self.mod('Theme', {ml.FPS_LAYOUT: changed, ml.OPTIONS_LAYOUT: b'none', mb.LAYOUT: b'no layout'})
         self.begin()
         self.assertTrue(any('left as the shop button' in line for line in self.said))
         self.assertEqual(contents(self.reads(ml.FPS_LAYOUT)), contents(ml.add_fps_row(changed)))
@@ -684,7 +684,7 @@ class Runtime(unittest.TestCase):
 
     def reads(self, m, signs, n):
         m.ok(f'sign {signs}')
-        keys, level = m.ask(f'reads {n}').split()[1:]
+        keys, level, _times = m.ask(f'reads {n}').split()[1:]
         return int(keys, 16), int(level)
 
     def kept(self, m):

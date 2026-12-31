@@ -9,7 +9,6 @@ Usage:
   menu_level.py online <layout.arc> <out.arc> [--event]
   menu_level.py join <main_menu_layer_replay.lc> <out.lc>
   menu_level.py vault <the replay window's layout.arc> <out.arc>
-  menu_level.py join <option_top.lc> <out.lc>
   menu_level.py options <the Options screen's layout.arc> <out.arc> [--plate]
   menu_level.py bar <the side bar's layout.arc> <out.arc>
   menu_level.py join <option_melee_top.lc> <out.lc> [--start 0|1|2]
@@ -21,8 +20,8 @@ An experiment, only with SSBU_SHOP_MENU=1. SSBU_MENU_LEVEL is
   row       A on the OpenSmash button opens the game's own Games & More row, nothing in it changed;
   text      it opens OpenSmash's row, with the game's own pictures in it (no picture is added to the layout);
   1         OpenSmash's row, with its own pictures, and a button of ours in the game's Online > Smash and one in its
-            Vault > Replays, three in its Options, the letter and the rooms in its side bar and its running text (below);
-  plate     as 1, but with a shortcut, X, in Options in the place of the three buttons;
+            Vault > Replays, three of the game's tiles in its Options, the letter and the rooms in its side bar and its running text (below);
+  plate     as 1, but with a shortcut, X, in Options, whose six tiles stay the game's;
   alone     the row as with 1, without those.
 
 The scripts. The menu's top row is a compiled Lua 5.3 script that returns a table; its function `initialize` lists the
@@ -148,49 +147,21 @@ Tourney in Online, VR in Games & More. A button's pane is hidden in the player's
 level's own setup_selector it can be neither picked nor taken (join_less), by the calls the game has for its challenger's button. It stays
 in the script's tables. The script goes round what is joined already, so neither needs the row. The replay window keeps all it has.
 
-Options (option_top) is eight tiles in two columns (OPTION_PLACES): five of the game's six, and Devices, Network and Display, which are
-ours (add_option_buttons, join_options). Display takes the place of the game's Brightness, which is not on the screen. The screen's script is not a layer with tables, but has one function, main(), for all the time the screen is
-open. That makes a selector (LayoutButtonSelector, the class the menus above use too), which it keeps in a local of its own, gives it the
-six one by one, setup_button(BUTTON_ID_.., the pane's name), asks it over and over which is picked and which is decided, and leaves
-the decided one's number in the global `result` for the game's program. Nothing counts the six, and the selector moves by where the
-buttons lie. So two names in the player's script are changed for ones as long: of the selector's class, in the function that makes it, and
-of what writes the help line, in the function that does. Ours are found under them, and nothing else in the game sees them:
+Options (option_top) keeps the game's six tiles where they are, with the game's names and icons. Three of them open a page of ours
+(add_option_tiles): Controls, Online, and Brightness, which is named Display. Each uses a copy of the button's layout under a name of ours, with one
+picture more, clear but for its sign, which the button's two looks (BlinkOn, BlinkOff) show and hide. A picked button of the screen shows no other
+picture the others do not. While the sign is drawn the runtime takes A and opens the page (runtime/hle_door.h). The tile itself stays the game's in all
+else: the same pane, the same place in the selector's group, the same number in the screen's script, which is not touched.
+That is also the way to the game's own screen behind such a tile. A row of our page asks for it, the page goes, and the runtime presses A for the
+player while the tile is still the picked one (door_give). To the game that is a press like any other, so its sound, its movement and the
+way back with B are its own, and nothing has to know what the script gives the program for a tile.
+No sign, no page: a layout this does not know, or a start without the launcher behind the game, leaves A on all six to the game. What is drawn is known two or three
+frames late, so an A within that time of coming to the tile opens the game's screen, not ours. That is reckoned, not measured; B leads back.
+Display's name is a message of ours, as the game's may be used in other places too. Its help line is given by the script, by the game's label, so
+there it is the game's message that says something else (OPTION_TEXTS).
 
-    OpenSmashBtnSelector = {new = function(_, ...)
-      local real = LayoutButtonSelector:new(...)
-      if not OpenSmashFoot.on then return real end                      -- (the layout does not have our buttons: all is the game's)
-      return {osmash_real = real, setup = function(self, ...) return self.osmash_real:setup(...) end, ...}   -- (each call of the script's)
-    end}
-    setup_button            the one for Brightness's pane goes no further, its number is kept: self.osmash_gone
-    set_focus               first, once: real:setup_button(71, "set_btn_osmash_0"), real:get_button(71):set_decidable(false), 72 and 73
-    select_button           asked for osmash_gone (the button the screen is to open on): BUTTON_ID_MELEE
-    get_selected_button_id  notes the number in OpenSmashFoot.picked
-    get_decided_button_id   answers BUTTON_ID_NONE for 71, 72, 73 and osmash_gone
-    OpenSmashFoot = {[71] = "mnu_osm_help_pads", ..., set_footer_message = function(text, ...)
-      return ComFrameActor.set_footer_message(OpenSmashFoot[OpenSmashFoot.picked] or text, ...) end}
-    main = function(...)                                                -- (the game's own waits a frame before it makes its selector)
-      if <the layout has the three and no BUTTON_ID_.. is 71, 72 or 73> then layout_root:get_root_view():play_animation("os", 1.0) ... on = true end
-      return main(...)
-    end
-
-What the program would do with a number of ours is not known, at worst it leaves the screen for nowhere, so it can never have one: the
-runtime takes A while ours is picked, the selector may not decide it, and if it did the script would be told of none. Brightness is as Background
-Matchmaking above: a button the selector was never told of can be neither picked nor decided. What ours do before the game's part goes through
-pcall, so an error there leaves the game's.
-The screen has no place left: an animation of ours ("os") puts the eight in four rows in the height the three have now (vault_places), 0.78
-of the size by one player's files, the columns closer by as much. It is also what hides Brightness and shows ours, so a layout whose script is not
-joined, or the other way round, is the game's six. The game's panes stay as they are.
-The frame round the picked one is a part of the screen (btn_cursor), which the game's program lays on the pane cur_rect in the picked button.
-It takes that pane's size and the 1.05 a picked button grows, both from inside the button's own layout, and not the scale the button has on the
-screen: in pictures of the real game the frame was as large round a tile of 0.78 as round a whole one. So cur_rect itself is made smaller, by
-an animation of the buttons' layout, "os" too (sized_to), which the script plays on each of the eight. It is not 0.78 of its size: the frame's line
-is as thick as ever, so what it is larger than the tile stays as many points as with the game's.
-A picked button of the screen shows no picture the others do not, so ours have one more, clear but for the sign, which their two looks
-(BlinkOn, BlinkOff) show and hide.
-
-Where that can't be made (a mod's own script, a layout this does not know), or under `plate`, the screen gets a shortcut instead: a
-small plate over the right column of its buttons, with the X button's picture and "OpenSmash settings" (add_options). Its script then stays
-the game's, byte for byte.
+Where that can't be made (a layout this does not know), or under `plate`, the screen gets a shortcut instead: a
+small plate over the right column of its buttons, with the X button's picture and "OpenSmash settings" (add_options).
 The plate is a copy of the layout of the game's small help sign ("Y Help") that the screen's archive has, wider, and slides in and out with
 the buttons. The X on it is a picture of ours with the sign 20: while it is drawn the runtime takes X, not A, and opens the page of our
 Settings entry, whose list has Controls too, so one shortcut does for both. The screen's script asks for picking, A, B and its help button
@@ -216,8 +187,10 @@ A setting of ours as a row of the game's (SSBU_MENU_ROWS=1, a trial, off by defa
 Off, FPS and Details, the sixth row of Options > Smash (option_melee_top), a copy of its Radar row (add_fps_row, join_fps_row). A row with
 choices is two parts there, the bar and a small screen of up to three buttons with a selector of its own. Ours are copies of both, so the look, the
 cursor and the sounds are the game's. The six have the game's size and lie closer, by an animation of ours ("os"): the picked one's frame, which the
-game does not make smaller with a row, still ends where the next bar begins. The screen's script is joined as that of Options is, by two names in it
-that are changed for ones as long: of the class its selectors are made of and of what writes the help line. As Lua, for the first selector it makes:
+game does not make smaller with a row, still ends where the next bar begins. The screen's script is not a layer with tables, but has one function, main(), for all the time the screen
+is open, and its selectors are locals of its own. So two names in it are changed for ones as long: of the class its selectors are made of
+(LayoutButtonSelector) and of what writes the help line (ComFrameActor). Ours are found under them, hand every call on to the game's own, and nothing else in
+the game sees them. What ours do before the game's part goes through pcall, so an error there leaves the game's. As Lua, for the first selector it makes:
 
     setup_button            before the last one, the foot's: real:setup_button(71, "set_parts_btn_osm"), and it may not be decided
     set_focus               first, once: the row's three choices, made as the script makes Radar's (fps_choices)
@@ -235,7 +208,7 @@ row of the game's moves by them, nor by the player's own left and right in that 
 
 The player's PC has no Lua compiler, so our functions are put together here, instruction by instruction, and the
 player's script goes in between byte for byte: a function in our main function, the way luac's joined scripts hold theirs.
-One byte of it changes (in Options two names too, above). A main function finds the globals in the loader's hand (its one upvalue is marked "of the caller's
+One byte of it changes (in Options > Smash two names too, above). A main function finds the globals in the loader's hand (its one upvalue is marked "of the caller's
 registers"); inside ours it takes them from ours ("of the caller's upvalues"). The header is the player's own, so the sizes
 of its numbers are too; a script of another form is refused.
 
@@ -262,7 +235,7 @@ VAULT_SCRIPT = "ui/script/menu/main/main_menu_layer_replay.lc"
 VAULT_LAYOUT = "ui/layout/menu/colle_popup/colle_popup/layout.arc"
 LEVELS = ("control", "row", "text", "alone", "plate", "1")   # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
 ROWS = LEVELS[2:]                               # (those with a row of our own)
-VERSION = 13                                    # (tools/mods.py makes the files again when this changes)
+VERSION = 14                                    # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
 
 # OpenSmash's entries in the row, in their order: the button's name in the game's script (which slot it is), its pane there,
@@ -313,28 +286,15 @@ VAULT_NAMES = ("initialize", "setup_selector", "button", "add_id", "COLLECTION_R
                "label", "tag", "parts", "layout_view", "common", "play_animation", VAULT_LAY)
 
 
-# Our three buttons in Options: the sign (runtime/hle_door.h door_places), the entry (of the launcher's pages past the row's seven:
-# runtime/gpu_pages.h PAGES_AT_ENTRY; its icon has the same number), the pane, the layout it uses, the button's number for the screen's selector,
-# the label (in the place of mnu_opt_top_language, no longer), the text, the help line's label and text. The numbers are far from the
-# game's own few and from what stands for none; were one of them taken, the script leaves ours out.
+# The three of the game's tiles in Options that open a page of ours: the sign (runtime/hle_door.h door_places), the entry (of the launcher's
+# pages past the row's seven: runtime/gpu_pages.h PAGES_AT_ENTRY), the tile's pane, the layout of ours it uses, the game's name there, by which the
+# tile is known, and ours in its place, no longer (None: the game's stays). The runtime finds the way to the game's own screen by the sign.
 OPTIONS_LAYOUT = "ui/layout/menu/option_top/option_top/layout.arc"
-OPTIONS_SCRIPT = "ui/script/menu/option/option_top.lc"
-OPTION_BUTTONS = ((19, 9, "set_btn_osmash_0", "osmash_btn_opt0", 71, "mnu_osm_opt_pads", "Devices", "mnu_osm_help_pads", "Set up controllers and the keyboard."),
-                  (24, 10, "set_btn_osmash_1", "osmash_btn_opt1", 72, "mnu_osm_opt_connect", "Network", "mnu_osm_help_connect",
-                   "Choose how you connect and what you see online."),
-                  (21, 8, "set_btn_osmash_2", "osmash_btn_opt2", 73, "mnu_osm_opt_display", "Display", "mnu_osm_help_display",
-                   "Change the window, picture and frame rate."))
-OPTION_TEXTS = tuple(b[5:7] for b in OPTION_BUTTONS) + tuple(b[7:] for b in OPTION_BUTTONS)
-# Where the eight lie, row by row: Smash and Sound, Controls and Devices, Online and Network, Display and Language. Brightness's pane
-# is not seen, and what it says it is, so that no other of the game's goes in its stead.
-OPTION_PLACES = (("set_btn_00", "set_btn_01"), ("set_btn_03", "set_btn_osmash_0"), ("set_btn_02", "set_btn_osmash_1"), ("set_btn_osmash_2", "set_btn_05"))
-OPTION_GONE, OPTION_GONE_LABEL = "set_btn_04", "mnu_opt_top_video"
-OPTION_LAY = "os"                               # (our arrangement; made from the screen's "in", so no longer than that)
-OPTION_IDS = ("BUTTON_ID_MELEE", "BUTTON_ID_SOUND", "BUTTON_ID_ONLINE", "BUTTON_ID_BUTTON", "BUTTON_ID_VIDEO", "BUTTON_ID_LANGUAGE", "BUTTON_ID_NONE")
-SELECTOR_CLASS, OUR_SELECTOR = "LayoutButtonSelector", "OpenSmashBtnSelector"   # (two names of the script's changed for ours, as long)
-FOOTER_CLASS, OUR_FOOTER = "ComFrameActor", "OpenSmashFoot"
-OPTION_NAMES = OPTION_IDS + (SELECTOR_CLASS, FOOTER_CLASS, "set_footer_message", "main", "layout_root", "get_root_view", "get_parts", "play_animation",
-                             "new", "setup", "setup_button", "set_focus", "get_selected_button_id", "get_decided_button_id", OPTION_GONE)
+OPTION_NAME, OPTION_HELP = "mnu_osm_opt_video", "mnu_opt_top_help_video"   # (the second is the game's own: its script asks for it)
+OPTION_TILES = ((19, 9, "set_btn_03", "osmash_btn_opt0", "mnu_opt_top_button", None),
+                (21, 8, "set_btn_04", "osmash_btn_opt1", "mnu_opt_top_video", OPTION_NAME),
+                (24, 10, "set_btn_02", "osmash_btn_opt2", "mnu_opt_top_online", None))
+OPTION_TEXTS = ((OPTION_NAME, "Display"), (OPTION_HELP, "Change the window, picture and frame rate."))
 
 # Our row in Options > Smash: the signs of its three choices, in their order (display.ini's overlay = 0, 1, 2), and the one that is there while the
 # runtime may put the row right (runtime/hle_door.h DOOR_FPS, DOOR_FPS_ASKS); the bar's number for the screen's selector; the labels (the
@@ -349,13 +309,15 @@ FPS_ASKS, FPS_QUIET = 40, 60
 FPS_BAR, FPS_CHOICES, FPS_ASK = "set_parts_btn_osm", "set_parts_sub_btns_osm", "osmash_ask"   # (its panes: in the screen the first two, in its first button the last)
 FPS_FOOT = "set_footer_area"                    # (the last the script gives its selector)
 FPS_IDS = ("BUTTON_ID_RULE", "BUTTON_ID_HANDICAP", "BUTTON_ID_DASH_FIGHTER", "BUTTON_ID_RADAR", "BUTTON_ID_INVISIBLE", "BUTTON_ID_SAVE", "BUTTON_ID_NONE")
-FPS_SELECTOR, FPS_FOOTER = "OpenSmashRowSelector", "OpenSmashLine"   # (as long as SELECTOR_CLASS and FOOTER_CLASS)
+FPS_LAY = "os"                                  # (our arrangement; made from the screen's "in", so no longer than that)
+SELECTOR_CLASS, FPS_SELECTOR = "LayoutButtonSelector", "OpenSmashRowSelector"   # (two names of the script's changed for ours, as long)
+FOOTER_CLASS, FPS_FOOTER = "ComFrameActor", "OpenSmashLine"
 FPS_CALLS = ("setup", "setup_button", "get_button", "set_decidable", "select_button", "set_focus", "set_enable", "get_selected_button_id", "get_decided_button_id",
              "is_cancelled", "check", "set_text_message", "get_pane", "stop_animation_at_end", "is_repeated", "terminate_repeat", "play_se_label")
 FPS_NAMES = FPS_IDS + FPS_CALLS + (SELECTOR_CLASS, FOOTER_CLASS, "set_footer_message", "main", "layout_root", "get_root_view", "get_parts", "play_animation", "new",
                                    "virtual_input", "BUTTON_EX_LEFT", "BUTTON_EX_RIGHT", "UiSoundManager", "se_system_cursor", "view_01", FPS_FOOT)
 
-# Where they can't be made, our shortcut there: the runtime takes X while its sign is drawn. The label's name goes into the place of
+# Where Options' tiles can't be ours, our shortcut there: the runtime takes X while its sign is drawn. The label's name goes into the place of
 # mnu_top_howto_play, no longer.
 OPTIONS_SIGN, OPTIONS_NAME = 20, "mnu_osm_option_key"
 OPTIONS_TEXTS = ((OPTIONS_NAME, "OpenSmash settings"),)
@@ -874,6 +836,7 @@ def not_picked(gone, original, sizes):
     return w.dump(1, 6, sizes, theirs_and_globals(original))
 
 
+# ---- our row in Options > Smash ------------------------------------------------------------------------------------------
 def call_safely(w, at, function, *args):
     """pcall(our function number `function`, the registers `args`), the globals being upvalue 0: what goes wrong in it stops there and
     the screen goes on. pcall is of the same library as setmetatable, which the game's ui_common.lc uses; without it, a plain call."""
@@ -888,198 +851,6 @@ def call_safely(w, at, function, *args):
     w(CALL, at + 1, len(args) + 1, 1)
 
 
-def options_prepare(sizes):
-    """Before the Options screen's main() is run: whether ours take part (OUR_FOOTER.on), which is when the layout has them and no number of
-    the game's is one of ours; then the eight are put in their places and Brightness is hidden."""
-    w, skips = Writer(), []
-
-    def unless():
-        skips.append(len(w.code))
-        w.code.append(0)
-    w(GETTABUP, 0, 0, w.k(OUR_FOOTER))
-    w(LOADBOOL, 1, 0, 0)
-    w(SETTABLE, 0, w.k("on"), 1)
-    w(SETTABLE, 0, w.k("picked"), 1)
-    w(GETTABUP, 1, 0, w.k("layout_root"))
-    w(SELF, 1, 1, w.k("get_root_view"))
-    w(CALL, 1, 2, 2)
-    for _sign, _entry, pane, *_more in OPTION_BUTTONS:
-        w(SELF, 2, 1, w.k("get_parts"))
-        w.code.append(wide(LOADK, 4, w.k(pane) & ~K))
-        w(CALL, 2, 3, 2)
-        w(TEST, 2, 0, 0)
-        unless()
-    for name in OPTION_IDS:
-        w(GETTABUP, 2, 0, w.k(name))
-        for button in OPTION_BUTTONS:
-            w(EQ, 1, 2, w.k(button[4]))
-            unless()
-    w(SELF, 2, 1, w.k("play_animation"))
-    w.code.append(wide(LOADK, 4, w.k(OPTION_LAY) & ~K))
-    w.code.append(wide(LOADK, 5, w.k(1.0) & ~K))
-    w(CALL, 2, 4, 1)
-    w(LOADBOOL, 2, 1, 0)
-    w(SETTABLE, 0, w.k("on"), 2)
-    for pane in (pane for line in OPTION_PLACES for pane in line):   # (the picked one's frame; last, as all else is there without it)
-        w(SELF, 2, 1, w.k("get_parts"))
-        w.code.append(wide(LOADK, 4, w.k(pane) & ~K))
-        w(CALL, 2, 3, 2)
-        w(SELF, 2, 2, w.k("play_animation"))
-        w.code.append(wide(LOADK, 4, w.k(OPTION_LAY) & ~K))
-        w.code.append(wide(LOADK, 5, w.k(1.0) & ~K))
-        w(CALL, 2, 4, 1)
-    for at in skips:
-        w.code[at] = jump(len(w.code) - at - 1)
-    w(RETURN, 0, 1)
-    return w.dump(0, 6, sizes, [(0, 0)])
-
-
-def options_main(original, sizes, prepare=options_prepare):
-    """The screen's `main`: options_prepare (or what another screen has for it), then the game's."""
-    w = Writer()
-    call_safely(w, 0, 0)
-    w(GETUPVAL, 0, 1)
-    w(VARARG, 1, MULTI)
-    w(CALL, 0, MULTI, MULTI)
-    w(RETURN, 0, MULTI)
-    return w.dump(0, 3, sizes, [(0, 0), (1, original)], [prepare(sizes)])
-
-
-def options_add(sizes):
-    """function(ours): our three buttons into the game's selector, by the calls its own come in with. set_decidable(false): the
-    selector lets them be picked, not decided."""
-    w = Writer()
-    w(GETTABLE, 1, 0, w.k("osmash_real"))
-    for _sign, _entry, pane, _layout, number, *_more in OPTION_BUTTONS:
-        w(SELF, 2, 1, w.k("setup_button"))
-        w.code.append(wide(LOADK, 4, w.k(number) & ~K))
-        w.code.append(wide(LOADK, 5, w.k(pane) & ~K))
-        w(CALL, 2, 4, 1)
-        w(SELF, 2, 1, w.k("get_button"))
-        w.code.append(wide(LOADK, 4, w.k(number) & ~K))
-        w(CALL, 2, 3, 2)
-        w(TEST, 2, 0, 0)
-        w.code.append(jump(3))
-        w(SELF, 2, 2, w.k("set_decidable"))
-        w(LOADBOOL, 4, 0, 0)
-        w(CALL, 2, 3, 1)
-    w(RETURN, 0, 1)
-    return w.dump(1, 6, sizes, [])
-
-
-def options_call(name, sizes):
-    """A function of the selector the screen's script is given: the same of the game's own (osmash_real), and
-      setup_button            not the one whose pane is hidden (OPTION_GONE); its number is kept (osmash_gone);
-      select_button           for that number: the first button of the screen, as a number the selector does not know may leave nothing picked;
-      set_focus               our three buttons first, once: the script calls it when its own are in;
-      get_selected_button_id  its answer kept for the help line;
-      get_decided_button_id   a number of ours, and that one, is told as none, so the program is never given one."""
-    w, functions = Writer(), []
-    if name == "setup_button":                  # (1: the button's number, 2: its pane)
-        w(EQ, 0, 2, w.k(OPTION_GONE))
-        w.code.append(jump(2))
-        w(SETTABLE, 0, w.k("osmash_gone"), 1)
-        w(RETURN, 0, 1)
-        w(GETTABLE, 3, 0, w.k("osmash_real"))
-        w(SELF, 3, 3, w.k(name))
-        w(MOVE, 5, 1)
-        w(MOVE, 6, 2)
-        w(VARARG, 7, MULTI)
-        w(CALL, 3, MULTI, MULTI)
-        w(RETURN, 3, MULTI)
-        return w.dump(3, 8, sizes, [])
-    if name == "select_button":
-        w(GETTABLE, 2, 0, w.k("osmash_gone"))
-        w(TEST, 2, 0, 0)
-        w.code.append(jump(3))
-        w(EQ, 0, 1, 2)
-        w.code.append(jump(1))
-        w(GETTABUP, 1, 0, w.k("BUTTON_ID_MELEE"))
-        w(GETTABLE, 2, 0, w.k("osmash_real"))
-        w(SELF, 2, 2, w.k(name))
-        w(MOVE, 4, 1)
-        w(VARARG, 5, MULTI)
-        w(CALL, 2, MULTI, MULTI)
-        w(RETURN, 2, MULTI)
-        return w.dump(2, 6, sizes, [(0, 0)])
-    if name == "set_focus":
-        w(GETTABLE, 1, 0, w.k("osmash_added"))
-        w(TEST, 1, 0, 1)
-        at = len(w.code)
-        w.code.append(0)
-        w(LOADBOOL, 1, 1, 0)
-        w(SETTABLE, 0, w.k("osmash_added"), 1)
-        call_safely(w, 1, 0, 0)
-        w.code[at] = jump(len(w.code) - at - 1)
-        functions.append(options_add(sizes))
-    w(GETTABLE, 1, 0, w.k("osmash_real"))
-    w(SELF, 1, 1, w.k(name))
-    w(VARARG, 3, MULTI)
-    if name == "get_selected_button_id":
-        w(CALL, 1, MULTI, 2)
-        w(GETTABUP, 2, 0, w.k(OUR_FOOTER))
-        w(SETTABLE, 2, w.k("picked"), 1)
-        w(RETURN, 1, 2)
-    elif name == "get_decided_button_id":
-        w(CALL, 1, MULTI, 2)
-        for button in OPTION_BUTTONS:
-            w(EQ, 0, 1, w.k(button[4]))
-            w.code.append(jump(1))
-            w(GETTABUP, 1, 0, w.k("BUTTON_ID_NONE"))
-        w(GETTABLE, 2, 0, w.k("osmash_gone"))
-        w(TEST, 2, 0, 0)
-        w.code.append(jump(3))
-        w(EQ, 0, 1, 2)
-        w.code.append(jump(1))
-        w(GETTABUP, 1, 0, w.k("BUTTON_ID_NONE"))
-        w(RETURN, 1, 2)
-    else:
-        w(CALL, 1, MULTI, MULTI)
-        w(RETURN, 1, MULTI)
-    return w.dump(1, 5, sizes, [(0, 0)], functions)
-
-
-def options_selector(calls, sizes):
-    """OUR_SELECTOR.new: a selector of the game's, or, with our buttons on the screen, a table in its place that has its `calls`."""
-    w = Writer()
-    w(GETTABUP, 1, 0, w.k(SELECTOR_CLASS))
-    w(SELF, 1, 1, w.k("new"))
-    w(VARARG, 3, MULTI)
-    w(CALL, 1, MULTI, 2)
-    w(GETTABUP, 2, 0, w.k(OUR_FOOTER))
-    w(GETTABLE, 2, 2, w.k("on"))
-    w(TEST, 2, 0, 1)
-    w.code.append(jump(1))
-    w(RETURN, 1, 2)
-    w(NEWTABLE, 2)
-    w(SETTABLE, 2, w.k("osmash_real"), 1)
-    for i, name in enumerate(calls):
-        w.code.append(wide(CLOSURE, 3, i))
-        w(SETTABLE, 2, w.k(name), 3)
-    w(RETURN, 2, 2)
-    return w.dump(1, 4, sizes, [(0, 0)], [options_call(name, sizes) for name in calls])
-
-
-def options_footer(sizes, ours=OUR_FOOTER):
-    """`ours`.set_footer_message: the game's, with the help line of the button of ours that is picked in the place of what it is given
-    (the script has no line for a number it does not know, and gives an empty one)."""
-    w = Writer()
-    w(GETTABUP, 1, 0, w.k(ours))
-    w(GETTABLE, 2, 1, w.k("picked"))
-    w(GETTABLE, 1, 1, 2)
-    w(TEST, 1, 0, 0)
-    w.code.append(jump(1))
-    w(MOVE, 0, 1)
-    w(GETTABUP, 1, 0, w.k(FOOTER_CLASS))
-    w(GETTABLE, 1, 1, w.k("set_footer_message"))
-    w(MOVE, 2, 0)
-    w(VARARG, 3, MULTI)
-    w(CALL, 1, MULTI, MULTI)
-    w(RETURN, 1, MULTI)
-    return w.dump(1, 4, sizes, [(0, 0)])
-
-
-# ---- our row in Options > Smash ------------------------------------------------------------------------------------------
 def ask(w, at, of, name, *args, gives=1):
     """of:name(args) in the registers from `at` on, its answer in `at`. of: a register; args: names, numbers, True and False, or [a register]."""
     w(SELF, at, of, w.k(name))
@@ -1123,12 +894,42 @@ def fps_prepare(sizes):
     for name in FPS_IDS:
         w(GETTABUP, 2, 0, w.k(name))
         skips.append(leap(w, EQ, 1, 2, w.k(FPS_ID)))
-    ask(w, 1, 1, "play_animation", OPTION_LAY, 1.0, gives=0)
+    ask(w, 1, 1, "play_animation", FPS_LAY, 1.0, gives=0)
     w(LOADBOOL, 1, 1, 0)
     w(SETTABLE, 0, w.k("on"), 1)
     land(w, *skips)
     w(RETURN, 0, 1)
     return w.dump(0, 6, sizes, [(0, 0)])
+
+
+def fps_main(original, sizes):
+    """The screen's `main`: fps_prepare, then the game's."""
+    w = Writer()
+    call_safely(w, 0, 0)
+    w(GETUPVAL, 0, 1)
+    w(VARARG, 1, MULTI)
+    w(CALL, 0, MULTI, MULTI)
+    w(RETURN, 0, MULTI)
+    return w.dump(0, 3, sizes, [(0, 0), (1, original)], [fps_prepare(sizes)])
+
+
+def fps_footer(sizes):
+    """FPS_FOOTER.set_footer_message: the game's, with the help line of our row, while that is picked, in the place of what it is given
+    (the script has no line for a number it does not know, and gives an empty one)."""
+    w = Writer()
+    w(GETTABUP, 1, 0, w.k(FPS_FOOTER))
+    w(GETTABLE, 2, 1, w.k("picked"))
+    w(GETTABLE, 1, 1, 2)
+    w(TEST, 1, 0, 0)
+    w.code.append(jump(1))
+    w(MOVE, 0, 1)
+    w(GETTABUP, 1, 0, w.k(FOOTER_CLASS))
+    w(GETTABLE, 1, 1, w.k("set_footer_message"))
+    w(MOVE, 2, 0)
+    w(VARARG, 3, MULTI)
+    w(CALL, 1, MULTI, MULTI)
+    w(RETURN, 1, MULTI)
+    return w.dump(1, 4, sizes, [(0, 0)])
 
 
 def fps_add(sizes):
@@ -1516,38 +1317,6 @@ def two_names(data, main, theirs, selector, footer):
         theirs[at:at + len(old)] = new.encode()
 
 
-def join_options(data):
-    """The Options screen's script, with OpenSmash's three buttons in it and without Brightness (1)."""
-    header, main, theirs, sizes = taken_in(data, OPTION_NAMES)
-    if not any(i & 63 == SETTABUP and i >> 23 & K and main.constants[i >> 23 & 0xFF] == "main" for i in main.code) \
-            or any(i & 63 == RETURN and i >> 23 != 1 for i in main.code):
-        raise Error("it does not leave its main() as this knows it")
-    every = functions_of(main)
-    two_names(data, main, theirs, OUR_SELECTOR, OUR_FOOTER)
-    # (whatever the script asks of anything by name:call(), of its selector too: each is there, and asks the game's only when it is asked)
-    calls = sorted({str(f.constants[i >> 14 & 0xFF]) for f in every for i in f.code if i & 63 == SELF and i >> 14 & K})
-    if not {"setup", "setup_button", "set_focus", "get_selected_button_id", "get_decided_button_id"} <= set(calls):
-        raise Error("its selector is not used as this knows it")
-    w = Writer()
-    w.code.append(wide(CLOSURE, 0, 0))
-    w(VARARG, 1, MULTI)
-    w(CALL, 0, MULTI, 1)
-    w(GETTABUP, 1, 0, w.k("main"))
-    w.code.append(wide(CLOSURE, 2, 1))
-    w(SETTABUP, 0, w.k("main"), 2)
-    for number, name, field in ((2, OUR_SELECTOR, "new"), (3, OUR_FOOTER, "set_footer_message")):
-        w(NEWTABLE, 2)
-        w.code.append(wide(CLOSURE, 3, number))
-        w(SETTABLE, 2, w.k(field), 3)
-        if name == OUR_FOOTER:
-            for button in OPTION_BUTTONS:
-                w(SETTABLE, 2, w.k(button[4]), w.k(button[7]))
-        w(SETTABUP, 0, w.k(name), 2)
-    w(RETURN, 0, 1)
-    functions = [bytes(theirs), options_main(1, sizes), options_selector(calls, sizes), options_footer(sizes)]
-    return header + b"\x01" + write_function(w.code, w.constants, [(1, 0)], functions, 0, 4, sizes, data[main.at:main.source_end])
-
-
 def join_fps_row(data, start=1):
     """The Options > Smash screen's script with our row in it, set to `start` (0 Off, 1 FPS, 2 Details) until the runtime has put it right."""
     header, main, theirs, sizes = taken_in(data, FPS_NAMES)
@@ -1576,7 +1345,7 @@ def join_fps_row(data, start=1):
             w(SETTABLE, 2, w.k(FPS_ID), w.k(FPS_HELP))
         w(SETTABUP, 0, w.k(name), 2)
     w(RETURN, 0, 1)
-    functions = [bytes(theirs), options_main(1, sizes, fps_prepare), fps_selector(start, calls, sizes), options_footer(sizes, FPS_FOOTER)]
+    functions = [bytes(theirs), fps_main(1, sizes), fps_selector(start, calls, sizes), fps_footer(sizes)]
     return header + b"\x01" + write_function(w.code, w.constants, [(1, 0)], functions, 0, 4, sizes, data[main.at:main.source_end])
 
 
@@ -1949,12 +1718,6 @@ def placed(name, x, y, scale, shown=False):
     more = bytes(seen_as(name, True)[36:]) if shown else b""
     head = struct.pack("<BBxx", 1 + shown, 0) + struct.pack(f"<{1 + shown}I", *((36 + 4 * shown, 40 + len(place)) if shown else (36,)))
     return name.encode().ljust(28, b"\0") + head + place + more
-
-
-def sized_to(name, wide_, high):
-    """What an animation does to the pane `name` to have it of this size (8 and 9 of the targets place_keys tells of)."""
-    keys = [struct.pack("<BBBBHHI3f", 0, target, 2, 0, 1, 0, 12, 0.0, value, 0.0) for target, value in ((8, wide_), (9, high))]
-    return name.encode().ljust(28, b"\0") + struct.pack("<BBxxI", 1, 0, 36) + b"FLPA" + struct.pack("<B3x2I", 2, 16, 40) + b"".join(keys)
 
 
 def laid(content, name, y, scale):
@@ -2995,10 +2758,10 @@ def plain_picture(button, name, picture, like=OPTIONS_ICON):
     return icon, body
 
 
-# How large our icons are drawn in their picture: about as wide or as high as the game's six are in theirs, which in a picture of the screen are
-# 97 to 118 of 136 (at mb.ICON_PART ours were 84).
+# How large an icon of ours is drawn in its picture on a dark bar: about as wide or as high as the game's six tiles have theirs, which in a picture
+# of the screen are 97 to 118 of 136 (at mb.ICON_PART ours were 84).
 OPTION_ICON = 0.86
-OPTIONS_LIKE_BUTTON, OPTIONS_TEXT, OPTIONS_OUR_SIGN = "set_btn_05", "set_txt_off_melee", "osmash_sign"
+OPTIONS_TEXT, OPTIONS_OUR_SIGN = "set_txt_off_melee", "osmash_sign"
 OPTION_LOOKS = "btn_blink"                      # (the group of what a button's two looks change)
 
 
@@ -3011,63 +2774,28 @@ def option_text(data, pane, label=None):
         put_label(data, pane, OPTIONS_TEXT, label)
 
 
-def option_places(places, frame, hit):
-    """Where eight buttons lie: ([[(x, y) of a row's two] of the four rows], the scale). places: {name: (x, y)} of the game's six, three high and
-    two wide; frame: how high the picked one's frame is, hit: what of a button is picked by. Four rows in the height of three (vault_places) and
-    the columns closer by the same scale around the middle, so that the whole keeps its shape."""
-    by_x = sorted(places, key=lambda n: places[n][0])
-    columns = [sorted(by_x[k:k + 3], key=lambda n: -places[n][1]) for k in (0, 3)]
-    xs = [sum(places[n][0] for n in c) / 3 for c in columns]
-    rows = [(places[a][1] + places[b][1]) / 2 for a, b in zip(*columns)]
-    if any(abs(places[n][0] - x) > 8 for c, x in zip(columns, xs) for n in c) or any(abs(places[a][1] - places[b][1]) > 8 for a, b in zip(*columns)) \
-            or xs[1] - xs[0] < 100 or min(a - b for a, b in zip(rows, rows[1:])) < 50:
-        raise Error("the six buttons do not lie three high and two wide")
-    ys, scale = vault_places(rows, frame, hit)
-    middle = sum(xs) / 2
-    xs = [round(middle + (x - middle) * scale, 1) for x in xs]
-    return [[(x, y) for x in xs] for y in ys], scale
-
-
-def add_option_buttons(arc, tell=lambda text: None):
-    """The Options screen's layout archive with our three buttons among the game's (join_options shows them, hides Brightness and puts the
-    eight in their places). Every pane, picture and animation of the game's stays as it is. Error: what is not as this knows it."""
+def add_option_tiles(arc):
+    """The Options screen's layout archive with our signs on three of its six tiles (OPTION_TILES), and Brightness named Display. Every picture and
+    animation of the game's stays as it is, and of its panes these three alone change: which button's layout they use, and the one's name.
+    Error: what is not as this knows it."""
     f, new = Files(arc), []
     textures = bytearray(f.get(mb.TEXTURES))
     screen, button = f.layout(OPTIONS_SCREEN), f.layout(OPTIONS_BUTTON)
-    if screen.version != button.version:
-        raise Error("the screen's layouts are not of one version")
-    parts = option_buttons(screen)
-    theirs = {OPTION_GONE, *(name for line in OPTION_PLACES for name in line if name not in [b[2] for b in OPTION_BUTTONS])}
-    if set(dict(parts)) != theirs:
-        raise Error("the screen's six buttons are not " + ", ".join(sorted(theirs)))
-    gone = dict(parts)[OPTION_GONE]
-    at = given_to(gone).get(OPTIONS_TEXT)
-    if not at or cstr(gone, at + struct.unpack_from("<I", gone, at + 0x80)[0]) != OPTION_GONE_LABEL:
-        raise Error(f"the button {OPTION_GONE} is not Brightness")
-    (wide_, frame), (hit_wide, hit) = (struct.unpack_from("<2f", button.secs[button.pane(name)[0]], 76) for name in ("cur_rect", "hit"))
-    cells, scale = option_places({n: struct.unpack_from("<2f", s, 44) for n, s in parts}, frame * PICKED, hit)
-    anims = f.anims(OPTIONS_BUTTON)
+    parts, anims = dict(option_buttons(screen)), f.anims(OPTIONS_BUTTON)
     if not {"BlinkOn", "BlinkOff"} <= set(anims):
         raise Error(f"the layout {OPTIONS_BUTTON} does not have the two looks of a button")
-    if "cur_rect" not in dict(groups_of(button)).get(OPTION_LOOKS, ()):
-        raise Error(f"the pane cur_rect is not in the group {OPTION_LOOKS}")
-    # (for all eight, the copies below too: what a frame goes round is as much larger than the tile as it was, not 0.78 of that)
-    frames = anim_for(f.anim(OPTIONS_BUTTON, "BlinkOff"), "BlinkOff", OPTION_LAY, OPTION_LOOKS)
-    f.list_new_anim(OPTIONS_BUTTON, OPTION_LAY)
-    f.put(f"anim/{OPTIONS_BUTTON}_{OPTION_LAY}.bflan", anim_of(frames, [sized_to("cur_rect", hit_wide * scale + wide_ - hit_wide, hit * scale + frame - hit)]))
-    anims = f.anims(OPTIONS_BUTTON)
+    for sign, _entry, pane, layout, theirs, name in OPTION_TILES:
+        sec = parts.get(pane)
+        at = given_to(sec).get(OPTIONS_TEXT) if sec else None
+        if not at or cstr(sec, at + struct.unpack_from("<I", sec, at + 0x80)[0]) != theirs:
+            raise Error(f"the button {pane} is not the one named {theirs}")
 
-    places = {name: at for line, row in zip(OPTION_PLACES, cells) for name, at in zip(line, row)}
-    moves = [placed(n, *at, scale) for n, at in places.items() if n in theirs] + [seen_as(OPTION_GONE, False)]
-    for sign, entry, pane, layout, _number, label, *_texts in reversed(OPTION_BUTTONS):   # (each goes right after the game's last)
-        # the button: the game's, and over its icon a clear picture with our sign, seen only while the button is picked
+        # the button's layout: the game's, and over its icon a clear picture with our sign, seen only while the button is picked
         b, sign_name = f.layout(OPTIONS_BUTTON), f"osmash_sign_{sign}^t"
         b.rename(OPTIONS_BUTTON, layout)
-        option_text(b.secs[b.pane(OPTIONS_TEXT)[0]], 0)
-        names = b.names(b"txl1")
+        names, more = b.names(b"txl1"), b.materials()
         mark, body = plain_picture(b, OPTIONS_OUR_SIGN, len(names))
         mark[8] &= 0xFE
-        more = b.materials()
         struct.pack_into("<H", mark, MATERIAL, len(more))
         b.set_materials(more + [body])
         b.set_names(b"txl1", names + [sign_name])
@@ -3076,42 +2804,18 @@ def add_option_buttons(arc, tell=lambda text: None):
         b.group_with(OPTIONS_ICON, OPTIONS_OUR_SIGN)
         if OPTIONS_OUR_SIGN not in dict(groups_of(b)).get(OPTION_LOOKS, ()):
             raise Error(f"the picture {OPTIONS_ICON} is not in the group {OPTION_LOOKS}")
+        if name:                                # (both here and in what the screen gives the part: which of the two counts is not known)
+            option_text(b.secs[b.pane(OPTIONS_TEXT)[0]], 0)
+            option_text(sec, at, name)
         new.append((sign_name, OPTIONS_LIKE, mb.picture_like(textures, OPTIONS_LIKE, sign, clear=True)))
         f.put(f"blyt/{layout}.bflyt", b.write())
         for anim in anims:
             looks = [seen_as(OPTIONS_OUR_SIGN, anim == "BlinkOn")] if anim.startswith("Blink") else []
             f.put(f"anim/{layout}_{anim}.bflan", anim_with(f.anim(OPTIONS_BUTTON, anim), looks))
         f.list_copy(OPTIONS_BUTTON, layout, anims)
-
-        # in the screen: hidden until our arrangement shows it
-        screen.copy_part(OPTIONS_LIKE_BUTTON, pane, OPTIONS_BUTTON, layout, seen=True)
-        screen.hide(pane)
-        sec, names, bodies = screen.secs[screen.pane(pane)[0]], screen.names(b"txl1"), screen.materials()
-        given = given_to(sec)
-        for name in (OPTIONS_TEXT, OPTIONS_ICON):
-            if not given.get(name):
-                raise Error(f"the button {OPTIONS_LIKE_BUTTON} is not given {name}")
-        option_text(sec, given[OPTIONS_TEXT], label)
-        icon_at = given[OPTIONS_ICON]
-        number = struct.unpack_from("<H", sec, icon_at + MATERIAL)[0] if sec[icon_at:icon_at + 4] == b"pic1" else len(bodies)
-        place = picture_place(bodies[number], screen.version) if number < len(bodies) else None
-        if place is None:
-            raise Error(f"the button {OPTIONS_LIKE_BUTTON} is not given the picture {OPTIONS_ICON}")
-        was, icon = names[struct.unpack_from("<H", bodies[number], place)[0]], f"osmash_icon_option_{entry}^s"
-        new.append((icon, was, mb.picture_like(textures, was, entry, part=OPTION_ICON)))
-        body = bytearray(bodies[number])        # (a material of its own under the same name, as an animation finds it by that)
-        struct.pack_into("<H", body, place, len(names))
-        struct.pack_into("<H", sec, icon_at + MATERIAL, len(bodies))
-        screen.set_names(b"txl1", names + [icon])
-        screen.set_materials(bodies + [body])
-        moves.append(placed(pane, *places[pane], scale, True))
+        screen.set_part(pane, OPTIONS_BUTTON, layout)
     f.put(f"blyt/{OPTIONS_SCREEN}.bflyt", screen.write())
-    coming = f.anim(OPTIONS_SCREEN, "in")
-    f.list_new_anim(OPTIONS_SCREEN, OPTION_LAY)
-    f.put(f"anim/{OPTIONS_SCREEN}_{OPTION_LAY}.bflan", anim_of(anim_for(coming, "in", OPTION_LAY, OPTIONS_SELECTOR), moves))
     f.put(mb.TEXTURES, mb.add_pictures(textures, new))
-    tell(f"four rows in the height of three, {scale:.2f} of their size, at {', '.join(f'{row[0][1]:.0f}' for row in cells)}, the columns at "
-         f"{cells[0][0][0]:.0f} and {cells[0][1][0]:.0f}")
     return sarc_write(f.files)
 
 
@@ -3303,8 +3007,8 @@ def add_fps_row(arc, tell=lambda text: None):
     moves += [placed(name, at[name][0], heights[k] + at[name][1] - at[FPS_ROWS[k]][1], 1.0) for name, k in FPS_THEIR_CHOICES.items()]
     moves.append(placed(FPS_CHOICES, at[FPS_LIKE_CHOICES][0], heights[5] + at[FPS_LIKE_CHOICES][1] - at[FPS_LIKE][1], 1.0, True))
     coming = f.anim(FPS_SCREEN, "in")
-    f.list_new_anim(FPS_SCREEN, OPTION_LAY)
-    f.put(f"anim/{FPS_SCREEN}_{OPTION_LAY}.bflan", anim_of(anim_for(coming, "in", OPTION_LAY, FPS_GROUP), moves))
+    f.list_new_anim(FPS_SCREEN, FPS_LAY)
+    f.put(f"anim/{FPS_SCREEN}_{FPS_LAY}.bflan", anim_of(anim_for(coming, "in", FPS_LAY, FPS_GROUP), moves))
     f.put(mb.TEXTURES, mb.add_pictures(textures, new))
     tell(f"six rows as large as the game's five, {FPS_STEP:.0f} apart, at {', '.join(f'{y:.0f}' for y in heights)}")
     return sarc_write(f.files)
@@ -3432,7 +3136,7 @@ def main(argv=None):
     v = sub.add_parser("vault", help="our button in Vault > Replays")
     v.add_argument("script", metavar="layout")
     v.add_argument("out")
-    p = sub.add_parser("options", help="our three buttons in Options")
+    p = sub.add_parser("options", help="our signs on three of the game's tiles in Options")
     p.add_argument("script", metavar="layout")
     p.add_argument("out")
     p.add_argument("--plate", action="store_true", help="the shortcut there instead")
@@ -3453,15 +3157,13 @@ def main(argv=None):
     elif args.cmd == "vault":
         made = add_vault(data)
     elif args.cmd == "options":
-        made = (add_options if args.plate else add_option_buttons)(data)
+        made = (add_options if args.plate else add_option_tiles)(data)
     elif args.cmd == "bar":
         made = add_bar(add_rooms(data))
     elif args.cmd == "fps":
         made = add_fps_row(data)
     elif os.path.basename(args.script) == os.path.basename(LINE_SCRIPT):
         made = join_line(data, line_texts(args.line))
-    elif os.path.basename(args.script) == os.path.basename(OPTIONS_SCRIPT):
-        made = join_options(data)
     elif os.path.basename(args.script) == os.path.basename(FPS_SCRIPT):
         made = join_fps_row(data, args.start)
     elif os.path.basename(args.script) == os.path.basename(VAULT_SCRIPT):

@@ -41,6 +41,9 @@ void menu_overlay_details(int *details);
  * before the first frame. Set: at the next present, and saved as the menu's row saves it. */
 int menu_fps_level(void);
 void menu_fps_set(int level);
+/* The screen of the game's own that the launcher's pages closed for (gpu_pages.h PAGES_SCREEN_*; hle_door.h door_give), from the game's thread: told
+ * once, 0 none. */
+int menu_game_screen(void);
 /* (gpu_overlay.c) draws the menu or the message, in a w x h picture. */
 void menu_draw(float w, float h);
 /* The wait before the game's first picture, while the shaders are prepared (the renderer, before each present of that wait): shows
