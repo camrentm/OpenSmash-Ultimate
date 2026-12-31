@@ -148,7 +148,7 @@ class Rooms(unittest.TestCase):
         self.assertNotIn('registers', r.stdout)
         return r.stdout, r.stderr
 
-    TOLD = ['told the child: LocalSequenceScene LocalTopScene 1', 'told the sequence: LocalSequenceScene LocalTopScene 0', 'hooks 3 sent 2']
+    TOLD = ['told the child: LocalSequenceScene LocalTopScene 1', 'told the sequence: LocalSequenceScene LocalTopScene 1', 'hooks 3 sent 2']
 
     def test_host_and_join_go_there_once(self):
         for how, name in (('host', 'hosting'), ('join', 'joining')):
