@@ -180,7 +180,9 @@ static class InGameChecks
         // lower one (0) while controllers.ini says nothing else, on an Xbox pad as well.
         memory.WriteArray(GamePages.PadsAt, "Pad"u8.ToArray(), 0, 3); memory.WriteArray(GamePages.PadsAt + 96, "xbox360"u8.ToArray(), 0, 7); memory.Write(GamePages.PadsAt + 160, 1);
         (W, H) = (1920, 1080); void Pad(int bit) { memory.Write(GamePages.PadsAt + 164, 0u); Frame(); memory.Write(GamePages.PadsAt + 164, 1u << bit); Frame(); memory.Write(GamePages.PadsAt + 164, 0u); Frame(); }
-        p.Set("_hubWas", ""); p.S.OpenInGame(W, H, 1, pages.PadSource); Frame(); Frame(); Pad(14); Check(Chosen() == "home:mods", "right on the controller goes to Mods", Chosen()); Pad(1); Check(p.S.CurrentView == "mods_home", "A opens it", p.S.CurrentView);
+        p.Set("_hubWas", ""); p.S.OpenInGame(W, H, 1, pages.PadSource); Frame(); Frame();
+        Check(p.S.Hints().SelectMany(h => h.Signs).Any(t => t.Set.ToString() == "Xbox" && t.Text == "B"), "opened from a button of the game, the help bar has the controller's signs before anything is pressed here", string.Join(" ", p.S.Hints().SelectMany(h => h.Signs).Select(t => t.Set + ":" + t.Text)));
+        Pad(14); Check(Chosen() == "home:mods", "right on the controller goes to Mods", Chosen()); Pad(1); Check(p.S.CurrentView == "mods_home", "A opens it", p.S.CurrentView);
         Pad(0); Check(p.S.CurrentView == "hub" && Chosen() == "home:mods", "B comes back to it", p.S.CurrentView); Shot(memory, "hub-pad", W, H); asked.Clear(); Pad(0); Check(asked.SequenceEqual(["game:back"]), "and B again goes to the game", string.Join(",", asked)); p.S.CloseInGame();
         p.S.GameRunning = false; p.S.Navigate("settings"); p.Frame(); Check(Hits().Any(h => h.Id == "nav:play") && Hits().Any(h => h.Id == "close"), "the launcher's window has its top bar"); p.Press(PhysicalKey.Escape); Check(p.S.CurrentView == "play", "and goes back to Play", p.S.CurrentView);
         void Click(string id)

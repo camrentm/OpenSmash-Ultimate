@@ -168,11 +168,12 @@ static class WindowsStart
         return SetForegroundWindow(window);
     }
 
-    /// <summary>no box where nobody may be there to close it: a test's start, which has its own settings folder or the reports switched off</summary>
-    internal static bool Boxes(string own, bool reports, bool desktop) => own == "" && reports && desktop;
+    /// <summary>no box where nobody is there to close it: without a desktop, or in a test's start, which says so with
+    /// OPENSMASH_START_BOX=0. A settings folder of its own or switched-off reports do not say that: a player's starter has them too.</summary>
+    internal static bool Boxes(string? asked, bool desktop) => asked?.Trim() != "0" && desktop;
     static void Say(string[] text, string[] args)
     {
-        if (!Boxes(s_own, SetupReport.SwitchOn(), Environment.UserInteractive)) { Console.Error.WriteLine(string.Join(" ", text)); return; }
+        if (!Boxes(Environment.GetEnvironmentVariable("OPENSMASH_START_BOX"), Environment.UserInteractive)) { Console.Error.WriteLine(string.Join(" ", text)); return; }
         int at = Array.IndexOf(args, "--project");
         if ((at >= 0 && at + 1 < args.Length ? args[at + 1] : FindInstall(AppContext.BaseDirectory)) is { } root) OpenSmash.Launcher.UiLocale.Initialize(root);
         else OpenSmash.Launcher.UiLocale.Select(null);

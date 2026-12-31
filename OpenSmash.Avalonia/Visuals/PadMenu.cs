@@ -13,7 +13,7 @@ namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
     enum UsedLast { Mouse, Keys, Pad }
-    UsedLast _used; PadDevice? _usedPad;
+    UsedLast _used; PadDevice? _usedPad; bool _padFirst;
     SharedPads? _menuPads;
     IReadOnlyList<PadDevice> _menuList = [];
     DispatcherTimer? _menuTimer;
@@ -79,7 +79,7 @@ public sealed partial class ClassicSurface
         bool active = FrozenTime != null || PadsInFront;
         if (_menuPads == null)
         {   // (opening them takes a moment: once the page has arrived)
-            if (!active || FrozenTime == null && Now - Math.Max(_viewAt, _settingsPageAt) < .4) return;
+            if (!active || FrozenTime == null && !InGame && Now - Math.Max(_viewAt, _settingsPageAt) < .4) return;   // (in the game they are read from its memory: nothing to wait for)
             MenuPads(Project?.Root ?? AppContext.BaseDirectory);
         }
         if (_menuPads!.Opening) return;   // (PadThread.cs)
@@ -87,6 +87,9 @@ public sealed partial class ClassicSurface
         {   // (one that turns up with a button down, as when it was pressed to wake it: that is no press)
             var was = _menuList; _menuList = _menuPads!.Pads(); _menuScanAt = Now; KeepUsedPad();
             foreach (var pad in _menuList) if (!was.Any(p => p.Id == pad.Id)) PadComes(pad);   // (PadPushes.cs)
+            // (a page opened from one of the game's buttons: the press was the game's, so no pad was heard here yet. Its signs are
+            // shown all the same, until a key or the mouse is used)
+            if (_padFirst && InGame && _menuList.Count > 0) { (_used, _usedPad, _padFirst) = (UsedLast.Pad, _menuList[0], false); InvalidateVisual(); }
         }
 
         var held = new HashSet<string>(); var ways = new List<(PadDevice, string)>(); var fars = new List<(PadDevice, string)>(); var pressed = new List<(PadDevice Pad, string Control)>();

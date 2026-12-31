@@ -102,7 +102,7 @@ static class WindowsStartChecks
         check(opening is { GoesOn: false, Said: "", Waited: 2000 } && opening.Front.SequenceEqual([launcher]), "OpenSmash opened twice in a row: the second waits for the first one's window");
         check(Try(_ => new(true, IntPtr.Zero), waited => waited >= 1000) is { GoesOn: true, Said: "", Waited: 1000 }, "a launcher that closes in that time makes room for the new one");
 
-        check(WindowsStart.Boxes("", true, true) && !WindowsStart.Boxes("-1", true, true) && !WindowsStart.Boxes("", false, true) && !WindowsStart.Boxes("", true, false), "a test's start never waits for somebody to close a box");
+        check(WindowsStart.Boxes(null, true) && WindowsStart.Boxes("1", true) && !WindowsStart.Boxes("0", true) && !WindowsStart.Boxes(null, false), "a test's start, which says OPENSMASH_START_BOX=0, never waits for somebody to close a box; a player's starter gets one");
         string one = Path.Combine(root, "settings"), usual = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenSmash");
         check(WindowsStart.OwnName(null) == "" && WindowsStart.OwnName("") == "" && WindowsStart.OwnName(usual) == "", "the player's launcher keeps the lock's name, which OpenSmash.Launcher and the game know");
         check(WindowsStart.OwnName(one).Length == 17 && WindowsStart.OwnName(one) == WindowsStart.OwnName(one + Path.DirectorySeparatorChar) && WindowsStart.OwnName(one) != WindowsStart.OwnName(one + "2"), "a launcher with a settings folder of its own is one of its own");

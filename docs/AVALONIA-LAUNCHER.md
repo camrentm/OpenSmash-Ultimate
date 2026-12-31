@@ -48,8 +48,8 @@ The layout helper only adds missing compatibility aliases. It never deletes old 
 - One launcher at a time: a second start brings the open one's window to the front, or the game's while the launcher is hidden
   behind it. Where there is no window to show, a small box says that OpenSmash is already open.
 - For tests, `OPENSMASH_SETTINGS_DIR=<folder>` moves the settings folder, and a launcher with another settings folder is one of its
-  own: it runs beside the player's. Its second start writes to its error output instead of opening a box, as any does with
-  `OPENSMASH_SETUP_REPORTS=0`.
+  own: it runs beside the player's. With `OPENSMASH_START_BOX=0` a second start writes to its error output instead of opening
+  a box nobody is there to close.
 
 `tests/test_avalonia_windows.py` starts the published program on a real Windows desktop and checks these.
 

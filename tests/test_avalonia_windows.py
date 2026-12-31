@@ -78,7 +78,7 @@ def processes(path):
 class WindowsLauncherTests(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp(prefix='opensmash-windows-')).resolve()
-        self.env = dict(os.environ, OPENSMASH_SETTINGS_DIR=str(self.dir / 'settings'), OPENSMASH_SETUP_REPORTS='0',
+        self.env = dict(os.environ, OPENSMASH_SETTINGS_DIR=str(self.dir / 'settings'), OPENSMASH_SETUP_REPORTS='0', OPENSMASH_START_BOX='0',
                         WEBVIEW2_USER_DATA_FOLDER=str(self.dir / 'webview'))   # (else the launchers' pages write into this PC's own)
         self.started = []
 

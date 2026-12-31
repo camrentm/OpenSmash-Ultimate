@@ -32,6 +32,7 @@ public sealed partial class ClassicSurface
         if (_scenes.Count > 0) DropPictures();   // (made for pages under the top bar, which begin elsewhere)
         (_shutBefore, _behindGame, _startOn, _startAt) = (_behindGame, false, false, -9);
         DropMenuPads(); _gamePads = pads; _keysHeld.Clear();
+        _padFirst = by != 0 && _used != UsedLast.Pad; _menuScanAt = -1;   // (PadMenu.cs: Esc is a key, everything else may have been a controller)
         ReloadSettingsIfChanged(); AccountWants();
         // The main menu's button opens the menu of these pages, and a button of the game's own row the page itself. Esc opens what was open
         // last, and the first time Settings.
@@ -151,6 +152,7 @@ public sealed partial class ClassicSurface
     internal void KeyInGame(int code, bool down, int held)
     {
         if (!InGame || !GameKeys.TryGetValue(code, out var key)) return;
+        if (down) _padFirst = false;
         var with = (held & 1) != 0 ? KeyModifiers.Shift : 0; if ((held & 2) != 0) with |= KeyModifiers.Control; if ((held & 4) != 0) with |= KeyModifiers.Alt;
         var e = new KeyEventArgs { RoutedEvent = down ? KeyDownEvent : KeyUpEvent, Key = key, KeyModifiers = with, Source = this };
         if (down && !_keys && (HasPrompt || key is Key.Up or Key.Down or Key.Left or Key.Right)) _keys = true;   // (a question came by a key: Enter answers it at once)
@@ -167,6 +169,7 @@ public sealed partial class ClassicSurface
     internal void MouseInGame(double x, double y, int what)
     {
         if (!InGame) return;
+        _padFirst = false;
         if (what == 6) { _hover = ""; _pointerAt = null; InvalidateVisual(); return; }
         float px = (float)(x * _gameW), py = (float)(y * _gameH); var p = new Avalonia.Point(px, py);
         switch (what)
