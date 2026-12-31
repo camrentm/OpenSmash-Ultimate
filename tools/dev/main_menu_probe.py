@@ -20,7 +20,7 @@ A few hundred lines; --full prints every pane, animation, picture and function, 
   - layout.info's names, in their order;
   - the pictures each select_ animation shows, and the keys (frame:value) of the ones that open and close the first levels,
     of the one the menu comes in with, of a button's show and hide, and of what its text looks like picked and not (BlinkOn,
-    BlinkOff);
+    BlinkOff; of another screen, --scene, all that is seen of a button only while it is picked);
   - for the backgrounds, the menu, its middle and the event's button in Online > Smash (ours is a copy of it): the colours of each
     picture's corners and of its material, as the file has them (light, not the screen's values: menu_level.py light()), and those
     of the pictures the menu gives its parts;
@@ -63,6 +63,7 @@ KEYS_OF = re.compile(r"^((dis)?appear_(\w+_top|osmash)|in|show|hide)$")   # the 
 COLOURED = re.compile(r"_bg$|^main_menu(_lct_center_00)?$|^(p4_online_top_btn3_06|osmash_btn_online|online_melee_preview)$")   # (the layouts whose colours are told)
 SCENE_KEYS = re.compile(r"^((dis)?appear\w*|in|out|show|hide|lay_\w+)$")   # (the same for another screen: --scene)
 LOOKS = re.compile(r"^Blink(On|Off)$")                            # (and of these a text's: the pane's and its material's)
+MOVED_IS = {"material": "m:", "data": "d:"}                        # (what an animation moves, where it is no pane)
 SELECTOR = re.compile(r"selector", re.I)                          # the pane whose tree is printed
 MENU = re.compile(r"selector|set_parts_btn|eshop", re.I)          # a layout with such a pane (or name) is one of the menu's
 TOLD = re.compile(r"eshop|selector|btn|button|sequence|help|tip|decide|select|anim|layer", re.I)   # scripts: told in full
@@ -104,7 +105,7 @@ SCRIPT_FOLDERS = {
 # What is asked for together: a place where an entry of OpenSmash's could go. (The scripts by name, SCRIPT_FOLDERS says where.)
 GROUPS = {
     "replays": "colle_popup main_menu_layer_replay",                      # (Vault > Replays: a small window over the row)
-    "option": "option_top option_button_top option_sound_top",
+    "option": "option_top option_button_top option_sound_top ui_common com_frame",   # (what option_top.lc asks for; the frame around it)
     "online": "online_room_top online_watch main_menu_layer_online_melee",
     "sidebar": "pallet_menu",
     "news": "main_menu_footer main_menu_information main_menu_banner",
@@ -365,8 +366,17 @@ def pane_line(p):
     return f"  {'  ' * depth}{name} {kind} ({x:.5g}, {y:.5g}) {w:.5g}x{h:.5g}{scale}{'' if shown else ' hidden'} {note}".rstrip()
 
 
+def anim_tags(anim, c):
+    """Where the tags (FLPA, FLVC, ...) of what an animation does to one thing begin; `c`: where that begins. It is a pane, a
+    material or (kind 2) a pane's own data (usd1), and there each tag comes 4 bytes after its place, a number before it whose
+    meaning is not known: as public layout editors read it. Read without that, a button's BlinkOn and BlinkOff gave a tag with
+    no name and 70 keys' places, 70 being the F of the tag's own FL.. ."""
+    late = 4 if anim[c + 29] == 2 else 0
+    return [c + t + late for t in struct.unpack_from(f"<{anim[c + 28]}I", anim, c + 32)]
+
+
 def read_animation(anim):
-    """(frames, loops, [(name, 'pane' or 'material', [the kinds of change])]) of a .bflan."""
+    """(frames, loops, [(name, 'pane', 'material' or 'data', [the kinds of change])]) of a .bflan."""
     if anim[:4] != b"FLAN":
         raise Error("not an animation (FLAN)")
     o, n = struct.unpack_from("<H", anim, 6)[0], struct.unpack_from("<H", anim, 0x10)[0]
@@ -380,9 +390,8 @@ def read_animation(anim):
             count, table = struct.unpack_from("<HI", anim, o + 0x0E)
             for co in struct.unpack_from(f"<{count}I", anim, o + table):
                 c = o + co
-                tags = struct.unpack_from(f"<{anim[c + 28]}I", anim, c + 32)
-                moved.append((cstr(anim[c:c + 28], 0), "material" if anim[c + 29] == 1 else "pane",
-                              [cstr(anim[c + t:c + t + 4], 0)[2:] for t in tags]))
+                moved.append((cstr(anim[c:c + 28], 0), {1: "material", 2: "data"}.get(anim[c + 29], "pane"),
+                              [cstr(anim[t:t + 4], 0)[2:] for t in anim_tags(anim, c)]))
         o += size
     return frames, bool(loops), moved
 
@@ -405,10 +414,10 @@ def animation_keys(anim):
             pictures = [cstr(anim, o + 0x14 + p) for p in struct.unpack_from(f"<{count}I", anim, o + 0x14)]
             for co in struct.unpack_from(f"<{conts}I", anim, o + table):
                 c = o + co
-                for t in struct.unpack_from(f"<{anim[c + 28]}I", anim, c + 32):
-                    tag = cstr(anim[c + t:c + t + 4], 0)[2:]
-                    for k in struct.unpack_from(f"<{anim[c + t + 4]}I", anim, c + t + 8):
-                        k += c + t
+                for t in anim_tags(anim, c):
+                    tag = cstr(anim[t:t + 4], 0)[2:]
+                    for k in struct.unpack_from(f"<{anim[t + 4]}I", anim, t + 8):
+                        k += t
                         target, kind, many, at = anim[k + 1], anim[k + 2], *struct.unpack_from("<HxxI", anim, k + 4)
                         # (steps: a frame and a whole number; else a frame, a value and its slope)
                         found = [struct.unpack_from("<fH" if kind == 1 else "<ff", anim, k + at + j * (8 if kind == 1 else 12))
@@ -461,7 +470,7 @@ def tell_layout(arc, out, keys_of=KEYS_OF):
         for text in layouts[n]["told"]:
             out.line("    . " + text)
 
-    out.section("animations: name, frames, the panes moved (PA place/size, VI shown, VC colour; m: a material's)", 60)
+    out.section("animations: name, frames, the panes moved (PA place/size, VI shown, VC colour; m: a material's, d: a pane's own data)", 60)
     for n in sorted(anims, key=lambda n: (n not in menus, n)):
         if not out.full and n not in menus and n not in parts:
             continue
@@ -472,7 +481,7 @@ def tell_layout(arc, out, keys_of=KEYS_OF):
                 out.line(f"  {n} {name}: not read ({e})")
                 continue
             out.packed([f"{n} {name} {frames}{' loop' if loops else ''}: " + (" ".join(
-                f"{'m:' if kind == 'material' else ''}{who}[{'+'.join(tags)}]" for who, kind, tags in (moved if out.full else moved[:12])))
+                f"{MOVED_IS.get(kind, '')}{who}[{'+'.join(tags)}]" for who, kind, tags in (moved if out.full else moved[:12])))
                 + ("" if out.full or len(moved) <= 12 else f" +{len(moved) - 12}")], "  ")
             if not out.full or not (keys_of.match(name) or LOOKS.match(name) or any("TP" in tags for *_w, tags in moved)):
                 continue
@@ -486,7 +495,7 @@ def tell_layout(arc, out, keys_of=KEYS_OF):
             for who, tag, target, found in keys:
                 if tag == "TP":
                     out.line(f"    . {who} shows " + " ".join(dict.fromkeys(str(v) for _f, v in found)))
-                elif keys_of.match(name) or LOOKS.match(name) and who.startswith("txt"):
+                elif keys_of.match(name) or LOOKS.match(name) and (keys_of is SCENE_KEYS or who.startswith("txt")):
                     out.line(f"    . {who} {tag}{target} " + " ".join(f"{f:.5g}:{v:.5g}" for f, v in found))
 
     if out.full and "info/layout.info" in files:   # (names alone: which layouts and animations the game is told of; | an empty one)

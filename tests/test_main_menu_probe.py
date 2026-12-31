@@ -6,7 +6,7 @@ of the game's formats, no game data.
   - damaged scripts and layouts refused, not read past;
   - the layout: the selector's tree with places, sizes, parts and pictures; the animations' panes; the pictures' sizes;
   - --full's extras: calls with their arguments, tables key by key, text panes' labels (never a text), what a part is
-    given, groups, the pictures an animation shows and the keys of the two that open and close Games & More;
+    given, groups, a pane's own data moved by an animation, the pictures an animation shows and the keys of the two that open and close Games & More;
   - the colours of the backgrounds' pictures;
   - other screens (--scenes, --scene): the files of a made-up path table by name, by hash and by size; a group, one screen, one
     that is not there; no text of a script's told;
@@ -31,6 +31,7 @@ import arc  # noqa: E402
 import css_layout  # noqa: E402
 import main_menu_probe as probe  # noqa: E402
 import menu_button as mb  # noqa: E402
+import menu_level as ml  # noqa: E402
 import nca  # noqa: E402
 from test_css_layout import content, pane, section, tag, target  # noqa: E402
 from test_menu_button import bntx  # noqa: E402
@@ -286,6 +287,32 @@ class Tool(unittest.TestCase):
         self.assertIn('    . groups: G_other\n    . menu_anim PA1 0:5\n', full)
         self.assertIn('    . groups: a_name_of_a_group_all_28_wid\n    . txt_on FS6 0:0\n', full)   # (as far as its place goes)
         self.assertNotIn('icon PA0', full)   # (only the two animations asked about have their keys told)
+
+    def test_a_panes_own_data_in_an_animation(self):
+        """What it does to a pane's own data has its tags 4 bytes later than a pane's or a material's (the Vault's replay window has
+        such buttons: their looks were not read). tools/menu_level.py copies and adds to such an animation whole."""
+        def data_of(name, targets):
+            return name.encode().ljust(28, b'\0') + struct.pack('<BBxxII', 1, 2, 36, 5) + tag(b'FLEU', targets)
+        conts = [content('icon_on', [tag(b'FLVC', [target(16, 2, 255.0)])]), data_of('set_txt', [target(0, 2, 7.0), target(1, 2, 8.0)]),
+                 content('set_txt', [tag(b'FLPA', [target(1, 2, 9.0)])])]
+        offs = [0x14 + 12 + sum(map(len, conts[:i])) for i in range(3)]
+        pai = section(b'pai1', struct.pack('<HBBHHI', 0, 0, 0, 0, 3, 0x14) + struct.pack('<3I', *offs) + b''.join(conts))
+        anim = b'FLAN' + struct.pack('<HHIIHH', 0xFEFF, 0x14, 0x09000000, 0x14 + len(pai), 1, 0) + pai
+        want = [('icon_on', 'VC', 16, [(0.0, 255.0)]), ('set_txt', 'EU', 0, [(0.0, 7.0)]), ('set_txt', 'EU', 1, [(0.0, 8.0)]), ('set_txt', 'PA', 1, [(0.0, 9.0)])]
+        self.assertEqual(probe.animation_keys(anim)[0], want)
+        self.assertEqual([m[1:] for m in probe.read_animation(anim)[2]], [('pane', ['VC']), ('data', ['EU']), ('pane', ['PA'])])
+        path = self.file('layout.arc', archive([('anim/menu_top_BlinkOn.bflan', anim, 16)]))
+        full = run(path, '--full')[1]
+        self.assertIn('icon_on[VC] d:set_txt[EU] set_txt[PA]', full)
+        self.assertNotIn('not read', full)
+        self.assertNotIn('icon_on VC16', full)
+        scene = self.with_paths({'ui/layout/menu/option_top/option_top/layout.arc': archive([('anim/menu_top_BlinkOn.bflan', anim, 16)])},
+                                '--scene', 'option_top', '--full')[1]
+        self.assertIn('    . icon_on VC16 0:255\n', scene)   # (of another screen: all a button shows only while it is picked)
+        self.assertEqual(list(ml.place_keys(anim)[1]), [('set_txt', 1)])
+        self.assertEqual(ml.anim_contents(anim, 'set_txt'), conts[1:])
+        more = ml.anim_with(anim, [ml.shown_as('other', 3.0)])
+        self.assertEqual(probe.animation_keys(more)[0], want + [('other', 'VC', 16, [(0.0, 3.0)])])
 
     def test_full_script(self):
         table = dict(params=1, upvalues=[(1, 0)], constants=['buttons', 'parts', 'pane_a', 'state', 'STATE_X', 'setup', 7], code=[
