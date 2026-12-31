@@ -2758,6 +2758,17 @@ def menu_script(tree, on, table, path):
     return table.original(*targets[0])
 
 
+def our_news(tree):
+    """The names of OpenSmash's posts, the newest first, as the launcher last wrote them for the game (build/work/news/news.txt,
+    OpenSmash.Core/NewsExport.cs); none without the file."""
+    try:
+        with open(os.path.join(tree.root, "build", "work", "news", "news.txt"), encoding="utf-8", errors="replace") as f:
+            names = [line.rstrip("\n").partition("\t")[2] for line in f if line.startswith("title\t")]
+    except OSError:
+        return []
+    return [re.sub(r"\\(.)", lambda m: " " if m[1] == "n" else m[1], name) for name in names]
+
+
 def menu_level_scripts(tree, on, table, level, log):
     """[(data.arc path, bytes)] of the main menu's scripts with ours joined to them (tools/menu_level.py), or none at all,
     said why: a mod's own script is left alone, and one the tool does not know stays as it is. The button then asks for the
@@ -2781,8 +2792,8 @@ def menu_button(tree, on, table, folder, log, wanted=None):
     would win); kept there and made again when what it is made from changes. Only under SSBU_SHOP_MENU=1: else
     nothing is made and the folder goes. A layout the tool does not know (a mod's with other pictures) is left
     as it is, the button too. SSBU_MENU_LEVEL adds scripts, signs, the button's own row, a button in Online > Smash, one
-    in Vault > Replays, two in Options, our News in the side bar (tools/menu_level.py), the last ones in layouts of
-    their own; each of these places is made by itself, and one that can't be is left out, said why; Options then has a
+    in Vault > Replays, two in Options, our News in the side bar and in the running text (tools/menu_level.py), the last ones in layouts and
+    a script of their own; each of these places is made by itself, and one that can't be is left out, said why; Options then has a
     shortcut instead, never both. Without the row the button opens the pages, and without the button there are still the other files' places. [(data.arc path, file)] of the files made."""
     import menu_button as mb
     if not (menu_button_wanted() if wanted is None else wanted):
@@ -2829,7 +2840,8 @@ def menu_button(tree, on, table, folder, log, wanted=None):
             option_script = ml.join_options(menu_script(tree, on, table, ml.OPTIONS_SCRIPT))
         except errors as e:
             no_option_script = str(e) or type(e).__name__
-    bar, no_bar = None, ""                      # (the side bar's layout)
+    bar, line, no_bar, no_line = None, None, "", ""   # (the side bar's layout; the running text's joined script)
+    news = ml.line_texts(our_news(tree)) if everywhere else ()
     if everywhere:
         try:
             bar, _own = menu_layout(tree, on, table, ml.BAR_LAYOUT)
@@ -2837,8 +2849,12 @@ def menu_button(tree, on, table, folder, log, wanted=None):
                 raise ml.Error("the game has no such bar here")
         except errors as e:
             no_bar = str(e) or type(e).__name__
+        try:
+            line = ml.join_line(menu_script(tree, on, table, ml.LINE_SCRIPT), news)
+        except errors as e:
+            no_line = str(e) or type(e).__name__
     texts = tuple(dict((ml.TEXTS if own_row else ()) + (ml.ONLINE_TEXTS if online else ()) + (ml.VAULT_TEXTS if vault else ())
-                       + (ml.OPTIONS_TEXTS + ml.OPTION_TEXTS if options else ()) + (ml.BAR_TEXTS if bar else ())).items())
+                       + (ml.OPTIONS_TEXTS + ml.OPTION_TEXTS if options else ()) + (ml.BAR_TEXTS if bar else ()) + (news if line else ())).items())
     # (the regions the game has a text for; none for one text for all: each gets the patch in its own language, whichever is played)
     regions = sorted({r for _f, _d, rs in table.region_targets(os.path.splitext(mb.TEXT)[0] + ".msbt") for r in rs or () if r in REGIONS})
     key = hashlib.sha1(layout + str(mb.VERSION).encode())
@@ -2856,6 +2872,8 @@ def menu_button(tree, on, table, folder, log, wanted=None):
         key.update(f" options {ml.VERSION}".encode() + options + (option_script or b""))
     if bar:
         key.update(f" bar {ml.VERSION}".encode() + bar)
+    if line:
+        key.update(f" line {ml.VERSION}".encode() + line)
     key = key.hexdigest()
     in_events = "it lies in the place of the game's event button, and Background Matchmaking stays ("
     # (made.txt: the key, a line for each file made, "# why" when the row was not, "#@ why" when Online's button was not, "#% why" when
@@ -2879,7 +2897,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
 
         def more(arc):
             """The row, then Online's button, into the layout (None: only what does not lie in it), and the Vault's, Options' and the side bar's into
-            their own: each a whole step that is done or not."""
+            their own, and the running text's script: each a whole step that is done or not."""
             nonlocal why, no_online, no_vault, no_options, no_eight, room, place, unmade_bar
             labels, files = {}, [] if own_row or arc is None else list(scripts)
             if own_row and arc is not None:
@@ -2938,6 +2956,9 @@ def menu_button(tree, on, table, folder, log, wanted=None):
                     labels.update(ml.BAR_TEXTS)
                 except errors as e:
                     unmade_bar = str(e) or type(e).__name__
+            if line:
+                files.append((ml.LINE_SCRIPT, line))
+                labels.update(news)
             return arc, tuple(labels.items()), files
         shutil.rmtree(folder, ignore_errors=True)
         try:
@@ -2948,11 +2969,11 @@ def menu_button(tree, on, table, folder, log, wanted=None):
             why = no_online = no_vault = no_options = no_eight = room = place = unmade_bar = ""
             notes.clear()
             less.clear()
-            if vault or options or bar:
+            if vault or options or bar or line:
                 try:
                     made = mb.write_mod(folder, None, bool(level), more, regions)
                 except errors as again:
-                    no_vault = no_options = unmade_bar = str(again) or type(again).__name__
+                    no_vault = no_options = unmade_bar = no_line = str(again) or type(again).__name__
                     shutil.rmtree(folder, ignore_errors=True)
         if not made:
             log(f"the OpenSmash button: left as the shop button ({no_button})")
@@ -2961,6 +2982,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
             if everywhere:
                 log(f"the game's Options: nothing of OpenSmash's there, the screen stays as it is (SSBU_MENU_LEVEL: {no_screen or no_options})")
                 log(f"the side bar: the letter stays the game's inbox (SSBU_MENU_LEVEL: {no_bar or unmade_bar})")
+                log(f"the main menu's running text: the game's own (SSBU_MENU_LEVEL: {no_line})")
             return []
         with open(stamp, "w", encoding="utf-8") as f:
             f.write("\n".join([key, *made] + [m + t for m, t in (("# ", why), ("#@ ", no_online), ("#% ", no_vault), ("#& ", no_options), ("#^ ", no_eight), ("#! ", no_button), ("#+ ", room), ("#= ", place), ("#* ", unmade_bar)) if t]
@@ -2989,6 +3011,8 @@ def menu_button(tree, on, table, folder, log, wanted=None):
         no_bar = no_bar or unmade_bar
         log(f"the side bar: the letter stays the game's inbox (SSBU_MENU_LEVEL: {no_bar})" if no_bar else
             f"the side bar: the letter is OpenSmash's \"News\" (SSBU_MENU_LEVEL={level})")
+        log(f"the main menu's running text: the game's own (SSBU_MENU_LEVEL: {no_line})" if no_line else
+            f"the main menu's running text: {f'the names of our newest posts ({len(news)})' if news else 'empty, as there are no posts of ours yet'} (SSBU_MENU_LEVEL={level})")
     log(f"the OpenSmash button: left as the shop button ({no_button})" if no_button else
         "the main menu's shop button: OpenSmash's name and picture (SSBU_SHOP_MENU=1)" + (f" (on {os.path.relpath(base, tree.mods)})" if base else ""))
     return [(p, os.path.join(folder, *p.split("/"))) for p in made]

@@ -1,15 +1,20 @@
-"""OpenSmash's News in the game's side bar (SSBU_MENU_LEVEL=1): tools/menu_level.py add_bar, the clear signs (tools/menu_button.py clear_sign, in_colour) and tools/mods.py's use of them. Made-up scripts, layouts and pictures of the
+"""OpenSmash's News in the game's side bar and in the main menu's running text (SSBU_MENU_LEVEL=1): tools/menu_level.py add_bar and join_line,
+the clear signs (tools/menu_button.py clear_sign, in_colour) and tools/mods.py's use of them. Made-up scripts, layouts and pictures of the
 game's formats, no game data; names as long as their place allows (test_menu_row.py LONG).
   - the bar's layout: the letter's button is a copy with our name and a sign seen only while it is picked, the bar has one seen only while it is
     open, both gone when an animation is played backwards; everything else as it was; what is not as known is said;
-  - whole starts on both routes; alone when nothing else can be made, and the others without it; a mod's own bar.
+  - the script, where lua5.3 and luac5.3 are installed: our posts' names are what is shown, whatever the program gives; none: the blank text;
+  - the names: how many, how long, no letters the game's texts can't have;
+  - whole starts on both routes; each of the two alone when the other can't be made, or nothing else can; a mod's own bar and script.
 That A is taken only while both signs are drawn: test_menu_level.py test_the_runtime, test_game_pages.py test_the_menus_own_row."""
 import os
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
@@ -18,6 +23,7 @@ import main_menu_probe as probe  # noqa: E402
 import menu_button as mb  # noqa: E402
 import menu_level as ml  # noqa: E402
 import mods  # noqa: E402
+import msbt  # noqa: E402
 import test_menu_button as tmb  # noqa: E402
 import test_menu_online as onl  # noqa: E402
 import test_menu_options as opt  # noqa: E402
@@ -202,6 +208,100 @@ class Bar(unittest.TestCase):
         self.assertIn(ml.BAR_TEXTS[0], ml.TEXTS)   # (the row's own, in every region's language)
 
 
+class Names(unittest.TestCase):
+    def test_the_posts(self):
+        self.assertEqual(ml.line_texts([]), ())
+        self.assertEqual(ml.line_texts(['One', '', ' \x0e ', 'Two', 'Three', 'Four']), (('mnu_osm_line_1', 'One'), ('mnu_osm_line_2', 'Two'), ('mnu_osm_line_3', 'Three')))
+        (_label, long), = ml.line_texts(['word ' * 40])
+        self.assertTrue(long.startswith('word word ') and long.endswith('...') and len(long) <= ml.LINE_LETTERS, long)
+        (_label, odd), = ml.line_texts(['A\x0e\x01b\n\U0001F600 c\x9f <&> é ス'])   # (a command's begin, emoji)
+        self.assertEqual(odd, 'A b c <&> é ス')
+        self.assertEqual(msbt.read_xmsbt(mb.text_patch((('mnu_osm_line_1', odd),), 'us_fr', False)), [('mnu_osm_line_1', odd)])
+
+    def test_the_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            tree = mods.Tree(d)
+            self.assertEqual(mods.our_news(tree), [])
+            Path(d, 'build/work/news').mkdir(parents=True)
+            Path(d, 'build/work/news/news.txt').write_text('id\ta\ntitle\tNew\\nnames \\\\n\ntext\ttitle\tno\nid\tb\ntext\tx\nid\tc\ntitle\tOld\ntext\ty\n', encoding='utf-8')
+            self.assertEqual(mods.our_news(tree), ['New names \\n', 'Old'])
+
+
+# ---- the running text's script, run --------------------------------------------------------------------------------------------
+SOURCE = """
+local t = {}
+t.initialize = function(self)
+  self.layout_root = LayoutRootList.main_menu
+  self.layout_view = self.layout_root:get_root_view():get_parts('set_parts_text_scroll')
+  self.main_pane = self.layout_view:get_pane('set_txt_main')
+  self.main_pane:clear_text_string()
+  self.data = actor:get_information_data()
+  if #self.data == 0 then self.data = {'mnu_top_notices_space', 'mnu_top_notices_connect_net_latest_info', 'mnu_top_notices_smashbros'} end
+end
+t.finalize = function(self) end
+t.update = function(self)
+  while true do
+    for _, label in ipairs(self.data) do self.main_pane:set_text_message(label) coroutine.yield() end
+    coroutine.yield()
+  end
+end
+t.co_update = coroutine.create(function() t.update(t) end)
+return t
+"""
+FLOW = """
+local shown = {}
+local pane = {set_text_message = function(_, l) shown[#shown + 1] = l end, clear_text_string = function() end}
+local view = {get_pane = function() return pane end}
+LayoutRootList = {main_menu = {get_root_view = function() return {get_parts = function() return view end} end}}
+actor = {get_information_data = function() return arg[2] == 'news' and {'theirs'} or {} end}
+local layer = dofile(arg[1])
+layer:initialize()
+for _ = 1, tonumber(arg[3]) do assert(coroutine.resume(layer.co_update)) end
+print(table.concat(shown, ' '))
+"""
+
+
+@unittest.skipUnless(row.shutil.which('lua5.3') and row.shutil.which('luac5.3'), 'lua5.3 is not installed')
+class Line(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.game = onl.compiled(SOURCE)
+
+    def shown(self, data, mode='', frames=8):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, 'a.lc').write_bytes(data)
+            Path(d, 'flow.lua').write_text(FLOW)
+            done = subprocess.run(['lua5.3', 'flow.lua', 'a.lc', mode, str(frames)], cwd=d, capture_output=True, text=True, timeout=20)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return done.stdout.split()
+
+    def test_ours_whatever_the_program_gives(self):
+        texts = ml.line_texts(['One', 'Two', 'Three'])
+        ours = ['mnu_top_notices_space', 'mnu_osm_line_1', 'mnu_osm_line_2', 'mnu_osm_line_3']
+        self.assertEqual(self.shown(self.game)[:3], ['mnu_top_notices_space', 'mnu_top_notices_connect_net_latest_info', 'mnu_top_notices_smashbros'])
+        for mode in ('', 'news'):
+            self.assertEqual(self.shown(ml.join_line(self.game, texts), mode), ours + ours[:3])
+            self.assertEqual(set(self.shown(ml.join_line(self.game), mode)), {'mnu_top_notices_space'})
+
+    def test_the_players_script_is_all_there(self):
+        main, joined = ml.read_script(self.game), ml.join_line(self.game, ml.line_texts(['One']))
+        body = bytearray(self.game[main.at:])
+        body[main.upvalues_at - main.at] = 0
+        self.assertIn(bytes(body), joined)
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, 'main_menu_information.lc').write_bytes(self.game)
+            ml.main(['join', os.path.join(d, 'main_menu_information.lc'), os.path.join(d, 'b.lc'), '--line', 'One'])
+            self.assertEqual(Path(d, 'b.lc').read_bytes(), joined)
+            subprocess.run(['luac5.3', '-p', '-l', os.path.join(d, 'b.lc')], check=True, stdout=subprocess.DEVNULL)
+
+    def test_refused(self):
+        for source, word in ((SOURCE.replace('latest_info', 'other_info'), 'latest_info'), (SOURCE.replace('self.data', 'self.texts'), 'does not name data'),
+                             (SOURCE.replace('ipairs(self.data)', 'ipairs(self.texts)'), 'not kept as this knows')):
+            with self.subTest(word=word), self.assertRaises(ml.Error) as e:
+                ml.join_line(onl.compiled(source))
+            self.assertIn(word, str(e.exception))
+
+
 @unittest.skipUnless(row.shutil.which('luac5.3'), 'luac5.3 is not installed')
 class Starts(tmb.StartsCase):
     files_ = None
@@ -212,8 +312,11 @@ class Starts(tmb.StartsCase):
             top, other = row.Scripts.compiled
             Starts.files_ = {mb.LAYOUT: onl.arc_with(), tmb.MSG: tmb.GAME_TEXT, ml.SCRIPT: top, ml.OTHER_SCRIPT: other, ml.ONLINE_SCRIPT: onl.compiled(onl.SOURCE),
                              ml.VAULT_LAYOUT: vlt.window(), ml.VAULT_SCRIPT: onl.compiled(vlt.SOURCE), ml.OPTIONS_LAYOUT: opt.options(),
-                             ml.OPTIONS_SCRIPT: onl.compiled(opt.SOURCE), ml.BAR_LAYOUT: bar()}
+                             ml.OPTIONS_SCRIPT: onl.compiled(opt.SOURCE), ml.BAR_LAYOUT: bar(), ml.LINE_SCRIPT: onl.compiled(SOURCE)}
         return dict(self.files_)
+
+    def news(self, *titles):
+        self.put('build/work/news/news.txt', ''.join(f'id\tp{i}\ntitle\t{t}\ntext\tx\n' for i, t in enumerate(titles)).encode())
 
     def gives(self, arcropolis, path):
         if not arcropolis:
@@ -226,40 +329,102 @@ class Starts(tmb.StartsCase):
         self.assertEqual(len(said), 1, self.said)
         return said[0]
 
-    def assert_bar(self, arcropolis, made=True, screen=None):
-        """What the game gets of the bar, and the one line that says it."""
-        theirs, got = screen or self.files_[ml.BAR_LAYOUT], self.gives(arcropolis, ml.BAR_LAYOUT)
-        self.assertEqual(got, ml.add_bar(theirs) if made else None if arcropolis else theirs)
-        said = self.one_line('the side bar:')
-        self.assertIn('the letter is OpenSmash\'s "News"' if made else "stays the game's inbox (SSBU_MENU_LEVEL: ", said)
-        return said
+    def assert_two(self, arcropolis, bar_=True, line=True, titles=(), screen=None, script=None):
+        """What the game gets of the bar and of the running text, and the one line of each that says it."""
+        theirs, game, texts = screen or self.files_[ml.BAR_LAYOUT], script or self.files_[ml.LINE_SCRIPT], ml.line_texts(titles)
+        got = self.gives(arcropolis, ml.BAR_LAYOUT)
+        self.assertEqual(got, ml.add_bar(theirs) if bar_ else None if arcropolis else theirs)
+        self.assertEqual(self.gives(arcropolis, ml.LINE_SCRIPT), ml.join_line(game, texts) if line else None if arcropolis else game)
+        if arcropolis:
+            patch = self.gives(True, mb.TEXT)
+            labels = dict(msbt.read_xmsbt(patch) if patch else ())
+            self.assertEqual({k: v for k, v in labels.items() if k.startswith('mnu_osm_line')}, dict(texts) if line else {})
+            if bar_:
+                self.assertEqual(labels['mnu_osm_news'], 'News')
+        else:
+            for title in titles:
+                self.assertEqual(title.encode('utf-16-le') in self.reads(tmb.MSG), line)
+        a, b = self.one_line('the side bar:'), self.one_line("the main menu's running text:")
+        self.assertIn('the letter is OpenSmash\'s "News"' if bar_ else "stays the game's inbox (SSBU_MENU_LEVEL: ", a)
+        self.assertIn(("the names of our newest posts (%d)" % len(texts) if texts else 'empty, as') if line else "the game's own (SSBU_MENU_LEVEL: ", b)
+        return a, b
 
     def others(self, arcropolis):
         return tuple(self.gives(arcropolis, p) not in (None, self.files_[p]) for p in (mb.LAYOUT, ml.OTHER_SCRIPT, ml.ONLINE_SCRIPT, ml.VAULT_LAYOUT, ml.OPTIONS_LAYOUT))
 
-    def test_on_both_routes(self):
+    def test_both_on_both_routes(self):
         for arcropolis in (False, True):
             if arcropolis:
                 self.arcropolis()
-            for command, level in (('vanilla', '1'), ('apply', '1'), ('apply', '1'), ('apply', 'plate')):
-                self.start(command, True, level)
-                self.assert_bar(arcropolis)
+            (self.root / 'build/work/news/news.txt').unlink(missing_ok=True)
+            self.start('vanilla', True, '1')
+            self.assert_two(arcropolis)
+            self.news('A new version', 'Older news')
+            for command in ('vanilla', 'apply', 'apply'):   # (the third: kept as made, and told again)
+                self.start(command, True, '1')
+                self.assert_two(arcropolis, titles=('A new version', 'Older news'))
                 self.assertEqual(self.others(arcropolis), (True,) * 5)
-            self.start('apply', True, 'alone')
-            self.assertEqual(self.gives(arcropolis, ml.BAR_LAYOUT), None if arcropolis else self.files_[ml.BAR_LAYOUT])
+            self.news('A newer one', 'A new version')       # (made again with it)
+            self.start('apply', True, 'plate')
+            self.assert_two(arcropolis, titles=('A newer one', 'A new version'))
+            for level in ('alone', '0'):
+                self.start('apply', True, level)
+                self.assertFalse(any('the side bar:' in t or 'running text' in t for t in self.said))
+                for path in (ml.BAR_LAYOUT, ml.LINE_SCRIPT):
+                    self.assertEqual(self.gives(arcropolis, path), None if arcropolis else self.files_[path])
             self.start('vanilla', False, '1')
             self.assert_nothing_left()
 
-    def test_alone(self):
-        """The others without it, and it without the others; a mod's own bar."""
-        odd, own = bar(lambda f: f.pop(BUTTON)), bar(lambda f: f.update({'more.txt': b'a mod of its own'}))
-        self.mod('Theme', {ml.BAR_LAYOUT: odd})
+    def test_each_without_the_other(self):
+        self.news('A post')
+        odd = bar(lambda f: f.pop(BUTTON))
+        for files, bar_, line in (({ml.BAR_LAYOUT: odd}, False, True), ({ml.LINE_SCRIPT: b'a script of its own'}, True, False)):
+            row.shutil.rmtree(self.root / 'mods' / 'Theme', ignore_errors=True)
+            self.mod('Theme', files)
+            for arcropolis in (False, True):
+                nro = self.root / 'skyline/plugins/libarcropolis.nro'
+                self.arcropolis() if arcropolis else nro.unlink(missing_ok=True)
+                for _ in range(2):
+                    self.start('apply', True, '1')
+                    said = self.assert_two(arcropolis, bar_, line, ('A post',), files.get(ml.BAR_LAYOUT), files.get(ml.LINE_SCRIPT))
+                    self.assertIn('no ' + BUTTON if line else 'Theme has a script of its own there', said[line is False])
+                    self.assertEqual(self.others(arcropolis), (True,) * 5)
+
+    def test_without_all_the_others(self):
+        self.news('A post')
+        self.mod('Theme', {mb.LAYOUT: b'no layout', ml.VAULT_LAYOUT: b'none', ml.OPTIONS_LAYOUT: b'none either'})
+        for _ in range(2):
+            self.start('apply', True, '1')
+            self.assert_two(False, titles=('A post',))
+            self.assertEqual(self.reads(ml.VAULT_LAYOUT), b'none')
+        self.mod('Theme', {ml.BAR_LAYOUT: b'nor this', ml.LINE_SCRIPT: b'nor that'})
         self.start('apply', True, '1')
-        self.assertIn('no ' + BUTTON, self.assert_bar(False, False, odd))
+        self.assertEqual(self.reads(tmb.MSG), tmb.GAME_TEXT)
+        self.assertIn("the game's inbox", self.one_line('the side bar:'))
+        self.assertIn("the game's own", self.one_line("the main menu's running text:"))
+
+    def test_a_game_without_them(self):
+        real, script = mods.menu_layout, mods.menu_script
+
+        def no_script(tree, on, table, path):
+            if path == ml.LINE_SCRIPT:
+                raise ml.Error('the game has no such script here')
+            return script(tree, on, table, path)
+        with mock.patch.object(mods, 'menu_layout', lambda *a: (None, None) if a[-1] == ml.BAR_LAYOUT else real(*a)), mock.patch.object(mods, 'menu_script', no_script):
+            self.start('apply', True, '1')
+        said = self.assert_two(False, False, False)
+        self.assertIn('no such bar', said[0])
+        self.assertIn('no such script', said[1])
         self.assertEqual(self.others(False), (True,) * 5)
-        self.mod('Theme', {ml.BAR_LAYOUT: own, mb.LAYOUT: b'no layout', ml.VAULT_LAYOUT: b'none', ml.OPTIONS_LAYOUT: b'none either'})
-        self.start('apply', True, '1')
-        self.assert_bar(False, screen=own)
+
+    def test_a_mods_own_bar(self):
+        screen = bar(lambda f: f.update({'more.txt': b'a mod of its own'}))
+        self.mod('Theme', {ml.BAR_LAYOUT: screen})
+        for arcropolis in (False, True):
+            if arcropolis:
+                self.arcropolis()
+            self.start('apply', True, '1')
+            self.assert_two(arcropolis, screen=screen)
 
 
 if __name__ == '__main__':

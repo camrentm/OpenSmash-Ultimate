@@ -12,13 +12,14 @@ Usage:
   menu_level.py join <option_top.lc> <out.lc>
   menu_level.py options <the Options screen's layout.arc> <out.arc> [--plate]
   menu_level.py bar <the side bar's layout.arc> <out.arc>
+  menu_level.py join <main_menu_information.lc> <out.lc> [--line <text>]...
 
 An experiment, only with SSBU_SHOP_MENU=1. SSBU_MENU_LEVEL is
   control   the menu's top script joined to ours, which changes nothing: whether the game takes a joined script at all;
   row       A on the OpenSmash button opens the game's own Games & More row, nothing in it changed;
   text      it opens OpenSmash's row, with the game's own pictures in it (no picture is added to the layout);
   1         OpenSmash's row, with its own pictures, and a button of ours in the game's Online > Smash and one in its
-            Vault > Replays, two in its Options and the letter in its side bar (below);
+            Vault > Replays, two in its Options, the letter in its side bar and its running text (below);
   plate     as 1, but with a shortcut, X, in Options in the place of the two buttons;
   alone     the row as with 1, without those.
 
@@ -189,6 +190,10 @@ for the letter only while both are drawn, and opens the page of our News entry. 
 ours either: the picture of a button of our row may still be there beside the open bar. The two pictures come one frame after the
 animation that shows them has begun, so played backwards it ends without them.
 
+The running text over the main menu goes through a list of labels that the script main_menu_information.lc keeps in self.data: what the
+program gives it, or three texts of the game's own, one of which says to connect for the latest news. Ours (join_line) puts another list there
+once it is made: the game's blank text and the names of our newest posts, as messages of our own; without a post the blank one alone.
+
 The player's PC has no Lua compiler, so our functions are put together here, instruction by instruction, and the
 player's script goes in between byte for byte: a function in our main function, the way luac's joined scripts hold theirs.
 One byte of it changes (in Options two names too, above). A main function finds the globals in the loader's hand (its one upvalue is marked "of the caller's
@@ -296,6 +301,13 @@ BAR_LAYOUT = "ui/layout/menu/pallet_menu/pallet_menu/layout.arc"
 BAR_SIGN, BAR_OPEN_SIGN, BAR_ENTRY = 22, 23, 7
 BAR_NAME = f"mnu_osm_{ENTRIES[BAR_ENTRY - 1][4]}"
 BAR_TEXTS = ((BAR_NAME, ENTRIES[BAR_ENTRY - 1][5]),)
+
+# The running text: how many posts, and how long a name may be there (the game's own text to be shown there without news has about as many
+# letters; whether the pane has room for more is not known).
+LINE_SCRIPT = "ui/script/menu/main/main_menu_information.lc"
+LINE_POSTS, LINE_LETTERS = 3, 60
+LINE_BLANK, LINE_THEIRS = "mnu_top_notices_space", "mnu_top_notices_connect_net_latest_info"
+LINE_NAMES = ("initialize", "update", "data", "ipairs", "set_text_message", LINE_BLANK, LINE_THEIRS)
 
 
 # ---- reading a compiled script (the probe uses this too) ---------------------------------------------------------
@@ -914,6 +926,18 @@ def options_footer(sizes):
     return w.dump(1, 4, sizes, [(0, 0)])
 
 
+def line_initialize(labels, original, sizes):
+    """The running text's `initialize`: the game's, then `labels` in the place of what it is to show."""
+    w = Writer()
+    w.call_theirs()
+    w(NEWTABLE, 2, len(labels))
+    for i, label in enumerate(labels, 1):
+        w(SETTABLE, 2, w.k(i), w.k(label))
+    w(SETTABLE, 0, w.k("data"), 2)
+    w.give()
+    return w.dump(1, 4, sizes, theirs_and_globals(original))
+
+
 def every_name(f):
     names = {str(c) for c in f.constants if isinstance(c, Str)}
     return names.union(*map(every_name, f.functions))
@@ -989,6 +1013,27 @@ def join_vault(data):
     plays = [f for f in functions_of(read_script(data)) if VAULT_LAY in f.constants]
     if len(plays) != 1 or plays[0].functions or sorted(map(str, plays[0].constants)) != sorted(("common", "play_animation", "layout_view", VAULT_LAY)):
         raise Error(f"its arrangement {VAULT_LAY} is not played as this knows it")
+    return joined
+
+
+def line_texts(titles):
+    """Our posts' names (the newest first) as the messages of the running text: ((label, text), ...)."""
+    out = []
+    for title in titles:
+        # (no control characters: one of them begins a command in the game's texts; and none of the letters past U+FFFF, emoji most of all)
+        title = " ".join("".join(c if " " <= c <= "\uffff" and not "\x7f" <= c < "\xa0" and not "\ud800" <= c <= "\uf8ff" else " " for c in title).split())
+        if title:
+            out.append(title if len(title) <= LINE_LETTERS else title[:LINE_LETTERS - 3].rstrip() + "...")
+    return tuple((f"mnu_osm_line_{n}", text) for n, text in enumerate(out[:LINE_POSTS], 1))
+
+
+def join_line(data, texts=()):
+    """The running text's script with ours in it (1). texts: line_texts'; none: nothing is shown."""
+    joined = join_with(data, LINE_NAMES, [("initialize", lambda *a: line_initialize((LINE_BLANK, *(label for label, _t in texts)), *a))])
+    every = functions_of(read_script(data))
+    if [("data" in f.constants) for f in every if LINE_THEIRS in f.constants] != [True] \
+            or not any({"ipairs", "data", "set_text_message"} <= {c for c in f.constants if isinstance(c, Str)} for f in every):
+        raise Error("its texts are not kept as this knows it")
     return joined
 
 
@@ -2605,6 +2650,7 @@ def main(argv=None):
     j.add_argument("--control", action="store_true", help="joined, but nothing changed")
     j.add_argument("--row", action="store_true", help="the button opens the game's own row")
     j.add_argument("--event", action="store_true", help="Online > Smash: our button in the event button's place")
+    j.add_argument("--line", action="append", default=[], metavar="TEXT", help="main_menu_information.lc: a post's name for the running text")
     r = sub.add_parser("row")
     r.add_argument("script", metavar="layout")
     r.add_argument("out")
@@ -2636,6 +2682,8 @@ def main(argv=None):
         made = (add_options if args.plate else add_option_buttons)(data)
     elif args.cmd == "bar":
         made = add_bar(data)
+    elif os.path.basename(args.script) == os.path.basename(LINE_SCRIPT):
+        made = join_line(data, line_texts(args.line))
     elif os.path.basename(args.script) == os.path.basename(OPTIONS_SCRIPT):
         made = join_options(data)
     elif os.path.basename(args.script) == os.path.basename(VAULT_SCRIPT):
