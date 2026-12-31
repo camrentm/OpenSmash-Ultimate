@@ -2925,7 +2925,9 @@ def menu_button(tree, on, table, folder, log, wanted=None):
             no_screen = str(e) or type(e).__name__
     bar, line, no_bar, no_line = None, None, "", ""   # (the side bar's layout; the running text's joined script)
     tab = news_tab_comes()                      # (never both in one place: the names run only where the tab does not come)
-    news = ml.line_texts(our_news(tree)) if everywhere and not tab else ()
+    posts = our_news(tree)
+    news = ml.line_texts(posts) if everywhere and not tab else ()
+    own_texts = tuple(dict(ml.TEXTS + ml.news_help(posts)).items())   # (the row's, News with the newest post's name under it)
     if everywhere:
         try:
             bar, _own = menu_layout(tree, on, table, ml.BAR_LAYOUT)
@@ -2967,7 +2969,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
         except errors as e:
             stays[spot] = str(e) or type(e).__name__
     never, moved = dict(stays), {}
-    texts = tuple(dict((ml.TEXTS if own_row else ()) + (ml.ONLINE_TEXTS if online else ()) + (ml.VAULT_TEXTS if vault else ())
+    texts = tuple(dict((own_texts if own_row else ()) + (ml.ONLINE_TEXTS if online else ()) + (ml.VAULT_TEXTS if vault else ())
                        + (ml.OPTIONS_TEXTS + ml.OPTION_TEXTS if options else ()) + (ml.BAR_TEXTS + ml.ROOMS_TEXTS if bar else ()) + (news if line else ())
                        + (ml.FPS_TEXTS if fps_script else ()) + (((ml.SOUND_ASKS, mb.SOUND_RESET),) if "sound" in screens else ())).items())
     # (the regions the game has a text for; none for one text for all: each gets the patch in its own language, whichever is played)
@@ -3043,7 +3045,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
             if own_row and arc is not None:
                 try:
                     arc = ml.add_row(arc, level != "text", notes.append)
-                    labels.update(ml.TEXTS)
+                    labels.update(own_texts)
                     files += scripts
                 except errors as e:
                     why = str(e) or type(e).__name__
@@ -3191,6 +3193,8 @@ def menu_button(tree, on, table, folder, log, wanted=None):
         log(f"the OpenSmash button's own row: not made, the button opens its pages (SSBU_MENU_LEVEL: {why})")
     for note in notes:
         log(f"the OpenSmash button's own row: {note}")
+    if own_row and not why and own_texts != ml.TEXTS:
+        log(f"the OpenSmash button's own row: the help line of News is the newest post's name, \"{dict(own_texts)[ml.NEWS_HELP]}\"")
     for note in less:
         log(f"OpenSmash's button in {note}")
     if everywhere:

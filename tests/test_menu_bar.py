@@ -555,8 +555,8 @@ class Starts(tmb.StartsCase):
                 self.assertEqual(labels['mnu_osm_news'], 'News')
             self.assertEqual(labels.get('mnu_osm_rooms'), 'Rooms' if rooms else None)
         else:
-            for title in titles:
-                self.assertEqual(title.encode('utf-16-le') in self.reads(tmb.MSG), line)
+            got = msbt.Msbt(self.reads(tmb.MSG))
+            self.assertEqual({k: got.text(k) for k in got.labels if k.startswith('mnu_osm_line')}, dict(texts) if line else {})
         a, b = self.one_line('the side bar: the letter'), self.one_line("the main menu's running text:")
         self.assertIn('the letter is OpenSmash\'s "News"' if bar_ else "stays the game's inbox (SSBU_MENU_LEVEL: ", a)
         self.assertIn(("the names of our newest posts (%d)" % len(texts) if texts else 'empty, as') if line else "the game's own (SSBU_MENU_LEVEL: ", b)

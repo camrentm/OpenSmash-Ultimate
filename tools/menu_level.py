@@ -401,6 +401,9 @@ TITLES, ROOMS_THEIRS = "mnu_header_", "Local Wireless"   # (how the labels of th
 # letters; whether the pane has room for more is not known).
 LINE_SCRIPT = "ui/script/menu/main/main_menu_information.lc"
 LINE_POSTS, LINE_LETTERS = 3, 60
+# The News tile's help line is the newest post's name, in one line. How wide the game's help line is nobody has measured: a name may be as wide as
+# the widest line in Latin letters this row has there already (Mods in French: 55.5 by letter_width, tests/test_menu_row.py).
+NEWS_HELP, HELP_WIDE = "mnu_osm_help_news", 55.5
 LINE_BLANK, LINE_THEIRS = "mnu_top_notices_space", "mnu_top_notices_connect_net_latest_info"
 LINE_NAMES = ("initialize", "update", "data", "ipairs", "set_text_message", LINE_BLANK, LINE_THEIRS)
 
@@ -1347,12 +1350,34 @@ def join_less(data, gone):
     return join_with(data, ["setup_selector", "selector", "button", "button_table", *names], [("setup_selector", lambda *a: not_picked(names, *a))])
 
 
+def clean_name(title):
+    """A post's name as a text of the game's: no control characters (one of them begins a command there) and none of the letters past U+FFFF, emoji
+    most of all."""
+    return " ".join("".join(c if " " <= c <= "\uffff" and not "\x7f" <= c < "\xa0" and not "\ud800" <= c <= "\uf8ff" else " " for c in title).split())
+
+
+def letter_width(text):
+    """About how wide a text is, in letters of a common width."""
+    return sum(2 if ord(c) > 0x2E80 else 0.5 if c in "il'jft" else 1 for c in text)
+
+
+def news_help(titles):
+    """The News tile's help line, ((label, text),): the newest post's name (titles: the newest first), cut to the line's room. (): no post has one,
+    and the line stays the one in TEXTS."""
+    name = next(filter(None, map(clean_name, titles)), "")
+    if not name:
+        return ()
+    if letter_width(name) > HELP_WIDE:
+        while letter_width(name + "...") > HELP_WIDE:
+            name = name[:-1].rstrip()
+        name += "..."
+    return ((NEWS_HELP, name),)
+
+
 def line_texts(titles):
     """Our posts' names (the newest first) as the messages of the running text: ((label, text), ...)."""
     out = []
-    for title in titles:
-        # (no control characters: one of them begins a command in the game's texts; and none of the letters past U+FFFF, emoji most of all)
-        title = " ".join("".join(c if " " <= c <= "\uffff" and not "\x7f" <= c < "\xa0" and not "\ud800" <= c <= "\uf8ff" else " " for c in title).split())
+    for title in map(clean_name, titles):
         if title:
             out.append(title if len(title) <= LINE_LETTERS else title[:LINE_LETTERS - 3].rstrip() + "...")
     return tuple((f"mnu_osm_line_{n}", text) for n, text in enumerate(out[:LINE_POSTS], 1))

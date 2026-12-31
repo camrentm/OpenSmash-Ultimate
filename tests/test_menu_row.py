@@ -909,6 +909,21 @@ class Languages(unittest.TestCase):
             self.assertLessEqual(max(map(len, got.values())), 60)
         self.assertEqual((self.words('eu_fr')['mnu_osm_way'], self.words('eu_de')['mnu_osm_manage']), ('Façon\nde jouer', 'Installation\nverwalten'))
 
+    def test_the_name_of_a_post(self):
+        """In the News tile's help line: the newest that has a name, cleaned as in the running text, no wider than what the row has there already."""
+        self.assertIn(ml.NEWS_HELP, dict(ml.TEXTS))
+        self.assertEqual((ml.news_help([]), ml.news_help(['', ' \x0e '])), ((), ()))
+        self.assertEqual(ml.news_help([' \x0e ', 'A\x0e\x01b\n\U0001F600 c', 'Old']), ((ml.NEWS_HELP, 'A b c'),))
+        widest = max(ml.letter_width(self.words(region)[f'mnu_osm_help_{e[4]}']) for region in ('eu_de', 'eu_fr', 'eu_es') for e in ml.ENTRIES)
+        self.assertEqual(ml.HELP_WIDE, widest)
+        for title in ('word ' * 40, 'W' * 80, 'ニュース' * 20, 'il' * 200):
+            (_label, line), = ml.news_help([title])
+            self.assertTrue(line.endswith('...') and not line.endswith(' ...') and title.startswith(line[:-3]), line)
+            self.assertTrue(ml.HELP_WIDE - 6 < ml.letter_width(line) <= ml.HELP_WIDE, (line, ml.letter_width(line)))
+        whole = 'x' * 55
+        self.assertEqual(ml.news_help([whole])[0][1], whole)
+        self.assertEqual(msbt.read_xmsbt(mb.text_patch(ml.news_help(['Größer & "neu"']), 'eu_de', False)), [(ml.NEWS_HELP, 'Größer & "neu"')])   # (as it is in every language)
+
     def test_no_word_of_the_table_is_left_over(self):
         self.assertLessEqual(set(mb.WORDS), {mb.HELP, *(t for _l, t in ml.TEXTS + ml.ONLINE_TEXTS + ml.VAULT_TEXTS + ml.OPTION_TEXTS + ml.OPTIONS_TEXTS + ml.ROOMS_TEXTS + ml.FPS_TEXTS)})
 
@@ -1150,6 +1165,26 @@ class Starts(tmb.StartsCase):
         self.start('apply', True, 'text')
         top = self.root / 'mods' / mods.MENU_BUTTON / 'ui' / 'message'
         self.assertEqual({p.name: p.read_bytes() for p in top.iterdir()}, {f'msg_menu+{r}.xmsbt': mb.text_patch(ml.TEXTS, r) for r in regions})
+
+    def test_the_newest_post_under_news(self):
+        """The News tile's help line is the newest post's name, on both routes, made again when that changes; without a post the fixed line."""
+        def post(*titles):
+            self.put('build/work/news/news.txt', ''.join(f'id\tp{i}\ntitle\t{t}\ntext\tx\n' for i, t in enumerate(titles)).encode())
+        for arcropolis in (False, True):
+            if arcropolis:
+                self.arcropolis()
+            for titles, line in (((), 'See what is new in OpenSmash.'), (('OpenSmash 0.6.5 & friends', 'Old'), 'OpenSmash 0.6.5 & friends'), (('Newer', 'Old'), 'Newer')):
+                post(*titles)
+                for _ in range(2):              # (the second: kept as it was made, and told again)
+                    self.start('apply', True, 'text')
+                    patch = mb.text_patch(tuple((label, line if label == ml.NEWS_HELP else text) for label, text in ml.TEXTS))
+                    self.assertEqual(self.gives(True, mb.TEXT) if arcropolis else self.reads(tmb.MSG), patch if arcropolis else msbt.patch_bytes(tmb.GAME_TEXT, patch))
+                    self.assertEqual([t for t in self.said if 'help line of News' in t],
+                                     [f"the OpenSmash button's own row: the help line of News is the newest post's name, \"{line}\""] if titles else [])
+            self.start('apply', True, 'row')    # (the game's own row: it has no such tile)
+            self.assertFalse(any('help line of News' in t for t in self.said))
+            self.start('vanilla', False, '1')
+            self.assert_nothing_left()
 
     def test_a_layout_that_cannot_take_it(self):
         self.mod('Theme', {mb.LAYOUT: menu_arc({n: b for n, b in menu_files().items() if n != 'info/layout.info'})})
