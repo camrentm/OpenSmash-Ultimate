@@ -86,12 +86,12 @@ public sealed partial class ClassicSurface
         string value = LevelAt(row, row.Min + (x - track.X) / track.W * (row.Max - row.Min));
         if (value == _iniValues.GetValueOrDefault(key, "")) return;
         if (GameShut && !IsArenaRow(key)) { ChangeSetting(key, value); return; }   // (says that the game has to be closed first)
-        _iniValues[key] = value; _levelHeld = key;
+        _iniValues[key] = value; _levelHeld = key; SendGameLevel(key, value);   // (GameValues.cs: one of the game's own is heard at once)
     }
     static string LevelAt(Setting row, float value) => Math.Clamp(row.Min + (int)Math.Round((value - row.Min) / row.Step) * row.Step, row.Min, row.Max).ToString();
     void DropSliders()
     {
-        if (_levelHeld is { Length: > 0 } key) { _levelHeld = ""; ChangeSetting(key, _iniValues[key]); }
+        if (_levelHeld is { Length: > 0 } key) { _levelHeld = ""; if (GameLevelOf(key) < 0) ChangeSetting(key, _iniValues[key]); }
         _sticks?.Drop();
     }
 

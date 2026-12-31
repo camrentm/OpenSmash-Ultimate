@@ -14,7 +14,7 @@ public sealed partial class ClassicSurface
     // The mark of a row, by its key.
     static string RowMark(string key) => key switch
     {
-        "game_files" => "opt:card", "ui_language" => "opt:letter", "language" => "opt:speech", "volume" => "opt:sound",
+        "game_files" => "opt:card", "ui_language" => "opt:letter", "language" => "opt:speech", "volume" => "opt:sound", "game_music" => "opt:note", "game_effects" => "opt:spark", "game_voices" => "opt:speech",
         "window" => "opt:window", "window_size" => "opt:resize", "aspect" => "opt:aspect", "render_scale" => "opt:scale", "pacing" => "opt:watch",
         "renderer" => "opt:cube", "gpu" => "opt:chip", "preload_shaders" => "opt:spark", "overlay" => "opt:meter", "hide_cursor" => "opt:pointer",
         "lobby" => "opt:online", "region" => "opt:pin", "code" or "room_password" => "opt:key", "server" or "room_server" => "opt:server", "direct" => "opt:link",

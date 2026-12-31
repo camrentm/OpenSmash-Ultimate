@@ -11,7 +11,7 @@ public sealed partial class ClassicSurface
     string? _editRow;          // (a setting's key, or the id of a slider or a step on Controls or in Setup)
     string _editValue = "";    // (a setting: the value shown, written when it is kept. The others show theirs at once: the value to put back)
     uint _editPad;             // (a stick's slider: the controller it is of)
-    void StartEdit(string row, string value) { (_editRow, _editValue) = (row, value); _optAt = Now; _keys = true; Sound(MenuSound.Edit); }
+    void StartEdit(string row, string value) { (_editRow, _editValue) = (row, value); _optAt = Now; _keys = true; HoldGameLevel(row, value); Sound(MenuSound.Edit); }
     void EndEdit(bool keep) { _editRow = null; if (keep) _optAt = Now; Sound(keep ? MenuSound.Choose : MenuSound.Back); }
 
     // While a row is held or its list is open, the rest of the page lies in the shade: what the arrows change is plain at a glance.
@@ -50,9 +50,10 @@ public sealed partial class ClassicSurface
         if (IsTwoWay(_editRow)) return HandleTwoWay(key);
         var visible = GetVisibleSettings(); var row = !InColumn && _sel >= 0 && _sel < visible.Length ? visible[_sel] : null;
         if (row?.Key != _editRow || !SettingOn(row) || !row.Slider && !_pillRows.Contains(row.Key)) { _editRow = null; return null; }   // (gone from under it: a game was started, the window grew narrow)
-        if (key == Key.Escape) { EndEdit(false); return true; }
+        if (key == Key.Escape) { EndEdit(false); SettleGameLevel(); return true; }   // (GameValues.cs: the game has it already)
         if (key == Key.Enter)
         {
+            KeepGameLevel(row.Key, _editValue);
             string value = _editValue; bool turned = value != GetSetting(row.Key);
             if (turned && IsSwitch(row)) { _editRow = null; _optAt = Now; Activate($"set:{Array.IndexOf(_settings, row)}:opt:{Array.IndexOf(row.Values, value)}"); return true; }   // (heard as On or Off)
             EndEdit(true); if (turned) ChangeSetting(row.Key, value); return true;
@@ -61,7 +62,7 @@ public sealed partial class ClassicSurface
         int way = key == Key.Left ? -1 : 1; string was = _editValue;
         if (row.Slider) { int.TryParse(was, out int level); _editValue = LevelAt(row, level + way * (row.Max > 50 ? 5 : 1)); }
         else _editValue = row.Values[Math.Clamp(Array.IndexOf(row.Values, was) + (IsSwitch(row) ? -way : way), 0, row.Values.Length - 1)];
-        if (_editValue == was) Bump(key);
+        if (_editValue == was) Bump(key); else SendGameLevel(row.Key, _editValue);
         return true;
     }
 

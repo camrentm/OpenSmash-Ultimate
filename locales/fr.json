@@ -2168,6 +2168,9 @@
     "Online profile": "Profil en ligne",
     "Your tag, icon and messages for online play.": "Votre badge, votre icône et vos messages pour jouer en ligne.",
     "Rooms": "Salons",
-    "Local Wireless": "Jeu sans fil local"
+    "Local Wireless": "Jeu sans fil local",
+    "Music": "Musique",
+    "Voices": "Voix",
+    "The same level as in Options > Sound.": "Le même niveau que dans Options > Son."
   }
 }

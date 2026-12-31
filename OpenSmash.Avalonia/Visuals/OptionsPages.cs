@@ -27,7 +27,7 @@ public sealed partial class ClassicSurface
         ["Controls"] = [("Buttons", ["screen:controls", "page:layout"]), ("Controller", ["page:sticks"]), ("Keyboard", ["page:keys", "keyboard_player"])],
         ["Display"] =
         [
-            ("Window", ["window", "window_size", "aspect"]), ("Picture", ["screen:brightness", "render_scale", "pacing"]), ("Interface", ["overlay", "hide_cursor", "volume"]),
+            ("Window", ["window", "window_size", "aspect"]), ("Picture", ["screen:brightness", "render_scale", "pacing"]), ("Interface", ["overlay", "hide_cursor", "volume", "game_music", "game_effects", "game_voices"]),
             ("Advanced", ["renderer", "gpu", AdvancedSwitch]),   // (the switch last: always in its place, whatever it shows)
         ],
         ["Online"] =
@@ -122,7 +122,7 @@ public sealed partial class ClassicSurface
     }
 
     bool AdvancedShown => _iniValues.GetValueOrDefault(AdvancedSwitch, "0") == "1";
-    bool OptionsHides(string key) => !GameScreens && key.StartsWith("screen:") || _options == "Display" && key is "renderer" or "gpu" && !AdvancedShown;
+    bool OptionsHides(string key) => GameLevelOf(key) is >= 0 and var level && !_gameCan[level] || !GameScreens && key.StartsWith("screen:") || _options == "Display" && key is "renderer" or "gpu" && !AdvancedShown;
     // The rows it shows come over the switch, which stays the chosen one.
     void AdvancedTurned()
     {
@@ -140,6 +140,7 @@ public sealed partial class ClassicSurface
     string OptionsHelp(string key)
     {
         if (Array.Find(OptionsOpeners, o => o.Key == key).Help is { } line) return UiLocale.Text(line);
+        if (GameLevelOf(key) >= 0) return UiLocale.Text(GameLevelHelp);   // (GameValues.cs)
         const string waits = "Applies after a restart."; string help = SettingHelp(key);
         return LiveSettings.Contains(key) || help == waits ? UiLocale.Text(help) : help == "" ? UiLocale.Text(waits) : UiLocale.Text(help) + " " + UiLocale.Text(waits);
     }

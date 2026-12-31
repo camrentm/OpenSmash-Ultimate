@@ -2167,6 +2167,9 @@
     "Online profile": "オンラインプロフィール",
     "Your tag, icon and messages for online play.": "オンラインで使うタグ、アイコン、メッセージ。",
     "Rooms": "ルーム",
-    "Local Wireless": "ローカル通信"
+    "Local Wireless": "ローカル通信",
+    "Music": "音楽",
+    "Voices": "ボイス",
+    "The same level as in Options > Sound.": "オプション > サウンドと同じ音量です。"
   }
 }

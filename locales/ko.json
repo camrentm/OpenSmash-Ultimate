@@ -2167,6 +2167,9 @@
     "Online profile": "온라인 프로필",
     "Your tag, icon and messages for online play.": "온라인에서 쓰는 태그, 아이콘, 메시지.",
     "Rooms": "방",
-    "Local Wireless": "로컬 통신"
+    "Local Wireless": "로컬 통신",
+    "Music": "음악",
+    "Voices": "음성",
+    "The same level as in Options > Sound.": "옵션 > 사운드와 같은 음량입니다."
   }
 }

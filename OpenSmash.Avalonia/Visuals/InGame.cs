@@ -47,6 +47,7 @@ public sealed partial class ClassicSurface
     {
         if (!InGame) return;
         CommitEdit(); LeaveRemap() /* (or Controls went on reading the pads under the game) */; DropSliders(); _board = null; _openDropdownKey = null; _keysHeld.Clear(); _pressed = _hover = "";
+        DropGameLevels();   // (GameValues.cs)
         InGame = _fromRow = false; DropMenuPads(); _gamePads = null; GameWants.Clear(); LeaveOptions();   // (OptionsPages.cs)
         (_behindGame, _startOn, _startAt) = (_shutBefore, _shutBefore, -9);
         if (_cardBefore) WindowFrame.UseCard(true); if (_scenes.Count > 0) DropPictures();
@@ -100,6 +101,7 @@ public sealed partial class ClassicSurface
     internal void FrameInGame(int w, int h, GamePages to)
     {
         if (!InGame) return;
+        TakeGameValues(to);
         if (w > 0 && h > 0 && GamePages.Fits(w, h) is var fits && fits != (_gameW, _gameH)) { (_gameW, _gameH) = fits; InvalidateVisual(); }
         SizeForGame(); Tick(); PollMenuPads();
         if (!InGame) return;

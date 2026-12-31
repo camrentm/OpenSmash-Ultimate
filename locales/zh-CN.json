@@ -2832,6 +2832,9 @@
     "Brightness": "亮度",
     "Make the game brighter or darker.": "调亮或调暗游戏画面。",
     "Online profile": "联机资料",
-    "Your tag, icon and messages for online play.": "联机时使用的标签、图标和消息。"
+    "Your tag, icon and messages for online play.": "联机时使用的标签、图标和消息。",
+    "Music": "音乐",
+    "Voices": "语音",
+    "The same level as in Options > Sound.": "与选项 > 声音中的音量相同。"
   }
 }

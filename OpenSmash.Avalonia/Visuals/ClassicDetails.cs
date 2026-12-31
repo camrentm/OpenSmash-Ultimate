@@ -169,6 +169,7 @@ public sealed partial class ClassicSurface
     public void ChangeSetting(string key,string value)
     {
         if(IsArenaRow(key)){ArenaRowSet(key,value);_openDropdownKey=null;return;}   // (SSBU Arena's own: ArenaSettingsArtwork.cs)
+        if(GameLevelOf(key)>=0){_iniValues[key]=value;SendGameLevel(key,value);InvalidateVisual();return;}   // (the game's own: GameValues.cs)
         if(Project==null)return;
         if(!_settingsLoaded)LoadSettings();
         // (Online mode's Yuzu room and its rows: the launcher's own files - launcher.ini, config/yuzu_client.json - not the

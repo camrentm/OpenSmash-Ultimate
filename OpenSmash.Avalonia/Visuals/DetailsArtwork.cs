@@ -215,11 +215,11 @@ public sealed partial class ClassicSurface
             return shown[..n].TrimEnd() + "\u2026";
         }
 
-        // A row with a level: Volume between a quiet and a loud speaker, one of SSBU Arena's alone; its number at the row's slanted end.
+        // A row with a level: Volume and the game's own levels between a quiet and a loud speaker, one of SSBU Arena's alone; its number at the row's slanted end.
         void PaintLevel(Graphics g, Setting set, float x, float y, float w, float h, float split, bool on, bool enabled)
         {
             float s = _s, cut = h * .42f, end = 84 * s, z = 20 * s;
-            int.TryParse(HeldValue(set), out int vol); vol = Math.Clamp(vol, set.Min, set.Max); bool sound = set.Key == "volume";
+            int.TryParse(HeldValue(set), out int vol); vol = Math.Clamp(vol, set.Min, set.Max); bool sound = set.Key == "volume" || GameLevelOf(set.Key) >= 0;
             Poly(g, on ? Color.Black : OptBlock, (x + w - end + cut / 2, y), (x + w, y), (x + w, y + h), (x + w - end - cut / 2, y + h));
             string number = vol.ToString(); PaintName(g, number, x + w - 14 * s - NameWidth(number, 24 * s) / 2, y + h / 2, 24 * s, on ? Color.White : OptInk, 0, Color.Transparent);
             float l = split + cut / 2 + 16 * s, r = x + w - end - cut / 2 - 10 * s; sound &= r - l > 150 * s;   // (in a narrow window the level has the room of its two speakers)

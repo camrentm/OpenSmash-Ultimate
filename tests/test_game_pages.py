@@ -25,7 +25,7 @@ DARK, FADE = (int(re.search(rf'\b{n} = (\d+)', HEADER)[1]) for n in ('PAGES_DARK
 SIZE = PIXELS + 3 * PICTURE
 MAGIC = 0x4750534F
 OPEN, CLOSED, FRAME, KEY, CHAR, MOUSE = range(1, 7)
-CLOSE, SETTINGS, QUIT, GAME_SCREEN = range(1, 5)
+CLOSE, SETTINGS, QUIT, GAME_SCREEN, GAME_VALUE = range(1, 6)
 
 
 class Launcher:
@@ -72,8 +72,8 @@ class Launcher:
         self.put(8, struct.pack('<i', self.mine | 4))
         self.mine = was & 3
 
-    def order(self, what, a=0):
-        self.put(1792 + self.orders % 32 * 16, struct.pack('<Iiii', what, a, 0, 0))
+    def order(self, what, a=0, b=0):
+        self.put(1792 + self.orders % 32 * 16, struct.pack('<Iiii', what, a, b, 0))
         self.orders += 1
         self.put(12, struct.pack('<i', self.orders))
 
@@ -145,6 +145,8 @@ class GamePages(unittest.TestCase):
         cs = (ROOT / 'OpenSmash.Avalonia' / 'GamePages.cs').read_text(encoding='utf-8')
         for name, value in (('Magic', MAGIC), ('PicturesAt', PIXELS), ('MostWide', W), ('MostHigh', H)):
             self.assertRegex(cs, rf'\b{name} = (0x{value:X}|{value})\b')
+        self.assertIn('Order { Close = 1, Settings, Quit, GameScreen, GameValue }', cs)
+        self.assertIn('ValuesAt = 44', cs)
         self.assertIn('PAGES_MAGIC = 0x4750534F, PAGES_VERSION = 1, PAGES_W = 2560, PAGES_H = 1440', HEADER)
 
     def test_picture_and_input(self):
@@ -387,6 +389,37 @@ class GamePages(unittest.TestCase):
         m.ok('sign 0')   # (from the button itself: as ever)
         m.ok('shop')
         self.assertEqual(l.said()[-1][3], 1)
+
+    def test_the_games_own_values(self):
+        """What the game's thread tells of its levels is in the memory as the pages open and while they are, and an order for one comes to that
+        thread, the last of several, with what follows it not held up."""
+        l, m = self.start()
+        self.assertEqual(l.at(44, '<I6i'), (0,) * 7)
+        m.ok('value 0 70 1')
+        m.ok('value 2 61 0')
+        self.pages(m)
+        self.assertEqual(l.at(44, '<I'), (0,))              # (closed: nothing is written)
+        m.key('ESC')
+        l.said()
+        self.assertEqual(l.at(44, '<I6i'), (3, 70, 1, 0, 0, 61, 0))
+        m.ok('value 1 100 1')
+        self.pages(m)
+        self.assertEqual(l.at(44, '<I6i'), (3, 70, 1, 100, 1, 61, 0))
+        self.assertEqual((l.at(40, '<I'), l.at(112, '<36I')), ((0,), (0,) * 36))
+        self.assertEqual(m.ask('valued 0'), 'valued -1')
+        for level in (65, 60, 0):
+            l.order(GAME_VALUE, 0, level)
+        for which, level in ((1, 35), (3, 5), (-1, 5), (2, -4)):   # (one it does not know, and no level)
+            l.order(GAME_VALUE, which, level)
+        self.assertEqual(self.pages(m)[0], 1)
+        self.assertEqual([m.ask(f'valued {n}') for n in (0, 1, 2, 0)], ['valued 0', 'valued 35', 'valued -1', 'valued -1'])
+        l.order(GAME_VALUE, 0, 45)
+        l.order(CLOSE)
+        self.fade(m, 0.4)
+        self.assertEqual((self.pages(m)[0], m.ask('valued 0')), (0, 'valued 45'))
+        l.order(GAME_VALUE, 0, 50)                          # (closed, as a slider that was still held is put back)
+        self.fade(m, 0.05)
+        self.assertEqual(m.ask('valued 0'), 'valued 50')
 
     def reads(self, m, n):
         """n frames with nothing held: (what the game got in any of them, in how many it got A)."""

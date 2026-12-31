@@ -63,7 +63,7 @@ public sealed partial class MainWindow
             if (_pages != pages || _closed) return;
             switch (note.What)
             {
-                case GamePages.Said.Open: Surface.GameScreens = pages.GameScreens; Surface.OpenInGame(note.A, note.B, note.C, pages.PadSource); break;
+                case GamePages.Said.Open: Surface.GameScreens = pages.GameScreens; Surface.TakeGameValues(pages); Surface.OpenInGame(note.A, note.B, note.C, pages.PadSource); break;
                 case GamePages.Said.Closed: Surface.CloseInGame(); break;
                 case GamePages.Said.Frame: Surface.FrameInGame(_frameW, _frameH, pages); break;
                 case GamePages.Said.Key: Surface.KeyInGame(note.A, note.B != 0, note.C); break;
@@ -112,6 +112,7 @@ public sealed partial class MainWindow
             case "game:again": LeaveGameFor(Surface.HdrLaunch && Surface.PrivatePlay == null ? "hdr:play" : "play"); break;
             case "game:quit": LeaveGameFor("close"); break;
             case "game:screen:1" or "game:screen:2" or "game:screen:3": _pages?.Send(GamePages.Order.Settings); _pages?.Send(GamePages.Order.GameScreen, id[^1] - '0'); break;   // (it closes the page itself)
+            case var level when level.StartsWith("game:value:") && level.Split(':') is [_, _, var which, var to]: _pages?.Send(GamePages.Order.GameValue, int.Parse(which), int.Parse(to)); break;   // (GameValues.cs)
         }
     }
 

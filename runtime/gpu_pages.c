@@ -24,6 +24,8 @@ int pages_waiting(void) { return 0; }
 void pages_draw(float w, float h) { (void)w; (void)h; }
 void pages_key(int vk, int down, int repeat, int mods) { (void)vk; (void)down; (void)repeat; (void)mods; }
 void pages_char(unsigned c) { (void)c; }
+void pages_value_now(int which, int now, int can) { (void)which; (void)now; (void)can; }
+int pages_value_asked(int which) { (void)which; return -1; }
 void pages_mouse(i32 x, i32 y, int what) { (void)x; (void)y; (void)what; }
 #else
 #ifndef _WIN32
@@ -35,7 +37,7 @@ void pages_mouse(i32 x, i32 y, int what) { (void)x; (void)y; (void)what; }
 #include <unistd.h>
 #endif
 
-_Static_assert(sizeof(PagesPad) == 192 && offsetof(PagesShared, ways) == 40 && offsetof(PagesShared, pad) == 256 && offsetof(PagesShared, order) == 1792 &&
+_Static_assert(sizeof(PagesPad) == 192 && offsetof(PagesShared, ways) == 40 && offsetof(PagesShared, values) == 44 && offsetof(PagesShared, value) == 48 && offsetof(PagesShared, pad) == 256 && offsetof(PagesShared, order) == 1792 &&
                sizeof(PagesShared) <= PAGES_PIXELS && sizeof(PagesNote) == 16 && sizeof(PagesOrder) == 16, "as GamePages.cs reads them");
 
 static PagesShared *mem;
@@ -163,6 +165,20 @@ void pages_cut(void) {
     InterlockedExchange(&going, 0);
 }
 
+/* The game's own values: between its thread and the renderer's, one word each. */
+static volatile LONG value_is[PAGES_VALUES];      /* now << 1 | can */
+static volatile LONG value_wanted[PAGES_VALUES];  /* + 1; 0 nothing */
+void pages_value_now(int which, int now, int can) { InterlockedExchange(&value_is[which], (LONG)now << 1 | (can != 0)); }
+int pages_value_asked(int which) { return value_wanted[which] ? (int)InterlockedExchange(&value_wanted[which], 0) - 1 : -1; }
+static void values_told(void) {
+    for (int i = 0; i < PAGES_VALUES; i++) {
+        const LONG v = value_is[i];
+        mem->value[i].now = v >> 1;
+        mem->value[i].can = v & 1;
+    }
+    mem->values = PAGES_VALUES;
+}
+
 /* The game's own screens that can be gone to from pages opened by `at`: the one behind the tile of Options that opened them, which is still the
  * picked one under them. From anywhere else the game is not in Options, or on another tile. */
 static u32 ways_from(int at) {
@@ -184,6 +200,7 @@ int pages_open(int at) {
     InterlockedExchange(&open_, 1);
     InterlockedExchange(&going, 0);
     mem->ways = ways_from(at);
+    values_told();
     MemoryBarrier();
     note(PAGES_NOTE_OPEN, pic_w, pic_h, at);
     if (!open_) { pages_cut(); return 0; }   /* (nobody there any more: the settings menu, at once) */
@@ -225,17 +242,22 @@ int pages_frame(const PadInfo pads[PAD_SLOTS], int *value) {
             MemoryBarrier();
             o->connected = p->connected != 0;
         }
+        values_told();
+        MemoryBarrier();
         note(PAGES_NOTE_FRAME, pic_w, pic_h, 0);
     }
     LONG n = mem->orders;
     if (n == orders_done) return 0;
     if ((u32)(n - orders_done) > PAGES_ORDERS) orders_done = n - PAGES_ORDERS;
     MemoryBarrier();
-    const volatile PagesOrder *o = &mem->order[(u32)orders_done % PAGES_ORDERS];
-    int what = (int)o->what;
-    *value = o->a;
-    orders_done++;
-    return what;
+    while (orders_done != n) {
+        const volatile PagesOrder *o = &mem->order[(u32)orders_done % PAGES_ORDERS];
+        int what = (int)o->what, a = o->a, b = o->b;
+        orders_done++;
+        if (what != PAGES_ORDER_GAME_VALUE) { *value = a; return what; }
+        if (a >= 0 && a < PAGES_VALUES && b >= 0 && b <= 0xffff) InterlockedExchange(&value_wanted[a], b + 1);   /* (a slider sends many: the last one counts) */
+    }
+    return 0;
 }
 
 void pages_draw(float w, float h) {

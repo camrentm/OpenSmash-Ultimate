@@ -466,6 +466,33 @@ static class InGameChecks
             Check(memory.ReadInt32(12) == before + 2 && (memory.ReadInt32(at), memory.ReadInt32(at + 4)) == (4, 3), "order 4 carries the screen's number", $"{memory.ReadInt32(12) - before} {memory.ReadInt32(at)} {memory.ReadInt32(at + 4)}"); typeof(MainWindow).GetField("_pages", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(p.Window, null);
         }
 
+        // the levels of the game's own sound: rows only where the game says that they can be set, heard while they are held, put back when not kept
+        {
+            string[] levels = ["game_music", "game_effects", "game_voices"]; void Is(int which, int now, int can) { memory.Write(GamePages.ValuesAt + 4 + which * 8, now); memory.Write(GamePages.ValuesAt + 8 + which * 8, can); }
+            bool slow = false; void Obeys(string a) { if (!slow && a.Split(':') is ["game", "value", var which, var to]) Is(int.Parse(which), int.Parse(to), 1); } p.S.ActionRequested += Obeys;   // (the game)
+            Open(8); Check(!Rows().Any(levels.Contains), "a game that knows none of its levels has no rows for them", string.Join(",", Rows())); p.S.CloseInGame();
+            memory.Write(GamePages.ValuesAt, 3); Is(0, 70, 0); Is(1, 12, 0); Is(2, 61, 0); Open(8); Check(!Rows().Any(levels.Contains), "nor has one that can't set them now");
+            To("show_advanced"); Is(0, 70, 1); Is(1, 12, 1); Is(2, 61, 1); Frame();
+            Check(Rows().SequenceEqual([.. plain[..^1], .. levels, "show_advanced"]) && Chosen() == "show_advanced" && Heads().Count(h => h == "Interface") == 1, "once it can, they stand under Volume, and the chosen row stays it", string.Join(",", Rows()) + Chosen());
+            Check(levels.Select(k => p[k]).SequenceEqual(["70", "12", "61"]), "with the game's own numbers", string.Join(",", levels.Select(k => p[k])));
+            To("game_music"); Frame(); Shot(memory, "options-display-levels", W, H); Check(Help() == "The same level as in Options > Sound.", "the line says whose level it is", Help());
+            string file = p.Text("display.ini"); Key(Left); Check(asked.Count == 0 && p["game_music"] == "70", "an arrow alone changes nothing"); Key(Enter); Key(Left); Key(Left);
+            Check(asked.SequenceEqual(["game:value:0:65", "game:value:0:60"]), "held, each step is the game's at once", string.Join(",", asked)); Check((string)p.Get("_editValue") == "60", "and the number follows");
+            asked.Clear(); Key(Esc); Check(asked.SequenceEqual(["game:value:0:70"]) && p.S.InGame && p.Get("_editRow") is null && p["game_music"] == "70", "Esc gives the game the old level back", string.Join(",", asked) + p["game_music"]);
+            asked.Clear(); slow = true; foreach (int key in new[] { Enter, Right, Enter }) { p.S.KeyInGame(key, true, 0); p.S.FrameInGame(W, H, pages); } Check(asked.SequenceEqual(["game:value:0:75"]) && p["game_music"] == "75", "A keeps the new one", string.Join(",", asked) + p["game_music"]);
+            p.S.FrameInGame(W, H, pages); Check(memory.ReadInt32(GamePages.ValuesAt + 4) == 70 && p["game_music"] == "75", "which stays while the game has not said it yet", p["game_music"]); Is(0, 75, 1); slow = false; Frame(); Check(asked.Count == 1 && p["game_music"] == "75" && p.Text("display.ini") == file && p.S.GameWants.Count == 0, "nothing is written here, and no restart wanted");
+            Is(0, 37, 1); Frame(); Check(p["game_music"] == "37", "a level the game changes shows here", p["game_music"]); asked.Clear(); Key(Enter); Key(Enter); Key(Enter); Key(Esc); Check(asked.Count == 0, "held and let go without a step nothing is asked", string.Join(",", asked));
+            To("game_voices"); Key(Enter); Key(Right); asked.Clear(); Click(Id("hide_cursor")); Frame(); Check(asked.Contains("game:value:2:61"), "a click elsewhere puts a held level back", string.Join(",", asked));
+            To("game_effects"); Key(Enter); Key(Left); Check(asked[^1] == "game:value:1:7", "from 12 a step leads to 7", asked[^1]); asked.Clear(); p.S.CloseInGame(); Check(p.Get("_editRow") is null && asked.SequenceEqual(["game:value:1:12"]), "closed by a match the held level is put back too", string.Join(",", asked) + p.Get("_editRow"));
+            Open(8); To("game_music"); Is(0, 37, 0); Is(1, 12, 0); Is(2, 61, 0); Frame(); Check(!Rows().Any(levels.Contains) && !asked.Any(a => a.StartsWith("game:value")), "and gone again they are when the game can't", string.Join(",", Rows()));
+            Is(0, 100, 1); Is(1, 0, 1); Is(2, 50, 1); Frame(); To("game_voices"); Frame(); var track = Hits().Last(h => h.Id == "vol:game_music").R; asked.Clear(); double y = (track.Y + track.Height / 2) / H; double X(float part) => (track.X + track.Width * part) / W;
+            p.S.MouseInGame(X(.5f), y, 0); p.S.MouseInGame(X(.5f), y, 1); p.S.MouseInGame(X(.4f), y, 0); int steps = asked.Count; p.S.MouseInGame(X(.4f), y, 2); Check(steps == 2 && asked.Count == 2 && asked.All(a => a.StartsWith("game:value:0:")) && asked[^1].EndsWith(":" + p["game_music"]), "dragged with the mouse it is heard on the way, and asked for no second time when it is let go", string.Join(",", asked)); p.S.CloseInGame();
+            Check(!Visible().Any(r => levels.Contains(Of<string>(r, "Key"))), "Settings' own pages have none of them");
+            typeof(MainWindow).GetField("_pages", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(p.Window, pages); int before = memory.ReadInt32(12), to = GamePages.OrdersAt + before % GamePages.Orders * 16;
+            typeof(MainWindow).GetMethod("GameAction", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(p.Window, ["game:value:2:35"]); Check(memory.ReadInt32(12) == before + 1 && (memory.ReadInt32(to), memory.ReadInt32(to + 4), memory.ReadInt32(to + 8)) == (5, 2, 35), "order 5 carries which one and its level"); typeof(MainWindow).GetField("_pages", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(p.Window, null);
+            p.S.ActionRequested -= Obeys; memory.Write(GamePages.ValuesAt, 0);
+        }
+
         // Controls: its rows, without a controller those for one are grey, and the keyboard's page is one step further in
         string[] controls = ["screen:controls", "page:layout", "page:sticks", "page:keys", "keyboard_player"];
         Open(9); Check(Rows().SequenceEqual(controls) && Heads().Where(h => h != "").SequenceEqual(["Buttons", "Controller", "Keyboard"]) && Chosen() == controls[0], "Controls has its rows under their headings", string.Join(",", Rows()) + "|" + string.Join(",", Heads()));

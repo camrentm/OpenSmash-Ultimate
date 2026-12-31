@@ -46,7 +46,10 @@ typedef struct PagesShared {
     struct { i32 w, h; } picture[3];
     u32 ways;                             /* at 40: which of the game's own screens PAGES_ORDER_GAME_SCREEN can open now, 1 << (PAGES_SCREEN_* - 1)
                                              each. Written before each PAGES_NOTE_OPEN and as it is until the next; 0 in a game that has no such way */
-    u32 spare[53];
+    u32 values;                           /* at 44: how many of `value` this game knows; 0 in one older than them */
+    struct { i32 now; u32 can; } value[8];   /* at 48, by PAGES_VALUE_*: a value of the game's own, and 1 where PAGES_ORDER_GAME_VALUE can set it now (0: `now`
+                                             says nothing). Written before each PAGES_NOTE_OPEN and at each frame while the pages are open */
+    u32 spare[36];
     PagesPad pad[PAGES_PADS];             /* at 256 */
     PagesOrder order[PAGES_ORDERS];       /* at 1792: order n lies in n % PAGES_ORDERS */
 } PagesShared;
@@ -70,9 +73,11 @@ typedef struct PagesNote { u32 what; i32 a, b, c; } PagesNote;
 enum { PAGES_ORDER_CLOSE = 1,
        PAGES_ORDER_SETTINGS,  /* the settings files changed: read again */
        PAGES_ORDER_QUIT,      /* the game ends (the player chose something that starts it again, or to quit) */
-       PAGES_ORDER_GAME_SCREEN };   /* a: PAGES_SCREEN_*. The pages close as by PAGES_ORDER_CLOSE, and the game's Options goes into that screen of its
+       PAGES_ORDER_GAME_SCREEN,   /* a: PAGES_SCREEN_*. The pages close as by PAGES_ORDER_CLOSE, and the game's Options goes into that screen of its
                                        own, as if the player had pressed its tile (hle_door.h door_give); B leads back to the tiles. Where `ways` does
                                        not have it, the pages only close */
+       PAGES_ORDER_GAME_VALUE };   /* a: PAGES_VALUE_*, b: what the game has to set it to. Done at its next frame, pages open or not; `value` says what came of it */
+enum { PAGES_VALUE_MUSIC, PAGES_VALUE_EFFECTS, PAGES_VALUE_VOICES, PAGES_VALUES };   /* (0 to 100: hle_game_values.c) */
 enum { PAGES_SCREEN_CONTROLS = 1, PAGES_SCREEN_BRIGHTNESS, PAGES_SCREEN_ONLINE };
 
 int pages_here(void);         /* a launcher that can draw them is behind this game */
@@ -84,10 +89,13 @@ void pages_cut(void);         /* what is still leaving is gone at once: somethin
 float pages_dark(void);       /* how far the game has darkened, 0..1 */
 int pages_picture(void);      /* a picture of theirs is on the screen */
 /* At each present, before the overlay (menu_frame): sends the frame and the pads; returns the launcher's next order, 0 none, and
- * its `a` in *value. */
+ * its `a` in *value. (PAGES_ORDER_GAME_VALUE is kept for pages_value_asked and not returned.) */
 int pages_frame(const PadInfo pads[PAD_SLOTS], int *value);
 int pages_waiting(void);      /* open for three seconds without a picture: the settings menu instead */
 void pages_draw(float w, float h);
 void pages_key(int vk, int down, int repeat, int mods);
 void pages_char(unsigned c);
+/* The game's own values, from its thread: what one is and whether it can be set, and what the launcher asked for since (-1 nothing). */
+void pages_value_now(int which, int now, int can);
+int pages_value_asked(int which);
 void pages_mouse(i32 at_x, i32 at_y, int what);

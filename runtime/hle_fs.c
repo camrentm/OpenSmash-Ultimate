@@ -1728,6 +1728,7 @@ void fs_mount_sd(void) {
 int skyline_provides(const char *path);
 void select_screen_install(void);   /* (hle_select_screen.c) */
 void rooms_go_install(void);        /* (hle_rooms.c) */
+void game_values_install(void);     /* (hle_game_values.c) */
 #ifdef _WIN32
 void rb_map_install(void);   /* (hle_rb_map.c) */
 #else
@@ -1737,7 +1738,7 @@ static void rb_map_install(void) {}
 HLE(_ZN2nn2fs8MountRomEPKcPvm) {
     ready();
     u32 r = add_mount(P(char, c->x[0]), M_ROM, "", NULL, 0);
-    if (!r) { select_screen_install(); rooms_go_install(); skyline_load_plugins(c); native_mods_load(); rb_map_install(); }   /* (rb_map_install: hle_rb_map.c, the rollback state map's allocator hooks) */   /* (more select-screen tiles: hle_select_screen.c; the fighter SDK's hook.h mods: hle_native_mods.c) */
+    if (!r) { select_screen_install(); rooms_go_install(); game_values_install(); skyline_load_plugins(c); native_mods_load(); rb_map_install(); }   /* (rb_map_install: hle_rb_map.c, the rollback state map's allocator hooks) */   /* (more select-screen tiles: hle_select_screen.c; the fighter SDK's hook.h mods: hle_native_mods.c) */
     c->x[0] = r;
 }
 HLE(_ZN2nn2fs17MountCacheStorageEPKc) {

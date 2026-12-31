@@ -63,6 +63,8 @@
  *   shot FILE      menu_draw's shapes and page (no letters) composed over a made-up picture of the game at 960 x 540, as the
  *                  renderers blend them, into FILE (RGB bytes): "ok"
  *   pages [FILE]   a present, then "pages UP W H" (0 x 0: no picture yet), the picture as RGBA bytes into FILE
+ *   value N NOW CAN   the game's own value N as its thread tells it (pages_value_now): "ok"
+ *   valued N       what the launcher asked for it since: "valued WHAT", -1 nothing
  *   raw HEX [LX LY RX RY]   player 1's pad with those controls held (PadInfo raw, axis) until the next raw: "ok"
  *   vkey VK DOWN [MODS]   a key as the window passes it: "vkey TAKEN"
  *   text CODE      a typed character: "text TAKEN"
@@ -652,6 +654,13 @@ int main(int argc, char **argv) {
             }
             say("pages %d %u %u", pages_up(), seen.w, seen.h);
         }
+        else if (!strcmp(what, "value")) {
+            int is = 0, can = 0;
+            sscanf(line, "value %d %d %d", &n, &is, &can);
+            pages_value_now(n, is, can);
+            say("ok");
+        }
+        else if (!strcmp(what, "valued") && sscanf(line, "valued %d", &n) == 1) say("valued %d", pages_value_asked(n));
         else if (!strcmp(what, "raw")) {
             memset(fake_axis, 0, sizeof fake_axis);
             sscanf(line, "raw %x %d %d %d %d", &fake_raw, &fake_axis[0], &fake_axis[1], &fake_axis[2], &fake_axis[3]);

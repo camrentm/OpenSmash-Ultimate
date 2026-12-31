@@ -13,12 +13,12 @@ namespace OpenSmash;
 sealed class GamePages : IDisposable
 {
     internal const uint Magic = 0x4750534F, Version = 1;
-    internal const int PicturesAt = 8192, MostWide = 2560, MostHigh = 1440, PadsAt = 256, PadSize = 192, Pads = 8, OrdersAt = 1792, Orders = 32;
+    internal const int PicturesAt = 8192, MostWide = 2560, MostHigh = 1440, PadsAt = 256, PadSize = 192, Pads = 8, OrdersAt = 1792, Orders = 32, ValuesAt = 44;
     const int PictureSize = MostWide * MostHigh * 4, Fresh = 4;
     const long Size = PicturesAt + 3L * PictureSize;
 
     internal enum Said { Open = 1, Closed, Frame, Key, Char, Mouse }
-    internal enum Order { Close = 1, Settings, Quit, GameScreen }   // (GameScreen: the page closes and the game opens a screen of its own: 1 Controls, 2 Brightness, 3 Online)
+    internal enum Order { Close = 1, Settings, Quit, GameScreen, GameValue }   // (GameScreen: the page closes and the game opens a screen of its own: 1 Controls, 2 Brightness, 3 Online. GameValue: one of its own values, and what to set it to)
     internal readonly record struct Note(Said What, int A, int B, int C);
 
     readonly MemoryMappedFile _memory; readonly MemoryMappedViewAccessor _view; readonly NamedPipeServerStream _pipe; readonly string? _file; readonly unsafe byte* _at;
@@ -32,6 +32,14 @@ sealed class GamePages : IDisposable
     /// <summary>the game that runs can open one of its own screens for the page it just opened (Order.GameScreen): it says so before each
     /// Open, and only for a page opened from its tile in Options. Where it can't, the rows for them are left out</summary>
     public unsafe bool GameScreens => !_gone && *(uint*)(_at + 40) != 0;
+
+    /// <summary>a value of the game's own (0 music, 1 effects, 2 voices, from 0 to 100: runtime/hle_game_values.c); null where the game that runs
+    /// can't set it from here now, or is older than this</summary>
+    public unsafe int? GameValue(int which)
+    {
+        if (_gone || which < 0 || which >= Math.Min(*(uint*)(_at + ValuesAt), 8)) return null;
+        var at = (int*)(_at + ValuesAt + 4 + which * 8); return at[1] == 1 ? at[0] : null;
+    }
 
     /// <summary>null where it can't be had: the game then has its own settings menu, as without a launcher</summary>
     public static GamePages? Create()
@@ -94,11 +102,11 @@ sealed class GamePages : IDisposable
         catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException) { }
     }
 
-    public unsafe void Send(Order what, int which = 0)
+    public unsafe void Send(Order what, int which = 0, int value = 0)
     {
         if (_gone) return;
         int* count = (int*)(_at + 12); int n = Volatile.Read(ref *count); var to = (int*)(_at + OrdersAt + n % Orders * 16);
-        (to[0], to[1], to[2], to[3]) = ((int)what, which, 0, 0); Volatile.Write(ref *count, n + 1);
+        (to[0], to[1], to[2], to[3]) = ((int)what, which, value, 0); Volatile.Write(ref *count, n + 1);
     }
 
     /// <summary>where the next picture goes: RGBA, w * 4 bytes a line. Nobody looks at it until Show</summary>
