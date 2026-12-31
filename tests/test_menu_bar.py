@@ -271,6 +271,17 @@ class Rooms(unittest.TestCase):
         self.assertEqual(got, {'us_en': 'Rooms', 'jp_ja': 'ルーム', 'us_fr': 'Salons', 'eu_fr': 'Salons', 'us_es': 'Salas', 'eu_es': 'Salas', 'eu_de': 'Räume',
                                'kr_ko': '방', 'zh_cn': '房间'})
 
+    def test_the_title_over_its_screens(self):
+        """Every title with the bar's words for Local Wireless, also with a reading over them or on two lines, and nothing else that has them."""
+        english = {'mnu_pallet_local': 'Local\nWireless', 'mnu_header_a': 'Local Wireless', 'mnu_header_b': 'Create a Room', 'mnu_other': 'Local Wireless', 'mnu_header_c': ''}
+        japanese = {'mnu_pallet_local': '無線', 'mnu_header_a': 'x', 'mnu_header_b': 'y', 'mnu_header_d': '\x0e\x00\x00\x04むせ無\x0f\x00\x00線'}
+        self.assertEqual(ml.rooms_titles([english]), (('mnu_header_a', 'Rooms'),))
+        self.assertEqual(ml.rooms_titles([japanese, english]), (('mnu_header_a', 'Rooms'), ('mnu_header_d', 'Rooms')))
+        for texts in ([], [{}], [{'mnu_pallet_local': '', 'mnu_header_a': ''}], [{'mnu_pallet_local': 'Local Wireless', 'mnu_header_a': 'Local'}]):
+            with self.assertRaises(ml.Error) as e:
+                ml.rooms_titles(texts)
+        self.assertIn('mnu_pallet_local', str(e.exception))
+
 
 class Names(unittest.TestCase):
     def test_the_posts(self):
@@ -442,6 +453,25 @@ class Starts(tmb.StartsCase):
                     self.assertEqual(self.gives(arcropolis, path), None if arcropolis else self.files_[path])
             self.start('vanilla', False, '1')
             self.assert_nothing_left()
+
+    def test_the_title_of_the_room_screen(self):
+        """It says Rooms where the bar does, on both routes and in files kept as they were made; without such a title that is told."""
+        texts = tmb.a_msbt([('mnu_pallet_local', 'Local Wireless'), ('mnu_header_x', 'Local Wireless'), ('mnu_header_y', 'Rooms List')])
+        for texts_, there in ((texts, True), (tmb.GAME_TEXT, False)):
+            self.game_cfg = tmb.game_image(self.root / 'dump' / 'modules', dict(self.files_) | {tmb.MSG: texts_})
+            (self.root / 'dump/modules/romfs.cfg').write_bytes(self.game_cfg)
+            for arcropolis in (False, True):
+                nro = self.root / 'skyline/plugins/libarcropolis.nro'
+                self.arcropolis() if arcropolis else nro.unlink(missing_ok=True)
+                for keep in (True, True, False):    # (SSBU_MENU_KEEP says nothing here)
+                    self.start('apply', True, '1', keep)
+                    got = dict(msbt.read_xmsbt(self.gives(True, mb.TEXT))) if arcropolis else {k: msbt.Msbt(self.reads(tmb.MSG)).text(k) for k in msbt.Msbt(self.reads(tmb.MSG)).labels}
+                    self.assertEqual(got.get('mnu_header_x'), 'Rooms' if there else None)
+                    self.assertEqual(got.get('mnu_header_y'), 'Rooms List' if there and not arcropolis else None)
+                    self.assertIn('with "Rooms" at its top too' if there else 'still says Local Wireless at its top (no title', self.one_line('the side bar: Local Wireless'))
+            nro.unlink()
+            self.start('apply', True, 'alone')
+            self.assertEqual(self.reads(tmb.MSG), msbt.patch_bytes(texts_, mb.text_patch(ml.TEXTS)))
 
     def test_each_without_the_other(self):
         self.news('A post')

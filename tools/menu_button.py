@@ -1014,7 +1014,19 @@ WORDS = {
         "de": "Fenster, Bild und Bildrate ändern.", "es": "Cambia la ventana, la imagen y los fotogramas.",
         "fr": "Modifier la fenêtre, l'image et la fréquence d'images.", "ja": "ウィンドウ、画質、フレームレートを変更します。",
         "ko": "창, 화질, 프레임 속도를 바꿉니다.", "zh-CN": "更改窗口、画面和帧率。"},
+    "Set up controllers, keys and button actions.": {
+        "de": "Controller, Tastatur und Tastenaktionen einrichten.", "es": "Configura los mandos, el teclado y los botones.",
+        "fr": "Régler les manettes, le clavier et les actions des boutons.", "ja": "コントローラー、キー、ボタンの操作を設定します。",
+        "ko": "컨트롤러, 키, 버튼 동작을 설정합니다.", "zh-CN": "设置手柄、键盘和按键功能。"},
+    "Set your name, online profile and connection.": {
+        "de": "Name, Online-Profil und Verbindung einstellen.", "es": "Configura tu nombre, tu perfil en línea y la conexión.",
+        "fr": "Régler le nom, le profil en ligne et la connexion.", "ja": "名前、オンラインプロフィール、接続を設定します。",
+        "ko": "이름, 온라인 프로필, 연결을 설정합니다.", "zh-CN": "设置名字、在线资料和连接。"},
 }
+# These take the place of a line of the game's under a name that stays the game's. In a language we have no words in (Dutch, Italian, Russian,
+# Chinese of Taiwan) its own line stays, as an English one under a name in that language would look like a mistake.
+ENGLISH = ("us_en", "eu_en")
+OR_THEIRS = ("Set up controllers, keys and button actions.", "Set your name, online profile and connection.")
 
 
 def catalog(language):
@@ -1036,6 +1048,8 @@ def text_patch(more=(), region=None, button=True):
     msg_menu.msbt (.xmsbt: tools/msbt.py, ARCropolis) in `region`'s language."""
     language = LANGUAGE_OF.get(region)
     words = catalog(language) if language else {}
+    if region and region not in ENGLISH:
+        more = [(label, text) for label, text in more if text not in OR_THEIRS or say(text, language, words) != text]
     entries = "".join(f'\t<entry label="{label}">\n\t\t<text>{escape(say(text, language, words))}</text>\n\t</entry>\n'
                       for label, text in (*(((NAME_LABEL, NAME), (HELP_LABEL, HELP)) if button else ()), *more))
     return ('<?xml version="1.0" encoding="utf-16"?>\n<xmsbt>\n' + entries + "</xmsbt>\n").encode("utf-16")

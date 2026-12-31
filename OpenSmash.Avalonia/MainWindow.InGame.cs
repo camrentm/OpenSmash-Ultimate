@@ -40,6 +40,8 @@ public sealed partial class MainWindow
     // main menu's own places (runtime/hle_rooms.c, which has the same conditions).
     static readonly bool RoomsAsked = !(Environment.GetEnvironmentVariable("SSBU_ROOMS_GO") ?? "").StartsWith('0');
     bool RoomScreenComes() => RoomsAsked && (string.IsNullOrEmpty(LevelAsked) ? OneProgram : LevelAsked == "1");
+    // (with the same switches the side bar and the room screen say Rooms, else Local Wireless: tools/mods.py menu_level_wanted)
+    bool RoomsNamed() => (string.IsNullOrEmpty(ShopAsked) ? OneProgram : ShopAsked[0] == '1') && (string.IsNullOrEmpty(LevelAsked) ? OneProgram : LevelAsked[0] == '1' || LevelAsked == "plate");
 
     IReadOnlyDictionary<string, string>? WithPages(IReadOnlyDictionary<string, string>? environment)
     {

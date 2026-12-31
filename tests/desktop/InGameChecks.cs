@@ -38,13 +38,28 @@ static class InGameChecks
                 if ((string)item.GetType().GetProperty("Id")!.GetValue(item)! == tile) return string.Join("|", item.GetType().GetProperties().Where(x => x.PropertyType == typeof(string)).Select(x => (string?)x.GetValue(item)));
             return "";
         }
-        var before = p.S.RoomScreenComes; frame();
-        foreach (bool comes in new[] { false, true })
+        var (before, named) = (p.S.RoomScreenComes, p.S.RoomsNamed); frame();
+        var inGame = typeof(ClassicSurface).GetProperty("InGame")!; bool was = p.S.InGame; string spoken = UiLocale.Preference;
+        foreach (var (rooms, comes, inside, hostSays, joinSays, what) in new[]
         {
-            p.S.RoomScreenComes = () => comes; string host = Says("vanilla/room", "play:room:host"), join = Says("vanilla/room/code", "play:room:go");
-            Check(host.Contains(comes ? "After the title screen, pick Create a Room." : "Local Wireless > Create a Room.") && join.Contains(comes ? "After the title screen, pick Rooms List." : "Local Wireless > Rooms List."), comes ? "Host and Join say what to pick where the game goes to its room screen by itself" : "and the way there where it does not", host + " " + join);
+            (true, true, true, "|The game restarts and opens Rooms. Pick Create a Room.", "|The game restarts and opens Rooms. Pick your friend's room.", "Host and Join in the game say that it restarts and goes to its room screen"),
+            (true, true, false, "|The game starts and opens Rooms. Pick Create a Room.", "|The game starts and opens Rooms. Pick your friend's room.", "in the launcher's window, that it starts there"),
+            (true, false, true, "|In the game: Rooms > Create a Room.", "|In the game: Rooms, then your friend's room.", "the way there where it does not go by itself"),
+            (false, false, false, "|In the game: Local Wireless > Create a Room.", "|In the game: Local Wireless > Rooms List.", "and by the game's own name where that stays"),
+            (false, true, true, "|In the game: Local Wireless > Create a Room.", "|In the game: Local Wireless > Rooms List.", "also with only one of the two switches"),
+        })
+        {
+            (p.S.RoomsNamed, p.S.RoomScreenComes) = (() => rooms, () => comes); inGame.SetValue(p.S, inside);
+            string host = Says("vanilla/room", "play:room:host"), join = Says("vanilla/room/code", "play:room:go"); inGame.SetValue(p.S, was);
+            Check(host.Contains(hostSays) && join.Contains(joinSays), what, host + " " + join);
+            foreach (string language in UiLocale.Codes.Where(c => c is not ("en" or "auto")))
+            {
+                UiLocale.Select(language);
+                foreach (string line in new[] { hostSays[1..], joinSays[1..] }) if (UiLocale.Text(line) == line) Check(false, line + " in " + language);
+            }
+            UiLocale.Select(spoken);
         }
-        p.S.RoomScreenComes = before;
+        (p.S.RoomScreenComes, p.S.RoomsNamed) = (before, named);
     }
 
     static MemoryMappedViewAccessor Memory(GamePages pages, out IDisposable held)

@@ -18,6 +18,14 @@ public sealed partial class ClassicSurface
     /// <summary>the game that Host or Join starts goes to its room screen by itself (MainWindow.InGame.cs, runtime/hle_rooms.c): the player
     /// need not look for it</summary>
     internal Func<bool> RoomScreenComes = () => false;
+    /// <summary>the game calls that screen Rooms, as the mods' step names it (tools/menu_level.py), and not Local Wireless</summary>
+    internal Func<bool> RoomsNamed = () => false;
+    // What Host and Join say of the way there. The screen that opens is the list of rooms itself, with Create a Room at its top. From the pages
+    // in a running game that game is closed first; from this window none runs yet.
+    string RoomWay(bool host) => !RoomsNamed() ? host ? "In the game: Local Wireless > Create a Room." : "In the game: Local Wireless > Rooms List."
+        : !RoomScreenComes() ? host ? "In the game: Rooms > Create a Room." : "In the game: Rooms, then your friend's room."
+        : InGame ? host ? "The game restarts and opens Rooms. Pick Create a Room." : "The game restarts and opens Rooms. Pick your friend's room."
+        : host ? "The game starts and opens Rooms. Pick Create a Room." : "The game starts and opens Rooms. Pick your friend's room.";
 
     PlayMenu? MenuOf(string id, PlayMenu[] menus) => RoomMenuOf(id, menus) is { } menu ? WhileShut(menu) : null;   // (ShaderProgress.cs)
     PlayMenu? RoomMenuOf(string id, PlayMenu[] menus)
@@ -35,7 +43,7 @@ public sealed partial class ClassicSurface
             [
                 code,
                 new("play:room:paste", "Paste code", "A whole message with the code in it works too.", On: on),
-                new("play:room:go", "Join", RoomScreenComes() ? "After the title screen, pick Rooms List." : "In the game: Local Wireless > Rooms List.", On: on),
+                new("play:room:go", "Join", RoomWay(false), On: on),
             ]);
         }
         // (the line under the two is about the one that is chosen)
@@ -43,7 +51,7 @@ public sealed partial class ClassicSurface
         string trust = UiLocaleText("Send it only to people you trust: it holds your internet address.");
         return new(id, "Private room", "", join ? "Your friend gets the code when they host." : "The game copies your room code when it starts.", RoomLooking ? [doing, stop] :
         [
-            new("play:room:host", "Host", RoomScreenComes() ? "After the title screen, pick Create a Room." : "In the game: Local Wireless > Create a Room.", true, on),
+            new("play:room:host", "Host", RoomWay(true), true, on),
             new("play:room:join", "Join", "Type or paste your friend's room code.", true, on),
         ], join ? same : same != "" ? trust + "\n" + UiLocaleText(same) : trust);
     }

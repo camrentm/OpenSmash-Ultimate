@@ -157,8 +157,10 @@ player while the tile is still the picked one (door_give). To the game that is a
 way back with B are its own, and nothing has to know what the script gives the program for a tile.
 No sign, no page: a layout this does not know, or a start without the launcher behind the game, leaves A on all six to the game. What is drawn is known two or three
 frames late, so an A within that time of coming to the tile opens the game's screen, not ours. That is reckoned, not measured; B leads back.
-Display's name is a message of ours, as the game's may be used in other places too. Its help line is given by the script, by the game's label, so
-there it is the game's message that says something else (OPTION_TEXTS).
+Display's name is a message of ours, as the game's may be used in other places too. The help lines of the three are given by the script, by the
+game's labels, so there it is the game's messages that say something else (OPTION_TEXTS). No other script that was read asks for them.
+All of this goes into the files before a start. A start by hand with those files and without the launcher still has our words, though A opens the
+game's screens then.
 
 Where that can't be made (a layout this does not know), or under `plate`, the screen gets a shortcut instead: a
 small plate over the right column of its buttons, with the X button's picture and "OpenSmash settings" (add_options).
@@ -177,7 +179,9 @@ for the letter only while both are drawn, and opens the page of our News entry. 
 ours either: the picture of a button of our row may still be there beside the open bar. The two pictures come one frame after the
 animation that shows them has begun, so played backwards it ends without them.
 The button of Local Wireless says Rooms and has a picture of ours (add_rooms): on a PC it lists the rooms of the lobby, and no console is near.
-Nothing else of it changes. It has no sign, so A is the game's there and opens the screens it always did, whose own texts stay too.
+Nothing else of it changes. It has no sign, so A is the game's there and opens the screens it always did. The title over those says Rooms too:
+of the game's titles (TITLES) the ones that have the bar's own words for Local Wireless get ours (rooms_titles). They are found by their words in the
+player's own texts, as the program gives the first screen its title and no script tells its label. The rest of their texts stays.
 
 The running text over the main menu goes through a list of labels that the script main_menu_information.lc keeps in self.data: what the
 program gives it, or three texts of the game's own, one of which says to connect for the latest news. Ours (join_line) puts another list there
@@ -235,7 +239,7 @@ VAULT_SCRIPT = "ui/script/menu/main/main_menu_layer_replay.lc"
 VAULT_LAYOUT = "ui/layout/menu/colle_popup/colle_popup/layout.arc"
 LEVELS = ("control", "row", "text", "alone", "plate", "1")   # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
 ROWS = LEVELS[2:]                               # (those with a row of our own)
-VERSION = 15                                    # (tools/mods.py makes the files again when this changes)
+VERSION = 16                                    # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
 
 # OpenSmash's entries in the row, in their order: the button's name in the game's script (which slot it is), its pane there,
@@ -294,7 +298,9 @@ OPTION_NAME, OPTION_HELP = "mnu_osm_opt_video", "mnu_opt_top_help_video"   # (th
 OPTION_TILES = ((19, 9, "set_btn_03", "osmash_btn_opt0", "mnu_opt_top_button", None),
                 (21, 8, "set_btn_04", "osmash_btn_opt1", "mnu_opt_top_video", OPTION_NAME),
                 (24, 10, "set_btn_02", "osmash_btn_opt2", "mnu_opt_top_online", None))
-OPTION_TEXTS = ((OPTION_NAME, "Display"), (OPTION_HELP, "Change the window, picture and frame rate."))
+OPTION_TEXTS = ((OPTION_NAME, "Display"), (OPTION_HELP, "Change the window, picture and frame rate."),
+                ("mnu_opt_top_help_button", "Set up controllers, keys and button actions."),
+                ("mnu_opt_top_help_online", "Set your name, online profile and connection."))
 
 # Our row in Options > Smash: the signs of its three choices, in their order (display.ini's overlay = 0, 1, 2), and the one that is there while the
 # runtime may put the row right (runtime/hle_door.h DOOR_FPS, DOOR_FPS_ASKS); the bar's number for the screen's selector; the labels (the
@@ -331,6 +337,7 @@ BAR_TEXTS = ((BAR_NAME, ENTRIES[BAR_ENTRY - 1][5]),)
 # (the name of Local Wireless there, in the place of mnu_pallet_local, no longer)
 ROOMS_NAME = "mnu_osm_rooms"
 ROOMS_TEXTS = ((ROOMS_NAME, "Rooms"),)
+TITLES, ROOMS_THEIRS = "mnu_header_", "Local Wireless"   # (how the labels of the screens' titles begin; what a picture of the room screen has there in English)
 
 # The running text: how many posts, and how long a name may be there (the game's own text to be shown there without news has about as many
 # letters; whether the pane has room for more is not known).
@@ -3064,6 +3071,34 @@ def bar_title(part, pane, label, what):
     if not title or not struct.unpack_from("<I", part, title + 0x80)[0] or cstr(part, title + struct.unpack_from("<I", part, title + 0x80)[0]) != label:
         raise Error(f"the pane {pane} is not {what}")
     return title
+
+
+def bare_words(text):
+    """A text of the game's without its marks (0xE: two numbers, a size in bytes and as much more; 0xF: two numbers), spaces and lines: the
+    reading over Japanese words is such a mark, and one of two equal names may have it or be on two lines."""
+    units, out, at = [ord(c) for c in text], [], 0
+    while at < len(units):
+        if units[at] == 0xE:
+            at += 4 + (units[at + 3] + 1) // 2 if at + 3 < len(units) else 4
+        elif units[at] == 0xF:
+            at += 3
+        else:
+            out.append(chr(units[at]))
+            at += 1
+    return "".join("".join(out).split()).casefold()
+
+
+def rooms_titles(texts):
+    """((label, "Rooms") of each title that says Local Wireless). texts: [{label: text}] of the game's msg_menu, one for each region. A label
+    found in one language is that title in all. Error: there is none."""
+    found, theirs = set(), bare_words(ROOMS_THEIRS)
+    for by in texts:
+        same = {theirs, bare_words(by.get(ROOMS_WAS, ""))} - {""}
+        found |= {label for label, text in by.items() if bare_words(text) in same}
+    titles = sorted(label for label in found if label.startswith(TITLES))
+    if not titles:
+        raise Error(f"no title {TITLES}... has the words of {ROOMS_WAS} (with them: {' '.join(sorted(found)) or 'none'})")
+    return tuple((label, ROOMS_TEXTS[0][1]) for label in titles)
 
 
 def add_rooms(arc):

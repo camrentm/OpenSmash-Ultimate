@@ -383,15 +383,20 @@ class Words(unittest.TestCase):
         self.assertNotIn(ml.OPTION_NAME, dict(ml.TEXTS + ml.ONLINE_TEXTS + ml.VAULT_TEXTS + ml.OPTIONS_TEXTS))
 
     def test_display(self):
-        """Brightness's tile by its new name, and the help line under it, the game's message in our words; Controls and Online have the game's."""
-        self.assertEqual(msbt.read_xmsbt(mb.text_patch(ml.OPTION_TEXTS, 'us_en', False)),
-                         [('mnu_osm_opt_video', 'Display'), ('mnu_opt_top_help_video', 'Change the window, picture and frame rate.')])
+        """Brightness's tile by its new name, and the help lines under the three that are ours, the game's messages in our words."""
+        english = [('mnu_osm_opt_video', 'Display'), ('mnu_opt_top_help_video', 'Change the window, picture and frame rate.'),
+                   ('mnu_opt_top_help_button', 'Set up controllers, keys and button actions.'), ('mnu_opt_top_help_online', 'Set your name, online profile and connection.')]
+        for region in ('us_en', 'eu_en', None):
+            self.assertEqual(msbt.read_xmsbt(mb.text_patch(ml.OPTION_TEXTS, region, False)), english)
+        for region in set(mods.REGIONS) - set(mb.LANGUAGE_OF) - {'us_en', 'eu_en'}:   # (no words of ours in that language: the game's own two lines stay)
+            self.assertEqual(msbt.read_xmsbt(mb.text_patch(ml.OPTION_TEXTS, region, False)), english[:2])
         for region, language in mb.LANGUAGE_OF.items():
-            name, line = (t for _l, t in msbt.read_xmsbt(mb.text_patch(ml.OPTION_TEXTS, region, False)))
+            name, *lines_ = (t for _l, t in msbt.read_xmsbt(mb.text_patch(ml.OPTION_TEXTS, region, False)))
             self.assertEqual(name, mb.catalog(language)['Display'])        # (the launcher's own word for the page: one, on one line, at the size of the game's letters)
             self.assertEqual(len(name.split()), 1)
             self.assertLessEqual(sum(0.55 if ord(c) < 0x2E80 else 1 for c in name) * 76.8, 413, name)
-            self.assertNotEqual(line, 'Change the window, picture and frame rate.')
+            self.assertEqual(len(lines_), 3)
+            self.assertFalse(set(lines_) & {t for _l, t in english})
 
 
 @unittest.skipUnless(row.shutil.which('luac5.3'), 'luac5.3 is not installed')
@@ -424,9 +429,9 @@ class Starts(tmb.StartsCase):
         if arcropolis:
             patch = self.gives(True, mb.TEXT)
             labels = dict(msbt.read_xmsbt(patch) if patch else ())
-            self.assertEqual([n in labels for n in (ml.OPTIONS_NAME, ml.OPTION_NAME, ml.OPTION_HELP)], [made == 'plate'] + [made == 'tiles'] * 2)
+            self.assertEqual([n in labels for n in (ml.OPTIONS_NAME, *dict(ml.OPTION_TEXTS))], [made == 'plate'] + [made == 'tiles'] * 4)
         else:
-            for text_, there in (('OpenSmash settings', 'plate'), ('Change the window, picture', 'tiles')):
+            for text_, there in (('OpenSmash settings', 'plate'), ('Change the window, picture', 'tiles'), ('Set up controllers, keys', 'tiles'), ('Set your name, online', 'tiles')):
                 self.assertEqual(text_.encode('utf-16-le') in self.reads(tmb.MSG), made == there, text_)
         said = [line for line in self.said if "the game's Options:" in line]
         self.assertEqual(len(said), 1, self.said)
