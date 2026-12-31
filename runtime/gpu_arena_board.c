@@ -327,9 +327,12 @@ static void tags_paint(const ArenaBoard *b) {
     }
     part_middle(PART_DOT, &x, &y);
     hoop(x, y, 0, 13, 0, RGB_(24, 150, 70)); hoop(x, y, 0, 9, 0, RGB_(120, 226, 130));
+}
+static void band_paint(const ArenaBoard *b) {   /* (in the place of the game's own band: between two rounds, and while the other fights are waited for) */
+    float x, y;
     part_middle(PART_BAND, &x, &y);
     rect(x - 474, y - 35, 948, 70, RGB_(12, 20, 70)); rect(x - 474, y - 35, 948, 3, RGB_(255, 206, 30)); rect(x - 474, y + 32, 948, 3, RGB_(255, 206, 30));
-    text(x, y, 900, 38, EB, 1, WHITE, 0, 0, b->hill ? "Winners go up, losers go down" : "New opponents for the next round");
+    text(x, y, 900, 38, EB, 1, WHITE, 0, 0, !b->scene ? "Waiting for the other fights" : b->hill ? "Winners go up, losers go down" : "New opponents for the next round");
 }
 static void hint_draw(void) {   /* (while the chip is held the game shows nothing there) */
     static const char *const KEY[] = {"A", "B"}, *const DOES[] = {"Set down", "Put back"};
@@ -369,6 +372,7 @@ static void board_paint(const ArenaBoard *b) {
     slots_paint();
     wins_draw(b);
     ready_paint();
+    band_paint(b);
     if (b->scene) tags_paint(b);
     hint_draw();
 }

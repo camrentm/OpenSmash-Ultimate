@@ -6,18 +6,9 @@
 #include <math.h>
 #include <string.h>
 #include "gpu_arena_board.h"
+#include "gpu_arena_times.h"
 
 enum { SCENE_RESULT, SCENE_WHY, SCENE_MOVE, SCENE_OUT, SCENE_IN, SCENE_NEW, SCENE_END, SCENE_STEPS };   /* (its steps, in order: how it went; the tags; who stays in the sections goes to the new one, over the open mat; who lost his place goes to the line; the next ones come in; the new pairs) */
-#define SCENE_RESULT_MS 1100u
-#define SCENE_WHY_MS 900u
-#define SCENE_MOVE_MS 1750u
-#define SCENE_MANY_MS 2400u   /* (six or more change places: the pairs start one after the other) */
-#define SCENE_MANY 6
-#define SCENE_OUT_MS 700u
-#define SCENE_OUTS_MS 1000u   /* (more than one leaves: one after the other) */
-#define SCENE_IN_MS 700u
-#define SCENE_NEW_MS 550u
-#define SCENE_ALL_MS (SCENE_RESULT_MS + SCENE_WHY_MS + SCENE_MANY_MS + SCENE_OUTS_MS + SCENE_IN_MS + SCENE_NEW_MS)
 /* A place: 1 + ring * 2 + seat; the k-th in the line; the k-th on the stands; 0: none. */
 #define PLACE_LINE 16
 #define PLACE_STANDS 32
@@ -25,12 +16,16 @@ enum { SCENE_RESULT, SCENE_WHY, SCENE_MOVE, SCENE_OUT, SCENE_IN, SCENE_NEW, SCEN
 typedef struct { float x, y; } ScenePt;
 
 typedef struct { ScenePt a, b; float bow, wave, late, span; } SceneWay;   /* (bow: how far it swings to its left; wave: the same, first to one side and then to the other; late: the part of the step it waits first; span: the part it takes, 0: all the rest) */
+#define SCENE_KNOTS 48
 typedef struct ArenaScene {
     unsigned rings, hill, won, loose;        /* (loose: a bit a player who is no longer in it: something else became of him) */
     unsigned char from[8], to[8], line;      /* (line: how many stood in it before) */
     unsigned char tag[8], num[8];            /* TAG_*, and the section it names */
     unsigned planned, start[SCENE_STEPS];    /* (ms from its beginning) */
     SceneWay way[3][8];                      /* (SCENE_MOVE, SCENE_OUT, SCENE_IN) */
+    ScenePt path[8][SCENE_KNOTS + 1];        /* (SCENE_MOVE for `mat`, a bit a player: where each is at so many times of it) */
+    unsigned mat, tries;                     /* (tries: how many beginnings have been looked at; least: how bad the best one is) */
+    float turn[8], span, least;
 } ArenaScene;
 
 static inline int scene_slot(unsigned p) { return p >= 1 && p <= 8; }
@@ -48,12 +43,98 @@ static inline ScenePt scene_on(const SceneWay *w, float t) {   /* (t: of its ste
     if (l > 1) { float s = w->bow * sinf(3.1415927f * e) + w->wave * sinf(6.2831853f * e); p.x += dy / l * s; p.y -= dx / l * s; }
     return p;
 }
+/* Over the open mat. Eight chips change places on it at once and have to pass each other, and nobody may run over another one or his name.
+ * So each has a path of its own: first they all swing out to the same side and one new pair goes after the other; then, over and over,
+ * who are too near at a time are moved apart there, and the way in between is drawn smooth again. A few beginnings are tried. */
+#define SCENE_NAME_W 62.f     /* (half of a long name; its lines are from 30 to 58 below the chip's middle) */
+#define SCENE_NAME_TOP 30.f
+#define SCENE_NAME_LOW 58.f
+#define SCENE_TRIES 60
+static inline float scene_name_gap(ScenePt c, ScenePt n) {   /* from a chip's edge to another one's name; below 0: on it */
+    float x = fmaxf(0, fabsf(c.x - n.x) - SCENE_NAME_W), top = n.y + SCENE_NAME_TOP - c.y, low = n.y + SCENE_NAME_LOW - c.y;
+    return hypotf(x, top > 0 ? top : low < 0 ? -low : 0) - ARENA_CHIP_R;
+}
+static inline float scene_gap(ScenePt a, ScenePt b) { return fminf(hypotf(a.x - b.x, a.y - b.y) - 2 * ARENA_CHIP_R, fminf(scene_name_gap(a, b), scene_name_gap(b, a))); }
+static inline ScenePt scene_along(const ScenePt *p, float t) {   /* (a smooth line through the path's points) */
+    float at = (t <= 0 ? 0 : t >= 1 ? 1 : t) * SCENE_KNOTS;
+    int k = at >= SCENE_KNOTS ? SCENE_KNOTS - 1 : (int)at;
+    float z = at - (float)k, z2 = z * z, z3 = z2 * z, wa = -0.5f * z + z2 - 0.5f * z3, wb = 1 - 2.5f * z2 + 1.5f * z3, wc = 0.5f * z + 2 * z2 - 1.5f * z3, wd = 0.5f * (z3 - z2);
+    ScenePt a = p[k ? k - 1 : 0], b = p[k], c = p[k + 1], d = p[k + 2 <= SCENE_KNOTS ? k + 2 : SCENE_KNOTS];
+    return (ScenePt){ wa * a.x + wb * b.x + wc * c.x + wd * d.x, wa * a.y + wb * b.y + wc * c.y + wd * d.y };
+}
+static inline void scene_push(ScenePt *a, ScenePt *b) {   /* (apart, if they are too near: as if each were a box with round corners, larger than a chip and its name need) */
+    float x = (a->x - b->x) / 127, y = (a->y - b->y) / 121, near_ = x * x * x * x + y * y * y * y;
+    if (near_ >= 1) return;
+    x = x * x * x / 127; y = y * y * y / 121;
+    float l = hypotf(x, y), much = fminf(20, (1 - sqrtf(sqrtf(near_))) * 58);
+    if (l < 1e-9f) { x = l = 1; y = 0; }
+    x *= much / l; y *= much / l;
+    a->x += x; a->y += y; b->x -= x; b->y -= y;
+}
+static inline float scene_paths_try(ScenePt path[8][SCENE_KNOTS + 1], const SceneWay *w, unsigned who, const float *turn, float span, float ms, int try_) {   /* (how bad it is) */
+    ScenePt first[8][SCENE_KNOTS + 1];
+    unsigned dice = (unsigned)try_ * 2654435761u;
+    float swing = (try_ & 1 ? -1.f : 1.f) * (0.15f + 0.12f * (float)(try_ / 2 % 5)), apart = 1e9f, fast = 0, kink = 0;
+    for (unsigned i = 0; i < 8; i++) {
+        float dx = w[i].b.x - w[i].a.x, dy = w[i].b.y - w[i].a.y, late = turn[i], side = swing, over = span;
+        dice = dice * 1103515245u + 12345u;
+        if (try_ >= 4) { over = 0.7f; late = (float)(dice >> 16 & 255) / 255 * 0.3f; }
+        if (try_ >= 10 && !(dice >> 24 & 3)) side = -side;
+        for (int k = 0; k <= SCENE_KNOTS; k++) {
+            float e = scene_ease(((float)k / SCENE_KNOTS - late) / over), out = side * sinf(3.1415927f * e);
+            path[i][k] = first[i][k] = (ScenePt){ w[i].a.x + dx * e + dy * out, w[i].a.y + dy * e - dx * out };
+        }
+        path[i][SCENE_KNOTS] = first[i][SCENE_KNOTS] = w[i].b;
+    }
+    for (int round = 0; round < 300; round++) {
+        float soft = round < 260 ? 0.5f : 0.1f;
+        for (unsigned i = 0; i < 8; i++) if (who >> i & 1) {   /* (what was added to its first way is spread along it: the ends stay) */
+            float x = 0, y = 0;
+            for (int k = 1; k < SCENE_KNOTS; k++) {
+                ScenePt *p = &path[i][k];
+                const ScenePt *f = &first[i][k];
+                float hx = p->x - f->x, hy = p->y - f->y;
+                p->x += soft * ((x + p[1].x - f[1].x) / 2 - hx); p->y += soft * ((y + p[1].y - f[1].y) / 2 - hy);
+                x = hx; y = hy;
+            }
+        }
+        for (int k = 1; k < SCENE_KNOTS; k++) {
+            for (int twice = 0; twice < 2; twice++) for (unsigned i = 0; i < 8; i++) for (unsigned j = i + 1; j < 8; j++) if (who >> i & who >> j & 1) scene_push(&path[i][k], &path[j][k]);
+            for (unsigned i = 0; i < 8; i++) if (who >> i & 1) {   /* (on the mat, below its upper edge and above the front ropes) */
+                ScenePt *p = &path[i][k];
+                p->y = fminf(676, fmaxf(258, p->y));
+                float half = arena_mat_half(p->y) - 10;
+                p->x = fminf(ARENA_BIG_X + half, fmaxf(ARENA_BIG_X - half, p->x));
+            }
+        }
+    }
+    for (int k = 0; k < 3 * SCENE_KNOTS; k++) {
+        ScenePt at[8];
+        for (unsigned i = 0; i < 8; i++) if (who >> i & 1) {
+            at[i] = scene_along(path[i], (float)k / (3 * SCENE_KNOTS));
+            for (unsigned j = 0; j < i; j++) if (who >> j & 1) apart = fminf(apart, scene_gap(at[i], at[j]));
+            const ScenePt *p = &path[i][k / 3];
+            if (k % 3) continue;
+            fast = fmaxf(fast, hypotf(p[1].x - p->x, p[1].y - p->y) * SCENE_KNOTS / ms);
+            if (k) kink = fmaxf(kink, hypotf(p[-1].x - 2 * p->x + p[1].x, p[-1].y - 2 * p->y + p[1].y));
+        }
+    }
+    return fmaxf(0, 1 - apart) * 40 + fmaxf(0, fast - 1) * 20 + fmaxf(0, kink - 8) * 2 + (fast + kink * 0.1f) * 0.01f;   /* (below 0.1: nothing is wrong with it) */
+}
+/* One more beginning, about 1.5 ms of work: between two rounds a frame has time for one. 0: there is no need for another. */
+static inline int arena_scene_try(ArenaScene *s) {
+    ScenePt path[8][SCENE_KNOTS + 1];
+    if (s->tries >= SCENE_TRIES || (s->tries && s->least < 0.1f)) return 0;
+    float bad = scene_paths_try(path, s->way[0], s->mat, s->turn, s->span, (float)(s->start[SCENE_OUT] - s->start[SCENE_MOVE]), (int)s->tries);
+    if (!s->tries++ || bad < s->least) { s->least = bad; memcpy(s->path, path, sizeof path); }
+    return 1;
+}
 /* Two chips with their names: how near they are, as if they were round. */
 static inline float scene_apart(ScenePt a, ScenePt b) { float x = a.x - b.x, y = (a.y - b.y) * 0.86f; return sqrtf(x * x + y * y); }
 #define SCENE_ROOM 118.f
-/* The ways of one step: each swings out and waits as is best for all, so that they pass each other and nobody runs through another. */
+/* The ways beside the mat, of one step: each swings out and waits as is best for all, so that they pass each other and nobody runs through another. */
 typedef struct { ScenePt at[8][25]; } SceneSeen;   /* (where all are, at 25 times of the step) */
-static inline float scene_cost(const SceneWay *w, const SceneSeen *all, unsigned who, unsigned i, int mat) {
+static inline float scene_cost(const SceneWay *w, const SceneSeen *all, unsigned who, unsigned i) {
     float sum = (fabsf(w->bow) + fabsf(w->wave)) * 0.05f + w->late * 12;
     ScenePt was = w->a;
     for (int s = 0; s <= 24; s++) {
@@ -66,7 +147,7 @@ static inline float scene_cost(const SceneWay *w, const SceneSeen *all, unsigned
             near_ = fminf(158 - fabsf(p.x - q.x), 164 - fabsf(p.y - q.y));   /* (and room for the tags, where there is some) */
             if (near_ > 0) sum += near_ * 0.2f;
         }
-        float over = mat ? fmaxf(fmaxf(258 - p.y, p.y - 676), fabsf(p.x - ARENA_BIG_X) - arena_mat_half(p.y) + 10) : p.x < ARENA_BIG_X + 560 ? p.y - 688 : 0;   /* (on the mat, below its upper edge and above the front ropes; outside, not behind the band) */
+        float over = p.x < ARENA_BIG_X + 560 ? p.y - 688 : 0;   /* (not behind the band) */
         if (over > 0) sum += over * over * 0.5f;
         float fast = hypotf(p.x - was.x, p.y - was.y) - 95;   /* (no faster than the eye can follow) */
         if (fast > 0) sum += fast * fast * 0.5f;
@@ -74,7 +155,7 @@ static inline float scene_cost(const SceneWay *w, const SceneSeen *all, unsigned
     }
     return sum;
 }
-static inline void scene_ways(SceneWay *w, unsigned who, unsigned goes, int mat, const float *from) {   /* (from: nobody starts before his) */
+static inline void scene_ways(SceneWay *w, unsigned who, unsigned goes, const float *from) {   /* (from: nobody starts before his) */
     SceneSeen all;
     for (unsigned i = 0; i < 8; i++) for (int s = 0; s <= 24; s++) all.at[i][s] = scene_on(&w[i], (float)s / 24);
     for (int round = 0; round < 6; round++) {
@@ -82,10 +163,10 @@ static inline void scene_ways(SceneWay *w, unsigned who, unsigned goes, int mat,
         for (unsigned i = 0; i < 8; i++) {
             if (!(goes >> i & 1)) continue;
             SceneWay best = w[i], way = w[i];
-            float least = scene_cost(&way, &all, who, i, mat);
-            for (int late = 0; late < 5; late++) if (from[i] + (float)late * 0.1f <= (w[i].span > 0 ? 1.001f - w[i].span : 0.45f)) for (int wave = mat ? 0 : -3; wave <= (mat ? 0 : 3); wave++) for (int bow = -10; bow <= 10; bow++) {
+            float least = scene_cost(&way, &all, who, i);
+            for (int late = 0; late < 5; late++) if (from[i] + (float)late * 0.1f <= (w[i].span > 0 ? 1.001f - w[i].span : 0.45f)) for (int wave = -3; wave <= 3; wave++) for (int bow = -10; bow <= 10; bow++) {
                 way.wave = (float)wave * 30; way.bow = (float)bow * 20; way.late = from[i] + (float)late * 0.1f;
-                float c = scene_cost(&way, &all, who, i, mat);
+                float c = scene_cost(&way, &all, who, i);
                 if (c < least - 0.01f) { least = c; best = way; better = 1; }
             }
             w[i] = best;
@@ -113,8 +194,8 @@ static inline void scene_tag(ArenaScene *s, unsigned i) {
     }
     s->tag[i] = has == 8 ? TAG_WAITS : has != had ? TAG_NEW : TAG_STAYS;
 }
-/* With the places after the round known (to): the steps there are, the tags and all the ways. */
-static inline void arena_scene_plan(ArenaScene *s) {
+/* With the places after the round known (to): the steps there are, the tags and all the ways but the paths on the mat (arena_scene_try). */
+static inline void arena_scene_begin(ArenaScene *s) {
     static const short FRONT[2][4] = { { ARENA_BIG_X + 248, ARENA_BIG_X - 248, ARENA_BIG_X + 388, ARENA_BIG_X - 388 }, { ARENA_BIG_X, ARENA_BIG_X + 418, ARENA_BIG_X - 418, 0 } };
     unsigned there = 0, stay = 0, out = 0, in = 0, used = 0, n = 0, line = 0, moves = 0, shifts = 0;
     ScenePt wait[8] = { { 0, 0 } };
@@ -156,27 +237,27 @@ static inline void arena_scene_plan(ArenaScene *s) {
             for (unsigned i = 0; i < 8; i++) if (moves >> i & 1 && (s->to[i] - 1u) >> 1 == g) { turn[i] = (float)k * 0.1f; any_ = 1; }
             k += any_;
         }
-        for (unsigned i = 0; i < 8; i++) { s->way[0][i].span = 0.6f; s->way[0][i].late = turn[i]; }
     }
-    scene_ways(s->way[0], there, moves | out, 1, turn);
+    s->mat = moves | out ? stay | out : 0; s->span = many ? 0.7f : 1; s->tries = moves | out ? 0 : SCENE_TRIES; memcpy(s->turn, turn, sizeof turn);
     memset(turn, 0, sizeof turn);
     if (n > 1) for (unsigned i = 0; i < 8; i++) if (out >> i & 1) {   /* (the one next to the line goes first) */
         for (unsigned j = 0; j < 8; j++) turn[i] += j != i && out >> j & 1 && s->way[1][j].a.x > s->way[1][i].a.x;
         turn[i] *= 0.4f / (float)(n - 1);
         s->way[1][i].span = 0.6f; s->way[1][i].late = turn[i];
     }
-    scene_ways(s->way[1], there, out, 0, turn);
-    scene_ways(s->way[2], there, in | shifts | (in ? out : 0), 0, zero);
+    scene_ways(s->way[1], there, out, turn);
+    scene_ways(s->way[2], there, in | shifts | (in ? out : 0), zero);
     unsigned t = SCENE_RESULT_MS, any = moves | out | in;
     s->start[SCENE_RESULT] = 0;
     s->start[SCENE_WHY] = t; t += any ? SCENE_WHY_MS : 0;
-    s->start[SCENE_MOVE] = t; t += many ? SCENE_MANY_MS : moves | out ? SCENE_MOVE_MS : 0;
-    s->start[SCENE_OUT] = t; t += n > 1 ? SCENE_OUTS_MS : n ? SCENE_OUT_MS : 0;
+    s->start[SCENE_MOVE] = t; t += scene_move_ms((unsigned)__builtin_popcount(moves), n);
+    s->start[SCENE_OUT] = t; t += scene_out_ms(n);
     s->start[SCENE_IN] = t; t += in | shifts ? SCENE_IN_MS : 0;
     s->start[SCENE_NEW] = t; t += SCENE_NEW_MS;
     s->start[SCENE_END] = t;
     s->planned = 1;
 }
+static inline void arena_scene_plan(ArenaScene *s) { arena_scene_begin(s); while (arena_scene_try(s)) { } }
 /* How much of something there is that comes at a, takes `in` ms, and is gone `out` ms after b. */
 static inline float scene_there(float t, float a, float in, float b, float out) {
     float x = fminf((t - a) / in, 1 - (t - b) / out);
@@ -190,6 +271,7 @@ static inline float scene_part(const ArenaScene *s, int step, float t) {   /* (h
 static inline ScenePt arena_scene_chip(const ArenaScene *s, unsigned i, float t) {
     if (!s->planned || t < (float)s->start[SCENE_MOVE]) return scene_place(s->rings, s->from[i], s->line);
     int k = t < (float)s->start[SCENE_OUT] ? 0 : t < (float)s->start[SCENE_IN] ? 1 : 2;
+    if (!k && s->mat >> i & 1) return scene_along(s->path[i], scene_part(s, SCENE_MOVE, t));
     return scene_on(&s->way[k][i], scene_part(s, SCENE_MOVE + k, t));
 }
 /* Who has won is a little larger, who has lost a little fainter: as long as they stand where they fought. */

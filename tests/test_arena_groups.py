@@ -193,6 +193,101 @@ int main(int argc, char **argv) {
     printf("ok\n"); return 0;
 }
 '''
+CROSS_HARNESS = r'''
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef uint64_t u64; typedef uint32_t u32; typedef uint8_t u8; typedef int32_t i32;
+#include "SCENE"
+#define SEAT 0x1e0u
+#define STATIONS 16
+#define STATION 0x78u
+#define NO_GROUP 0xffu
+#define RINGS 4u
+RULE
+/* From a chip's edge to the other one and to his name (62 to each side, 30 to 58 below his middle); below 0: on it. */
+static float free_(ScenePt a, ScenePt b) {
+    float least = hypotf(a.x - b.x, a.y - b.y) - 106;
+    for (int k = 0; k < 2; k++) {
+        ScenePt c = k ? b : a, n = k ? a : b;
+        float x = fabsf(c.x - n.x) - 62, up = n.y + 30 - c.y, down = c.y - n.y - 58, y = up > down ? up : down;
+        float d = hypotf(x > 0 ? x : 0, y > 0 ? y : 0) - 53;
+        if (d < least) least = d;
+    }
+    return least;
+}
+static u8 seen[60000][16]; static u32 many, met_[105][4][2], ways_;
+static void all_pairs(u32 used, u32 n, u8 now[4][2]) {
+    u32 a = 0;
+    if (n == 4) { for (u32 k = 0; k < 4; k++) { met_[ways_][k][0] = now[k][0]; met_[ways_][k][1] = now[k][1]; } ways_++; return; }
+    while (used >> a & 1) a++;
+    for (u32 b = a + 1; b < 8; b++) if (!(used >> b & 1)) { now[n][0] = (u8)a; now[n][1] = (u8)b; all_pairs(used | 1u << a | 1u << b, n + 1, now); }
+}
+int main(int argc, char **argv) {
+    u32 hill = (u32)atoi(argv[1]), rings = (u32)atoi(argv[2]), part = (u32)atoi(argv[3]), of = (u32)atoi(argv[4]), bad = 0, looked = 0;
+    float worst = 1e9f, fast = 0;
+    u8 now[4][2];
+    all_pairs(0, 0, now);
+    for (u32 way = 0; way < ways_; way++) for (u32 won = 0; won < 1u << rings; won++) {   /* (the host's own rule, for every pairing that can be next and every result) */
+        ArenaLine l; ArenaRound r; u8 from[8], to[8], line[STATIONS]; u32 waits, news[4], n_news = 0;
+        memset(&l, 0, sizeof l); memset(&r, 0, sizeof r); memset(l.group, 0xff, sizeof l.group); memset(l.beaten_by, 0xff, sizeof l.beaten_by);
+        l.ring = 2; l.hill = (u8)hill; r.no = 5; r.up = 1;
+        for (u32 i = 0; i < 8; i++) {
+            if (i < 2 * rings) { arena_put(&l, i, i >> 1); from[i] = (u8)(1 + i); l.fights[i] = 1; r.result[i] = (won >> (i >> 1) & 1) == (i & 1) ? WON : LOST; }
+            else { arena_round_out(&l, i); from[i] = (u8)(PLACE_LINE + i - 2 * rings); }
+            r.came[i] = i + 1;
+            for (u32 j = 0; j < 8; j++) r.met[i][j] = 3;
+        }
+        for (u32 k = 0; k < 4; k++) r.met[met_[way][k][0]][met_[way][k][1]] = r.met[met_[way][k][1]][met_[way][k][0]] = 0;
+        u8 was_[STATIONS] = {0};
+        for (u32 i = 0; i < 2 * rings; i++) was_[i] = (u8)(1 + (i >> 1));
+        arena_round_move(&l, &r, rings);
+        u32 shows = arena_round_shows(&l, was_);
+        if (rings == 4 && !hill) for (u32 k = 0; k < 4; k++) if (l.group[met_[way][k][0]] != l.group[met_[way][k][1]]) { puts("another pairing"); return 1; }
+        memset(to, 0, 8);
+        waits = arena_round_line(&l, &r, line);
+        for (u32 k = 0; k < waits; k++) to[line[k]] = (u8)(PLACE_LINE + k);
+        for (u32 g = 0; g < rings; g++) {
+            u32 a = 8, b = 8;
+            for (u32 i = 0; i < 8; i++) if (arena_holds(&l, i) && l.group[i] == g) { if (a == 8) a = i; else b = i; }
+            if (b == 8) { puts("a section is not full"); return 1; }
+            u32 swap = (a < 2 * rings && a >> 1 == g && a & 1) || (b < 2 * rings && b >> 1 == g && !(b & 1));   /* (who stays in his section keeps his side; of two new ones either may be on the left) */
+            if (!(a < 2 * rings && a >> 1 == g) && !(b < 2 * rings && b >> 1 == g)) news[n_news++] = g;
+            to[a] = (u8)(1 + 2 * g + swap); to[b] = (u8)(2 + 2 * g - swap);
+        }
+        for (u32 side = 0; side < 1u << n_news; side++) {
+            u8 at[8]; u32 k = 0;
+            memcpy(at, to, 8);
+            for (u32 i = 0; i < 8; i++) for (u32 m = 0; m < n_news; m++) if (side >> m & 1 && at[i] <= 8 && (at[i] - 1u) >> 1 == news[m]) { at[i] = (u8)(((at[i] - 1) ^ 1) + 1); break; }
+            while (k < many && memcmp(seen[k], at, 8)) k++;
+            if (k < many) continue;
+            memcpy(seen[many++], at, 8);
+            if ((many - 1) % of != part) continue;
+            ArenaScene s;
+            memset(&s, 0, sizeof s);
+            s.rings = rings; s.hill = hill; s.line = (u8)(8 - 2 * rings); memcpy(s.from, from, 8); memcpy(s.to, at, 8);
+            for (u32 i = 0; i < 2 * rings; i++) if (r.result[i] == WON) s.won |= 1u << i;
+            arena_scene_plan(&s);
+            if (s.start[SCENE_END] != shows) { printf("the host counts on %u ms, the screens take %u\n", shows, s.start[SCENE_END]); return 1; }
+            float here = 1e9f; ScenePt was[8];
+            looked++;
+            for (u32 t = s.start[SCENE_MOVE]; t <= s.start[SCENE_OUT]; t += 5) for (u32 i = 0; i < 8; i++) {
+                ScenePt p = arena_scene_chip(&s, i, (float)t);
+                if (t > s.start[SCENE_MOVE]) fast = fmaxf(fast, hypotf(p.x - was[i].x, p.y - was[i].y) / 5);
+                was[i] = p;
+                for (u32 j = 0; j < i; j++) here = fminf(here, free_(p, was[j]));
+                if (from[i] <= 8 && (p.y < 250 || p.y > 700 || fabsf(p.x - ARENA_BIG_X) > arena_mat_half(p.y))) { printf("off the mat: %.0f %.0f\n", p.x, p.y); return 1; }
+            }
+            worst = fminf(worst, here);
+            bad += here < 0;
+        }
+    }
+    printf("%u %u %u %.1f %.2f\n", many, looked, bad, worst, fast);
+    return 0;
+}
+'''
 CLASH_HARNESS = r'''
 #include <stdio.h>
 #include <stdlib.h>
@@ -642,6 +737,8 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "again")) { printf("%%d\n", arena_wait_repeat((u32)atoi(argv[2]), (u32)atoi(argv[3]))); return 0; }
     if (!strcmp(argv[1], "due")) { printf("%%d\n", arena_wait_due((u32)atoi(argv[2]), (u32)atoi(argv[3]), (u64)atoi(argv[4]), (u64)atoi(argv[5]))); return 0; }
     if (!strcmp(argv[1], "foe")) { printf("%%d\n", (int)arena_opponent((u32)strtoul(argv[2], NULL, 0), (u32)strtoul(argv[3], NULL, 0), (u32)atoi(argv[4]))); return 0; }
+    if (!strcmp(argv[1], "left")) { printf("%%u\n", arena_round_left((u64)atoi(argv[2]), (u64)atoi(argv[3]))); return 0; }
+    if (!strcmp(argv[1], "setup")) { u8 taken[12] = {0}; for (u32 i = 0; i < 6; i++) taken[2 * i] = argv[2][i] == '1'; printf("%%u\n", arena_setup_spot(taken, 6, (u32)atoi(argv[3]), (u32)atoi(argv[4]))); return 0; }
     if (!strcmp(argv[1], "full")) {   /* everybody's ring before and after a swap, the viewer's; every spot is taken or not: passes until all stand right */
         u8 taken[3][32]; u32 at[STATIONS] = {0}, right[STATIONS] = {0}, n = (u32)strlen(argv[2]), pass = 0, done = 0;
         memset(taken, 0, sizeof taken);
@@ -809,7 +906,7 @@ class ArenaGroups(unittest.TestCase):
         source = Path(cls.folder.name) / "groups.c"
         cls.exe = Path(cls.folder.name) / ("groups.exe" if os.name == "nt" else "groups")
         rule = between(SOURCE, "/* ---- the rule and the line", "/* ---- */")
-        source.write_text(HARNESS % rule, encoding="utf-8")
+        source.write_text('#include "%s"\n' % (ROOT / "runtime/gpu_arena_times.h").as_posix() + HARNESS % rule, encoding="utf-8")
         cls.command = staticmethod(command)
         built = subprocess.run(command(str(cls.exe), str(source)), capture_output=True, text=True)
         if built.returncode:
@@ -1280,7 +1377,211 @@ int main(void) {
             parts = [subprocess.Popen([str(exe), str(k)], stdout=subprocess.PIPE, text=True) for k in range(3)]
             self.assertEqual([(p.communicate()[0].strip(), p.returncode) for p in parts], [("ok", 0)] * 3)
         self.assertIn('_Static_assert(SCENE_ALL_MS <= ROUND_SCENE_MS', SOURCE)
+        self.assertNotIn("arena_scene_plan(", SOURCE)   # (all of its work at once would hold up the game: a piece a frame)
         self.assertIn("chip_next >> i & 1 && !scene_at ? 1 : 2;", SOURCE)   # (the new first in the line had "Next" while the old one still came in)
+
+    def test_chips_pass_each_other(self):
+        """Every way the host can reshuffle eight players, with two to four sections: no chip runs over another one or over his name."""
+        rule = between(SOURCE, "/* ---- the rule and the line", "/* ---- */")
+        with tempfile.TemporaryDirectory() as folder:
+            source, exe = Path(folder) / "cross.c", Path(folder) / "cross.exe"
+            source.write_text("#pragma clang diagnostic ignored \"-Wunused-function\"\n" + CROSS_HARNESS.replace("\nRULE\n", "\n" + rule + "\n").replace('"SCENE"', '"%s"' % (ROOT / "runtime/gpu_arena_scene.h").as_posix()), encoding="utf-8")
+            built = subprocess.run(self.command(str(exe), str(source)), capture_output=True, text=True)
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            for hill, rings, least in ((0, 4, 233), (1, 4, 64), (0, 3, 96), (1, 3, 32), (0, 2, 48), (1, 2, 8)):
+                with self.subTest(hill=hill, rings=rings):
+                    parts = [subprocess.Popen([str(exe), str(hill), str(rings), str(k), "4"], stdout=subprocess.PIPE, text=True) for k in range(4)]
+                    looked = 0
+                    for p in parts:
+                        out = p.communicate()[0].split()
+                        self.assertEqual((p.returncode, len(out)), (0, 5), out)
+                        looked += int(out[1])
+                        self.assertEqual(out[2], "0", out)          # (nobody on anybody, at any time)
+                        self.assertLess(float(out[4]), 1.6, out)    # (and none too fast to follow: pixels a ms)
+                    self.assertEqual(looked, int(out[0]))
+                    self.assertGreaterEqual(looked, least)
+
+    def test_the_clock_begins_as_the_scene_ends(self):
+        """Told in whole seconds, before the scene is over: never more than 30 on a screen, and 30 as the scene ends there; no start before that."""
+        rule = between(SOURCE, "/* ---- the rule and the line", "/* ---- */")
+        heard = between(SOURCE, "static volatile struct { u32 on, phase, who, won, no;", "static ArenaTally tally[")
+        code = HARNESS[:HARNESS.index("%s")] + rule + """
+#define fprintf(...) ((void)0)
+""" + heard + """
+#undef fprintf
+#define NEED(a) do { if (!(a)) { printf("line %d: %u sections, hill %u, result %u, late %u, part %u\\n", __LINE__, rings, hill, won, late, part); return 1; } } while (0)
+int main(void) {
+    u32 looked = 0;
+    for (u32 rings = 2; rings < 5; rings++) for (u32 hill = 0; hill < 2; hill++) for (u32 won = 0; won < 1u << rings; won++) for (u32 late = 0; late < 400; late += 130) for (u32 part = 0; part < 1000; part += 170) {
+        ArenaLine l; ArenaRound r; u8 was[STATIONS] = {0};
+        memset(&l, 0, sizeof l); memset(&r, 0, sizeof r); memset(l.group, 0xff, sizeof l.group); memset(l.beaten_by, 0xff, sizeof l.beaten_by); l.ring = 2; l.hill = (u8)hill;
+        memset((void *)&round_now, 0, sizeof round_now);
+        for (u32 i = 0; i < 8; i++) arena_round_out(&l, i);
+        for (l.now = 100000 + part; r.phase != ROUND_RUN; l.now += 100) { arena_round_step(&l, &r, rings, 0); r.ready = 0xff; NEED(l.now < 200000); }
+        for (u32 g = 0; g < rings; g++) arena_round_over(&l, &r, arena_nth(&l, g, won >> g & 1));
+        for (u32 i = 0; i < 8; i++) if (arena_holds(&l, i)) was[i] = (u8)(l.group[i] + 1);
+        while (r.phase == ROUND_RUN) { l.now += 50; arena_round_step(&l, &r, rings, 0); }
+        u64 moved = l.now, ends = moved + late + arena_round_shows(&l, was);   /* (on a screen that heard of it `late` ms after) */
+        int thirty = 0;
+        for (u64 t = moved; t < moved + 45000; t += 50) {
+            l.now = t; r.ready = 0xff; arena_round_step(&l, &r, rings, 0);   /* (all are ready at once: it still waits for the scene) */
+            if (r.phase == ROUND_RUN) { NEED(t >= ends); break; }
+        }
+        NEED(r.phase == ROUND_RUN);
+        /* the same again, and nobody is ready */
+        r.phase = ROUND_READY; r.ready = 0; r.since = r.scene; r.until = r.since + READY_ALL_MS;
+        u32 last = 99;
+        for (u64 t = moved; t < r.until; t += 50) {
+            if (t >= moved + late && !((t - moved) % 1000)) round_heard(arena_round_pack(&r, t - late), t);
+            if (t < moved + 1000 + late) continue;
+            u32 is = arena_round_left(round_now.until, t);
+            NEED(is <= 30 && is <= last);
+            if (t >= ends && t < ends + 50) { NEED(is == 30); thirty = 1; }
+            last = is;
+        }
+        NEED(thirty && last <= 2);
+        looked++;
+    }
+    printf("ok %u\\n", looked); return 0;
+}
+"""
+        out = self.build_and_run(code, "clock2")
+        self.assertEqual([self.run_it("left", until, 1000) for until in (0, 1000, 1001, 30900, 31000, 31001, 37700)], ["0", "0", "1", "30", "30", "30", "30"])
+        self.assertRegex(out, r"^ok \d{3,}$")
+
+    def test_who_waits_is_on_the_screen_after_a_fight(self):
+        """A token the game would put on a spot that is not there, or taken, gets a free one: 255 (who still fights) and 254 (who waits in line)."""
+        code = """#include <stdio.h>
+#include <stdint.h>
+typedef uint8_t u8; typedef uint32_t u32;
+#define NO_GROUP 0xffu
+""" + between(SOURCE, "static u32 arena_free_slot(", "/* Eight players fill all eight") + """
+int main(void) {
+    static const u32 IN[][6][2] = { {{2, 254}, {2, 254}, {2, 255}, {2, 255}, {1, 0}, {1, 1}}, {{2, 0}, {2, 0}, {2, 1}, {2, 254}, {2, 6}, {1, 1}}, {{2, 3}, {2, 254}, {2, 1}, {2, 3}, {2, 255}, {1, 0}} };
+    for (int k = 0; k < 3; k++) {
+        u8 taken[12] = {0};
+        for (int i = 0; i < 6; i++) {
+            u32 place = IN[k][i][0], spot = IN[k][i][1], to = arena_setup_spot(taken, 6, place, spot);
+            if (to == NO_GROUP) { if (place != 2) return 1; to = spot; }
+            if (to >= 6 || taken[2 * to]) { printf("%d: token %d at %u\\n", k, i, to); return 1; }
+            taken[2 * to] = 1;
+        }
+        if (arena_setup_spot(taken, 6, 1, 0) != NO_GROUP) return 2;   /* (all full: left as it is) */
+    }
+    u8 none[12] = {0};
+    if (arena_setup_spot(none, 6, 2, 4) != NO_GROUP) return 3;        /* (right already) */
+    puts("ok"); return 0;
+}
+"""
+        self.assertEqual(self.build_and_run(code, "setup"), "ok")
+        self.assertEqual([self.run_it("setup", *of) for of in (("000000", 2, 254), ("100000", 2, 255), ("110000", 2, 1), ("110000", 2, 3), ("100000", 1, 1), ("111111", 2, 254))], ["0", "1", "2", "255", "1", "255"])
+        hook = between(SOURCE, "static void put_token_hook(Cpu *c) {", "\n}\n")
+        self.assertIn("arena_setup_spot(taken, spots, place, (u32)c->x[3] & 0xff)", hook)
+        self.assertNotIn("0xff) == 0xff)", hook)   # (it was for 255 alone)
+
+    def test_the_band_while_the_other_fights_go_on(self):
+        code = """#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+typedef uint8_t u8; typedef uint32_t u32;
+#define RINGS 4
+enum { ROUND_IDLE, ROUND_READY, ROUND_RUN };
+enum { RING_EMPTY, RING_ALONE, RING_FULL, RING_READY, RING_FIGHT, RING_AWAY, RING_OVER };
+typedef struct { u32 on, round, over; struct { u32 state, own; } of[RINGS]; } Panel;
+""" + between(SOURCE, "static int band_waits(", "\n}\n") + """
+}
+static int is(u32 round, u32 over, int own, const char *states) {   /* (F: fights, S: about to start, o: over, -: alone) */
+    Panel p; memset(&p, 0, sizeof p); p.on = (u32)strlen(states); p.round = 1 + round; p.over = over;
+    for (u32 g = 0; g < p.on; g++) { p.of[g].state = states[g] == 'F' ? RING_FIGHT : states[g] == 'S' ? RING_READY : states[g] == 'o' ? RING_OVER : RING_ALONE; p.of[g].own = (int)g == own; }
+    return band_waits(&p);
+}
+int main(void) {
+    printf("%d%d%d %d%d%d %d%d %d%d%d\\n", is(ROUND_RUN, 0, 0, "oF"), is(ROUND_RUN, 0, 1, "FoFF"), is(ROUND_RUN, 0, -1, "Fo"),   /* waited for: by who is back, and by who is in line */
+        is(ROUND_RUN, 0, 0, "Fo"), is(ROUND_RUN, 0, 0, "SF"), is(ROUND_READY, 0, 0, "oo"),   /* the own one is on or starts; the next round: the game's own */
+        is(ROUND_RUN, 1, 0, "oF"), is(ROUND_RUN, 0, 0, "ooo"),                              /* the results are up; all are over, the next places not yet here: none at all */
+        is(ROUND_RUN, 0, 0, "F"), is(ROUND_IDLE, 0, 0, "oo"), is(ROUND_RUN, 0, 2, "FF-"));
+    return 0;
+}
+"""
+        self.assertEqual(self.build_and_run(code, "band"), "222 000 11 002")
+        place = between(SOURCE, "static void panes_place(u64 chip) {", "\n}\n")
+        self.assertIn("int away = scene_at || band_waits(", place)
+        self.assertIn("k || away ? one[k].was + 2000 :", place)
+        draw = between(SOURCE, "static void slots_draw(", "\n}\n")
+        self.assertIn("fade(&band, up && !playing && !holding && band_waits(p) == 2, ms, 200, 160);", draw)
+        board = (ROOT / "runtime/gpu_arena_board.c").read_text(encoding="utf-8")
+        self.assertIn('!b->scene ? "Waiting for the other fights" :', board)
+        self.assertIn("    band_paint(b);\n    if (b->scene) tags_paint(b);", board)
+
+    def test_the_hand_between_two_rounds(self):
+        """It goes and comes back, the game's own strength is left alone otherwise; and no chip is picked up with it meanwhile."""
+        code = """#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+#include <stdlib.h>
+#include <math.h>
+typedef uint8_t u8; typedef uint32_t u32; typedef uint64_t u64; typedef int32_t i32;
+#define RINGS 4u
+#define STATIONS 16
+static u8 m[0x80]; static u32 ld8(u64 a) { return m[a - 0x1000]; } static void st8(u64 a, u32 v) { m[a - 0x1000] = (u8)v; }
+enum { ROUND_IDLE, ROUND_READY, ROUND_RUN };
+enum { SPOT_NONE, ASK_RING = 1, ASK_WATCH = 0x20, ASK_SECTION = 0x40, ASK_NEXT };
+typedef struct { u32 on, own, busy, over, mine, ready, round; u8 seat[RINGS][2]; struct { u32 own; } of[RINGS]; } Panel;
+static Panel panel[2]; static u32 panel_at;
+static u64 ms = 100000, scene_at; static u64 now_ms(void) { return ms; }
+static struct { int held; float x, y, from_x, from_y; u64 back, moved, seen; u32 on, still, went; float much; } hand;
+static struct { u64 at; u32 plus, sure; } go; static struct { u32 want; } my;
+static int rule_ready = 1, spots = 1, rings_on = 1, watching, row_up, pick_open, pick_at, held_press, hill_pick; static u32 rule_pick = 1;
+#define RULE_SCENE "x"
+static int scene_is(u64 n[6]) { return 0; }
+static int slots_up(const Panel *p) { return 1; }
+static int downs; static int chip_down(const Panel *p, float x, float y) { downs++; return 1; } static int slot_empty(const Panel *p, float x, float y) { return 1; }
+static u64 arena_pad_seen(u64 *h, int a, int b, u64 o, u64 k) { return k; }
+#define __atomic_load_n(p, how) (*(p))
+#define __atomic_store_n(p, v, how) (*(p) = (v))
+""" + between(SOURCE, "static int hand_rests(", "static void chip_hook(Cpu *c) {") + between(SOURCE, "void arena_rule_pad(", "static int row_draw(") + """
+#define NEED(a) do { if (!(a)) { printf("line %d\\n", __LINE__); return 1; } } while (0)
+static u64 pad(u64 b) { i32 s[4] = {0}; hand.seen = ms += 16; arena_rule_pad(0, &b, s); return b; }
+int main(void) {
+    m[0x59] = 255; m[0x58] = 1;
+    hand_look(0x1000, 1); NEED(m[0x59] == 255 && m[0x58] == 1);
+    for (int k = 9; k >= 0; k--) { hand_look(0x1000, (float)k / 10); NEED(m[0x59] == (u8)(255 * ((float)k / 10) + 0.5f) && m[0x58] == 0x11); }
+    for (int k = 1; k <= 10; k++) hand_look(0x1000, (float)k / 10);
+    NEED(m[0x59] == 255);
+    hand_look(0x1000, 0.5f); m[0x59] = 77; hand_look(0x1000, 0.4f); NEED(m[0x59] == 77);   /* (the game's own word) */
+    m[0x59] = 255; hand_look(0x1000, 1); NEED(m[0x59] == 255);
+    NEED(hand_rests(1, 1, 0, 0) && !hand_rests(0, 1, 0, 0) && !hand_rests(1, 0, 0, 0) && !hand_rests(1, 1, 1, 0) && !hand_rests(1, 1, 0, 1));
+
+    panel[0].on = 4; panel[0].round = 1 + ROUND_READY; hand.on = 1; hand.x = 700; hand.y = 330; hand.much = 1; hand.went = 1;
+    pad(0); NEED(!(pad(1) & 1) && downs == 1);           /* (as ever: A over a free slot asks for it) */
+    pad(0); scene_at = ms; downs = 0;
+    NEED(!(pad(1) & 1) && !(pad(1) & 1) && !downs);      /* (the scene: the game does not see it, nor is anything asked for) */
+    hand.y = 40; pad(0); NEED(!(pad(1) & 1));            /* (nor the bar's buttons) */
+    scene_at = 0; NEED(!(pad(1) & 1));                   /* (held on until after it: still not) */
+    hand.y = 700; hand.went = 0; pad(0); NEED(pad(1) & 1);   /* (pressed anew: the game's) */
+    pad(0); scene_at = ms; hand.on = 0; NEED(pad(1) & 1);    /* (a menu is open: it gets its buttons) */
+    pad(0); hand.on = 1; hand.still = 1; NEED(pad(1) & 1);   /* (a question of the bar) */
+    pad(0); hand.still = 0; hand.held = 1; hand.back = 0;
+    pad(0); NEED(hand.back);                             /* (the chip in it is put back, with the game's own A) */
+    int put = 0; for (int k = 0; k < 20; k++) put |= (int)pad(0) & 1;
+    NEED(put && !downs);
+    puts("ok"); return 0;
+}
+"""
+        self.assertEqual(self.build_and_run(code, "hand"), "ok")
+        chip = between(SOURCE, "static void chip_hook(Cpu *c) {", "\n}\n")
+        self.assertIn("hand_rests(scene_at != 0, hand.on, hand.still, held) ? -step : step", chip)
+        self.assertIn("kernel_read64(pane + 0x38, &pane) && pane) hand_look(pane, hand.much);", chip)
+
+    def build_and_run(self, code, name):
+        with tempfile.TemporaryDirectory() as folder:
+            source, exe = Path(folder) / (name + ".c"), Path(folder) / (name + ".exe")
+            source.write_text("#pragma clang diagnostic ignored \"-Wunused-function\"\n#include \"%s\"\n" % (ROOT / "runtime/gpu_arena_times.h").as_posix() + code, encoding="utf-8")
+            built = subprocess.run(self.command(str(exe), str(source)), capture_output=True, text=True)
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            done = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stdout)
+            return done.stdout.strip()
 
     def test_a_chips_size_is_a_part_of_the_games_own(self):
         """The game's own size of a chip is 0.8: a winner grows from there, a loser gets fainter, and after it all is as the game had it."""
