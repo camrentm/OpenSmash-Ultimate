@@ -535,7 +535,7 @@ class Starts(tmb.StartsCase):
 
     def test_the_vaults_without_the_others(self):
         """No row, no button in Online > Smash, neither, and a main menu that is not known at all: then the shop's button stays too."""
-        for drops, kept in ((('blyt/other_top_btn3_02.bflyt',), dict(row_there=False)), ((f'blyt/{ml.EVENT_BUTTON}.bflyt',), dict(online=False)),
+        for drops, kept in ((('blyt/other_top_btn3_02.bflyt',), dict(row_there=False)), (('blyt/online_melee.bflyt',), dict(online=False)),
                             (('info/layout.info',), dict(row_there=False, online=False)), ((mb.TEXTURES,), dict(row_there=False, online=False, button=False))):
             layout = ml.sarc_write([f for f in ml.sarc_read(self.layout) if f[0] not in drops])
             self.mod('Theme', {mb.LAYOUT: layout})

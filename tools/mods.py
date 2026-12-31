@@ -2797,13 +2797,14 @@ def menu_button(tree, on, table, folder, log, wanted=None):
     level = menu_level_wanted()
     scripts = menu_level_scripts(tree, on, table, level, log) if level else []
     own_row = bool(scripts) and level in ml.ROWS
-    online, no_script = None, ""                # (the joined script of Online > Smash, or why there is none)
+    online, no_script = {}, {}                  # (for each place our button may have in Online > Smash: that screen's joined script, or why there is none)
     everywhere = level in ("1", "plate")
     if everywhere:
-        try:
-            online = ml.join_online(menu_script(tree, on, table, ml.ONLINE_SCRIPT))
-        except errors as e:
-            no_script = str(e) or type(e).__name__
+        for at in ml.ONLINE_PLACES:
+            try:
+                online[at] = ml.join_online(menu_script(tree, on, table, ml.ONLINE_SCRIPT), at)
+            except errors as e:
+                no_script[at] = str(e) or type(e).__name__
     vault, window, no_window = None, None, ""   # (the same of Vault > Replays, and that window's layout)
     if everywhere:
         try:
@@ -2840,12 +2841,13 @@ def menu_button(tree, on, table, folder, log, wanted=None):
     if own_row:
         key.update(f" row {ml.VERSION}".encode())
     if online:
-        key.update(f" online {ml.VERSION}".encode() + online)
+        key.update(f" online {ml.VERSION}".encode() + b"".join(online.values()))
     if vault:
         key.update(f" vault {ml.VERSION}".encode() + vault + window)
     if options:
         key.update(f" options {ml.VERSION}".encode() + options + (option_script or b""))
     key = key.hexdigest()
+    in_events = "it lies in the place of the game's event button, and Background Matchmaking stays ("
     # (made.txt: the key, a line for each file made, "# why" when the row was not, "#@ why" when Online's button was not, "#% why" when
     # the Vault's was not, "#^ why" when Options' buttons were not, "#& why" when its shortcut was not either and "#! why" when the button
     # itself was not, "#: " what is told of the row, "#+ " of the Vault's, "#= " of what is in Options, "#~ " what of a button of ours in the game's screens is less than it should be)
@@ -2878,15 +2880,21 @@ def menu_button(tree, on, table, folder, log, wanted=None):
                 except errors as e:
                     why = str(e) or type(e).__name__
                     notes.clear()
-            if online and arc is not None:
+            no_place = no_script.get(ml.ONLINE_PLACES[0], "")   # (why not in the place of Background Matchmaking, the first of the two)
+            for at, script in online.items() if arc is not None else ():
                 try:
-                    said = []
-                    arc = ml.add_online(arc, said.append)
+                    said = [f"{in_events}{no_place})"] if at == "event" else []
+                    arc = ml.add_online(arc, said.append, at)
                     less.extend(f"Online > Smash: {t}" for t in said)
                     labels.update(ml.ONLINE_TEXTS)
-                    files.append((ml.ONLINE_SCRIPT, online))
+                    files.append((ml.ONLINE_SCRIPT, script))
+                    no_online = ""
+                    break
                 except errors as e:
                     no_online = str(e) or type(e).__name__
+                    if no_place and no_place != no_online:
+                        no_online = f"{no_place}; nor for the event button's place: {no_online}"
+                    no_place = no_place or no_online
             if vault:
                 try:
                     said = []
@@ -2948,10 +2956,11 @@ def menu_button(tree, on, table, folder, log, wanted=None):
     for line in less:
         log(f"OpenSmash's button in {line}")
     if everywhere:
-        no_online = no_script or no_online or no_button
+        no_online = no_online or no_button or ("" if online else no_script[ml.ONLINE_PLACES[0]])
         log(f"the main menu's Online > Smash: no button of OpenSmash's there, the screen stays as it is (SSBU_MENU_LEVEL: {no_online})" if no_online else
-            "the main menu's Online > Smash: OpenSmash's button \"Private room\" is made for the place of the game's event button, "
-            f"seen while the game has no event on (SSBU_MENU_LEVEL={level})")
+            "the main menu's Online > Smash: OpenSmash's button \"Private room\" is made "
+            + ("for the place of the game's event button, seen while the game has no event on" if any(in_events in line for line in less) else
+               "in the place of the game's Background Matchmaking, which is not on the screen") + f" (SSBU_MENU_LEVEL={level})")
         no_vault = no_window or no_vault
         log(f"the main menu's Vault > Replays: no button of OpenSmash's there, the window stays as it is (SSBU_MENU_LEVEL: {no_vault})" if no_vault else
             f"the main menu's Vault > Replays: OpenSmash's button \"OpenSmash replays\" is made as the second entry, {room} (SSBU_MENU_LEVEL={level})")

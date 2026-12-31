@@ -1,13 +1,19 @@
 """OpenSmash's button in the game's Online > Smash (SSBU_MENU_LEVEL=1): tools/menu_level.py add_online and join_online, its
 picture (tools/menu_button.py strip) and tools/mods.py's use of them. Made-up scripts, layouts and pictures of the game's formats,
 no game data; names as long as their place allows (test_menu_row.py LONG).
+In the place of Background Matchmaking (Instead, InsteadScript):
+  - the layout: a copy of that button in its place, with our label, icons and picture and without what is its own; the game's pane not
+    seen, all else of the game's as it was; what is not as known is said;
+  - the script: ours has the game's entry and number, the game's button is never given to the selector, its sequence is in no table and a
+    decision there opens our page; the event's button does what it did;
+In the place of the event's button, where that can't be made (Layout, Script):
   - the layout: a copy of the event's button with our label and icons, in the same place and group, in the colours of the screen's
     other buttons (the event's where they can't be had, and said so), its picture, cut as the game's own is, and its animation; every pane, picture and animation of the game's as it was; what is missing or not as known is said;
   - the script, where lua5.3 and luac5.3 are installed: the game's own buttons and calls as they were, ours one more entry; hidden
     and not to be picked while the game has an event on; nothing changed over a layout without our button;
   - the preview where the game's has no edge to be read: flat, its sign in a clear corner;
   - the words of each region;
-  - whole starts on both routes: with the row, and each of the two alone when the other can't be made."""
+  - whole starts on both routes: with the row, and each of the two alone when the other can't be made; and with the event's place."""
 import json
 import os
 import shutil
@@ -33,12 +39,12 @@ from test_css_layout import content, tag, target  # noqa: E402
 from test_main_menu_probe import run  # noqa: E402
 from test_menu_row import BROWN, DATA, IN, LONG, OUT, WHITE, bflan, bflyt, coloured, contents, game_finds, group, lines, materials, pane, part, pic, shows, text, window, with_colours  # noqa: E402
 
-EVENT = ml.EVENT_BUTTON
+EVENT, BACK = ml.EVENT_BUTTON, 'online_top_btn3_05'
 ANIMS = ('BlinkOff', 'BlinkOn', 'Decide', 'Disable', 'OnOff', 'SelectOff', 'SelectOn', 'event_off', 'event_on', 'hide', 'show')
 SCREEN = (('set_parts_btn_00', 'online_top_btn3_03'), ('set_parts_btn_01', 'online_top_btn3_04'), ('set_parts_btn_02', 'online_top_btn3_05'),
           ('set_parts_btn_03', EVENT))
 PREVIEWS = {'anyone': 'anyone', 'room': 'buddy', 'parallel': 'wait', 'convention': 'convention'}
-LABEL = 'mnu_onl_mel_top_event_convention'
+LABEL, BACK_LABEL, BACK_ANIMS = 'mnu_onl_mel_top_event_convention', 'mnu_onl_mel_top_parallel', ('BlinkOff', 'BlinkOn')
 RED, TAN, PINK, CLEAR = (40, 3, 0, 255), (190, 135, 97, 255), (240, 130, 120, 255), (0, 0, 0, 0)
 
 
@@ -85,6 +91,14 @@ def online_files():
                      text('txt_on', 3, LABEL), DATA, with_colours(text('txt_off', 4, LABEL), WHITE, PINK), pane(b'pan1', 'event'), IN, text('txt_event_status', 5, LABEL + '_in_session'), OUT, OUT,
                      pane(b'bnd1', 'hit_00'), pane(b'pan1', LONG[24]), OUT, group('RootGroup', []), group('visible_grp', ['btn_visible']), group(LONG[34], [LONG[24]])),
         [(a, bflan(a, ['visible_grp'], [('btn_visible', [tag(b'FLVC', [target(16, 2, 255.0 * (a == 'show'))])]), *event_looks.get(a, ()), (LONG[28], [])])) for a in ANIMS])
+    # (Background Matchmaking: what of it is a guess: that it has the names of the others, the two signs and a piece of an icon)
+    more = [('set_parts_vip', []), ('icon_sub', [])]
+    add(BACK, bflyt(BACK, lines(b'txl1', [f'{BACK}_{n}' for n in ('cnr3_l^u', 'icon_off^s', 'icon_on^t', 'icon_sub^s')]), lines(b'fnl1', ['menu_font']),
+                    materials([coloured('baseLT', 0, WHITE, WHITE), coloured('icon_off', 1, CLEAR, TAN), ('icon_on', 2), ('icon_sub', 3), ('txt_on', None), coloured('txt_off', None, CLEAR, TAN)]),
+                    pane(b'pan1', 'RootPane'), IN, window('base', 0, [BROWN] * 4, [0]), row.sheet('icon_off', 1, [WHITE] * 4), pic('icon_on', 2), pic('icon_sub', 3),
+                    text('txt_on', 4, BACK_LABEL), with_colours(text('txt_off', 5, BACK_LABEL), WHITE, WHITE), text('txt_more', 4, BACK_LABEL),
+                    part('set_parts_vip', 'online_top_vip'), part('set_pats_btn_key_help', 'com_btn_keyhelp_04', 1), OUT, group('RootGroup', []), group('blink_grp', ['base'])),
+        [(a, bflan(a, ['blink_grp'], looks(BROWN, (255, 90, 1, 255), more)[a])) for a in BACK_ANIMS])
     add('online_melee_preview', bflyt('online_melee_preview', lines(b'txl1', ['online_top_preview_anyone^u']), materials([('preview', 0)]), pane(b'pan1', 'RootPane'), IN,
                                       pic('preview', 0), OUT, group('select', ['preview'])),
         [(f'select_{a}', bflan(f'select_{a}', ['select'], [('preview', [shows(0)])], [f'online_top_preview_{p}^u'])) for a, p in PREVIEWS.items()])
@@ -103,7 +117,7 @@ def files_with(change=None):
 
 def pictures_with():
     return row.menu_pictures() + [(f'{EVENT}_base_icon^s', mb.BC4_UNORM, 32, 24, 1, 0), (f'{EVENT}_icon_off^s', mb.BC4_UNORM, 32, 24, 1, 0),
-                                  (f'{EVENT}_icon_on^t', mb.BC5_UNORM, 32, 24, 1, 0)] + [(f'online_top_preview_{p}^u', mb.BC7_SRGB, 126, 38, 1, 1) for p in PREVIEWS.values()]
+                                  (f'{EVENT}_icon_on^t', mb.BC5_UNORM, 32, 24, 1, 0), (f'{BACK}_icon_off^s', mb.BC4_UNORM, 40, 24, 1, 0), (f'{BACK}_icon_on^t', mb.BC5_UNORM, 40, 24, 1, 0)] + [(f'online_top_preview_{p}^u', mb.BC7_SRGB, 126, 38, 1, 1) for p in PREVIEWS.values()]
 
 
 def arc_with(change=None, pictures=None):
@@ -111,10 +125,11 @@ def arc_with(change=None, pictures=None):
 
 
 class Layout(unittest.TestCase):
+    """In the place of the event's button."""
     @classmethod
     def setUpClass(cls):
         cls.game, cls.said = arc_with(), []
-        cls.before, cls.after = contents(cls.game), contents(ml.add_online(cls.game, cls.said.append))
+        cls.before, cls.after = contents(cls.game), contents(ml.add_online(cls.game, cls.said.append, 'event'))
 
     def told(self, files, name):
         return probe.read_layout(files[f'blyt/{name}.bflyt'], True)
@@ -189,13 +204,13 @@ class Layout(unittest.TestCase):
                              (lambda f: f.pop(f'anim/{ml.ONLINE_LIKE}_BlinkOn.bflan'), "keeps the event's red")):
             said = []
             files = files_with(change)
-            after = contents(ml.add_online(row.menu_arc(files, pictures_with()), said.append))
+            after = contents(ml.add_online(row.menu_arc(files, pictures_with()), said.append, 'event'))
             self.assertEqual([word in t for t in said], [True], said)
             for a in ANIMS:
                 self.assertEqual(after[f'anim/osmash_btn_online_{a}.bflan'], files[f'anim/{EVENT}_{a}.bflan'])
             self.assertEqual(ml.Layout(after['blyt/osmash_btn_online.bflyt']).materials(), ml.Layout(files[f'blyt/{EVENT}.bflyt']).materials())
         said = []
-        after = contents(ml.add_online(arc_with(pictures=plain), said.append))
+        after = contents(ml.add_online(arc_with(pictures=plain), said.append, 'event'))
         self.assertEqual(['straight edges' in t and ml.ONLINE_SEEN in t for t in said], [True], said)
         fmt, w, h, _levels, bh, at, size = mb.textures(after[mb.TEXTURES])[ml.ONLINE_PICTURE]
         got = mb.from_block_linear(after[mb.TEXTURES][at:at + size], (w + 3) // 4 * 16, (h + 3) // 4, bh)
@@ -238,7 +253,7 @@ class Layout(unittest.TestCase):
 
     def test_with_the_row_in_either_order(self):
         """Neither step touches what the other makes."""
-        both = contents(ml.add_online(ml.add_row(self.game)))
+        both = contents(ml.add_online(ml.add_row(self.game), place='event'))
         alone = contents(ml.add_row(self.game))
         for name, body in alone.items():
             if name not in ('info/layout.info', mb.TEXTURES, 'blyt/online_melee.bflyt'):
@@ -249,7 +264,7 @@ class Layout(unittest.TestCase):
         self.assertEqual(len(found), len(pictures_with()) + 24 + 3)
         signs = {both[mb.TEXTURES][f[5]:f[5] + 16] for n, f in found.items() if n.startswith('osmash_preview')}
         self.assertLessEqual({mb.sign(n) for n in (*range(10, 17), 18)}, signs)
-        self.assertEqual(set(contents(ml.add_row(ml.add_online(self.game)))), set(both))
+        self.assertEqual(set(contents(ml.add_row(ml.add_online(self.game, place='event')))), set(both))
 
     def test_refused(self):
         def drop(name):
@@ -268,10 +283,10 @@ class Layout(unittest.TestCase):
                              (other(event, LABEL.encode(), b'mnu_short\0'.ljust(len(LABEL), b'\0')), 'no room for the name'),
                              (other(info, b'online_melee_preview\0', b'online_melee_proview\0'), 'does not list')):
             with self.subTest(word=word), self.assertRaises(ml.Error) as e:
-                ml.add_online(arc_with(change))
+                ml.add_online(arc_with(change), place='event')
             self.assertIn(word, str(e.exception))
         with self.assertRaises(ml.Error) as e:
-            ml.add_online(arc_with(pictures=[p for p in pictures_with() if p[0] != ml.EVENT_PICTURE]))
+            ml.add_online(arc_with(pictures=[p for p in pictures_with() if p[0] != ml.EVENT_PICTURE]), place='event')
         self.assertIn(ml.EVENT_PICTURE, str(e.exception))
 
     def test_the_probe_tells_it(self):
@@ -285,6 +300,100 @@ class Layout(unittest.TestCase):
         self.assertIn(', letters 0x0\n', full)
         self.assertIn('    . btn_visible VC16 0:0\n', full)
         self.assertIn('    . btn_visible VC16 0:255\n', full)
+
+    def test_command(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d, 'layout.arc'), Path(d, 'out.arc')
+            a.write_bytes(self.game)
+            ml.main(['online', str(a), str(b), '--event'])
+            self.assertEqual(contents(b.read_bytes()), self.after)
+
+
+class Instead(unittest.TestCase):
+    """In the place of Background Matchmaking."""
+    @classmethod
+    def setUpClass(cls):
+        cls.game, cls.said = arc_with(), []
+        cls.before, cls.after = contents(cls.game), contents(ml.add_online(cls.game, cls.said.append))
+
+    def panes(self, files, name):
+        return {p[2]: p for p in probe.read_layout(files[f'blyt/{name}.bflyt'], True)['panes']}
+
+    def test_the_games_own_stay(self):
+        """Of what there was: the screen has one pane more and one unseen, the list and the pictures have ours after theirs."""
+        self.assertEqual({n for n in self.before if self.after[n] != self.before[n]}, {'blyt/online_melee.bflyt', 'info/layout.info', mb.TEXTURES})
+        self.assertEqual({n for n in self.after if n not in self.before},
+                         {'blyt/osmash_btn_online.bflyt', 'anim/online_melee_preview_select_osmash.bflan', *(f'anim/osmash_btn_online_{a}.bflan' for a in BACK_ANIMS)})
+        old, new = (mb.textures(f[mb.TEXTURES]) for f in (self.before, self.after))
+        self.assertEqual(list(new), list(old) + ['osmash_icon_online_off^s', 'osmash_icon_online_on^t', ml.ONLINE_PICTURE])
+        for name, (*form, at, size) in old.items():
+            self.assertEqual((list(new[name][:5]), self.after[mb.TEXTURES][new[name][5]:][:size]), (form, self.before[mb.TEXTURES][at:at + size]))
+        now, info = self.after['info/layout.info'].split(b'\0'), self.before['info/layout.info'].split(b'\0')
+        at = now.index(b'osmash_btn_online')
+        self.assertEqual(now[at - 1:at + 4], [b'', b'osmash_btn_online', *(a.encode() for a in BACK_ANIMS), b''])
+        del now[at:at + 4]
+        now.remove(b'select_osmash')
+        self.assertEqual(now, info)
+        self.assertEqual(self.said, [])
+
+    def test_the_screen(self):
+        a, b = (ml.Layout(f['blyt/online_melee.bflyt']) for f in (self.before, self.after))
+        at = b.pane(ml.ONLINE_PANE)[0]
+        ours, theirs, was = b.secs[at], bytearray(b.secs[at - 1]), a.secs[a.pane('set_parts_btn_02')[0]]
+        self.assertEqual((theirs[8] & 1, was[8] & 1), (0, 1))
+        theirs[8] |= 1
+        self.assertEqual(theirs, was)               # (one bit of it)
+        self.assertEqual(ours[36:0x60], was[36:0x60])
+        self.assertEqual((ours[8:12], ml.part_uses(ours), ml.part_uses(was)), (was[8:12], 'osmash_btn_online', BACK))
+        panes = self.panes(self.after, 'online_melee')
+        self.assertEqual({n for n, p in panes.items() if not p[9]}, {'set_parts_btn_02'})   # (the event's: the script's to show or hide)
+        names = [n for n, _l in SCREEN]
+        self.assertIn(f'group selector_0: {" ".join(names[:3])} {ml.ONLINE_PANE} {names[3]}', probe.read_layout(self.after['blyt/online_melee.bflyt'], True)['told'])
+
+    def test_the_button(self):
+        """Its own look, picked and not, byte for byte; without the Elite Smash sign, the help sign, other words and other pieces of an icon."""
+        for a in BACK_ANIMS:
+            self.assertEqual(self.after[f'anim/osmash_btn_online_{a}.bflan'], self.before[f'anim/{BACK}_{a}.bflan'])
+        was, now = self.panes(self.before, BACK), self.panes(self.after, 'osmash_btn_online')
+        self.assertEqual([p[:9] for p in now.values()], [p[:9] for p in was.values()])
+        self.assertEqual({n for n, p in now.items() if not p[9]}, {'set_parts_vip', 'set_pats_btn_key_help', 'txt_more', 'icon_sub'})
+        self.assertEqual([now[n][10] for n in ('icon_off', 'icon_on')], ['= osmash_icon_online_off^s', '= osmash_icon_online_on^t'])
+        told = probe.read_layout(self.after['blyt/osmash_btn_online.bflyt'], True)['told']
+        for line in ('txt_on text mnu_osm_private_room', 'txt_off text mnu_osm_private_room'):
+            self.assertIn(line, told)
+        self.assertEqual(*(ml.Layout(f[n]).materials() for f, n in ((self.before, f'blyt/{BACK}.bflyt'), (self.after, 'blyt/osmash_btn_online.bflyt'))))
+
+    def test_the_picture(self):
+        """The preview is the one of the event's place, with the runtime's sign 18."""
+        other = contents(ml.add_online(self.game, place='event'))
+        self.assertEqual(self.after['anim/online_melee_preview_select_osmash.bflan'], other['anim/online_melee_preview_select_osmash.bflan'])
+        got = [f[mb.TEXTURES][at:at + size] for f in (self.after, other) for at, size in (mb.textures(f[mb.TEXTURES])[ml.ONLINE_PICTURE][5:],)]
+        self.assertEqual((got[0], got[0][:16]), (got[1], mb.sign(18)))
+
+    def test_with_the_row_in_either_order(self):
+        both = contents(ml.add_online(ml.add_row(self.game)))
+        for name in set(self.after) - set(self.before) | {'blyt/online_melee.bflyt'}:
+            self.assertEqual(both[name], self.after[name], name)
+        self.assertEqual(set(contents(ml.add_row(ml.add_online(self.game)))), set(both))
+
+    def test_refused(self):
+        def other(name, a, b):
+            return lambda f: f.update({name: f[name].replace(a, b)})
+
+        def moves(files):
+            files['anim/online_melee_in.bflan'] = bflan('in', ['selector_0'], [('set_parts_btn_02', [tag(b'FLVC', [target(16, 2, 255.0)])])])
+
+        def gives(files):
+            files['blyt/online_melee.bflyt'] = bflyt('online_melee', pane(b'pan1', 'RootPane'), IN, row.given('set_parts_btn_02', BACK, [('icon_off', 0, [WHITE] * 4)]), OUT, group('selector_0', ['set_parts_btn_02']))
+        back = f'blyt/{BACK}.bflyt'
+        for change, word in ((lambda f: f.pop(back), BACK), (other('blyt/online_melee.bflyt', b'set_parts_btn_02', b'set_parts_btn_22'), 'set_parts_btn_02'),
+                             (other(back, b'_icon_on', b'_ikon_on'), 'two icons'), (other(back, b'txt_off\0', b'txt_oof\0'), 'txt_off'),
+                             (other(back, BACK_LABEL.encode(), b'mnu_short\0'.ljust(len(BACK_LABEL), b'\0')), 'no room for the name'),
+                             (lambda f: f.update({'blyt/online_melee.bflyt': ungrouped()}), 'no group of buttons'),
+                             (moves, 'the animation in moves set_parts_btn_02'), (gives, 'gives set_parts_btn_02 its name or icon')):
+            with self.subTest(word=word), self.assertRaises(ml.Error) as e:
+                ml.add_online(arc_with(change))
+            self.assertIn(word, str(e.exception))
 
     def test_command(self):
         with tempfile.TemporaryDirectory() as d:
@@ -329,12 +438,17 @@ function M.initialize(self)
   self.layout_view = view('main_menu')
   self.selector, self.selector_parts = selector, 'set_menu_online_melee'
   self.button_table, self.footer_table, self.preview_table = {}, {}, {layout_view = self.layout_view:get_parts('set_menu_preview_on_m')}
+  self.selector_initial_id = button.ONLINE_MELEE_ANYONE
+  self.howto_table = {[button.ONLINE_MELEE_ANYONE] = {id = 'HOW_ANYONE'}, [button.ONLINE_MELEE_PARALLEL] = {id = 'HOW_PARALLEL'}}
 ''' + ''.join(f'''  self.button_table[button.ONLINE_MELEE_{n}] = {{parts = 'set_parts_btn_0{p}', sequence = 'SEQ_{n}'}}
   self.footer_table[button.ONLINE_MELEE_{n}] = {{label = 'help_{n}'}}
   self.preview_table[button.ONLINE_MELEE_{n}] = {{tag = 'select_{n}'}}
 ''' for n, p, _i in KINDS) + '''  return 'made'
 end
 function M.setup_selector(self, more)
+  for _, id in ipairs({button.ONLINE_MELEE_ANYONE, button.ONLINE_MELEE_PARALLEL}) do   -- (the Elite Smash sign)
+    common.play_animation_random(self.layout_view:get_parts(self.selector_parts):get_parts(self.button_table[id].parts):get_parts('set_parts_vip'), 'show', true)
+  end
   local on = prg_func.is_enable_online_convention()
   local id = button.ONLINE_MELEE_CONVENTION
   common.play_animation(self.layout_view:get_parts(self.selector_parts):get_parts(self.button_table[id].parts), on and 'show' or 'hide')
@@ -364,7 +478,7 @@ function button.add_id(t, parent, name, n)   -- (as the game's: the number goes 
   tell('add_id', name, n, math.type(n))
 end
 prg_func = {is_enable_online_convention = function() return event end}
-common = {play_animation = function(v, a) tell('play', v.name, a) end, wait = function(n) tell('wait', n) end,
+common = {play_animation_random = function(v, a) tell('random', v.name, a) end, play_animation = function(v, a) tell('play', v.name, a) end, wait = function(n) tell('wait', n) end,
           show_eshop = function(id) tell('show_eshop', id) end}
 selector = {get_button = function(_, id)
   return {set_selectable = function(_, v) tell('selectable', id, v) end, set_decidable = function(_, v) tell('decidable', id, v) end}
@@ -377,9 +491,10 @@ for id in pairs(layer.button_table) do ids[#ids + 1] = id end
 table.sort(ids)
 for _, id in ipairs(ids) do
   local b = layer.button_table[id]
-  tell('button', id, b.parts, b.sequence, layer.footer_table[id].label, layer.preview_table[id].tag)
+  tell('button', id, b.parts, b.sequence, layer.footer_table[id].label, layer.preview_table[id].tag, layer.howto_table[id] and layer.howto_table[id].id)
   if b.func_decide then b.func_decide(layer, b.func_arg) end
 end
+tell('first', layer.selector_initial_id)
 for k in pairs(_G) do if k:find('smash') then tell('global', k) end end
 print(table.concat(out, '\\n'))
 '''
@@ -394,10 +509,12 @@ def compiled(source):
 
 @unittest.skipUnless(shutil.which('lua5.3') and shutil.which('luac5.3'), 'lua5.3 is not installed')
 class Script(unittest.TestCase):
+    PLACE, ARGS = 'event', ['--event']
+
     @classmethod
     def setUpClass(cls):
         cls.game = compiled(SOURCE)
-        cls.joined = ml.join_online(cls.game)
+        cls.joined = ml.join_online(cls.game, cls.PLACE)
 
     def flow(self, data, event, missing=''):
         with tempfile.TemporaryDirectory() as d:
@@ -413,10 +530,10 @@ class Script(unittest.TestCase):
         for event, look, able in ((False, 'show', 'true'), (True, 'hide', 'false')):
             before, after = self.flow(self.game, event), self.flow(self.joined, event)
             ours = ['add_id OSMASH 5 integer', f'play main_menu/set_menu_online_melee/set_parts_btn_osmash {look}', f'selectable {0x050105} {able}',
-                    f'decidable {0x050105} {able}', f'button {0x050105} set_parts_btn_osmash nil mnu_osm_help_online select_osmash', 'wait 1', 'show_eshop nil']
+                    f'decidable {0x050105} {able}', f'button {0x050105} set_parts_btn_osmash nil mnu_osm_help_online select_osmash nil', 'wait 1', 'show_eshop nil']
             self.assertEqual([line for line in after if line not in before], ours)
             self.assertEqual([line for line in after if line not in ours], before)
-            self.assertLess(after.index(before[-len(KINDS) - 2]), after.index(ours[1]))   # (after the game's own set-up)
+            self.assertLess(max(i for i, line in enumerate(after) if line in before and line.startswith('decidable')), after.index(ours[1]))   # (after the game's own set-up)
             self.assertIn('setup more', after)
             self.assertIn('initialize made', after)
 
@@ -426,13 +543,14 @@ class Script(unittest.TestCase):
                 self.assertEqual(self.flow(self.joined, False, missing), self.flow(self.game, False, missing))
             else:                               # (the original stops there by itself: ours must not before it)
                 source = SOURCE.replace("  common.play_animation(self", "  if false then common.play_animation(self").replace("or 'hide')\n", "or 'hide') end\n")
+                source = source.replace("common.play_animation_random(self", "if false then common.play_animation_random(self").replace("'show', true)\n", "'show', true) end\n")
                 game = compiled(source)
-                self.assertEqual(self.flow(ml.join_online(game), False, missing), self.flow(game, False, missing))
+                self.assertEqual(self.flow(ml.join_online(game, self.PLACE), False, missing), self.flow(game, False, missing))
 
     def test_as_the_compiler_reads_it(self):
         with tempfile.TemporaryDirectory() as d:
             Path(d, 'main_menu_layer_online_melee.lc').write_bytes(self.game)
-            ml.main(['join', os.path.join(d, 'main_menu_layer_online_melee.lc'), os.path.join(d, 'b.lc')])
+            ml.main(['join', os.path.join(d, 'main_menu_layer_online_melee.lc'), os.path.join(d, 'b.lc'), *self.ARGS])
             self.assertEqual(Path(d, 'b.lc').read_bytes(), self.joined)
             subprocess.run(['luac5.3', '-p', '-l', '-l', os.path.join(d, 'b.lc')], check=True, stdout=subprocess.DEVNULL)
         for f in ml.read_script(self.joined).functions[1:]:
@@ -441,11 +559,35 @@ class Script(unittest.TestCase):
                 if i & 63 == ml.JMP:
                     self.assertLess(at + 1 + (i >> 14) - 131071, len(f.code))
 
+    REFUSED = (('is_enable_online_convention', 'is_event'), ('ONLINE_MELEE_CONVENTION', 'ONLINE_MELEE_ROOM'))
+
     def test_refused(self):
-        for a, b in (('is_enable_online_convention', 'is_event'), ('ONLINE_MELEE_CONVENTION', 'ONLINE_MELEE_ROOM')):
+        for a, b in self.REFUSED:
             with self.assertRaises(ml.Error) as e:
-                ml.join_online(compiled(SOURCE.replace(a, b)))
+                ml.join_online(compiled(SOURCE.replace(a, b)), self.PLACE)
             self.assertIn('does not name ' + a, str(e.exception))
+
+
+class InsteadScript(Script):
+    """In the place of Background Matchmaking (the layout without ours, the compiler's reading and what is refused: as above)."""
+    PLACE, ARGS = 'background', []
+    REFUSED = (('ONLINE_MELEE_PARALLEL', 'ONLINE_MELEE_ROOM'), ('howto_table', 'how_table'))
+
+    def test_one_more_button(self):
+        """None more: the third is ours, by the number it had. The game's part and its sequence are in no table, so the selector is given
+        neither and a decision of that number, however it comes, asks for the shop. The event's button is as the game has it."""
+        third = 0x030105
+        for event in (False, True):
+            before, after = self.flow(self.game, event), self.flow(self.joined, event)
+            theirs = [f'button {third} set_parts_btn_02 SEQ_PARALLEL help_PARALLEL select_PARALLEL HOW_PARALLEL']
+            ours = [f'button {third} set_parts_btn_osmash nil mnu_osm_help_online select_osmash nil', 'wait 1', 'show_eshop nil']
+            vip = 'random main_menu/set_menu_online_melee/{}/set_parts_vip show'
+            at = before.index(theirs[0])
+            want = [vip.format('set_parts_btn_osmash') if line == vip.format('set_parts_btn_02') else line for line in before[:at] + ours + before[at + 1:]]
+            self.assertEqual(after, want)
+            self.assertFalse([line for line in after if 'set_parts_btn_02' in line or 'PARALLEL' in line and not line.startswith('add_id')])
+            self.assertIn(f'play main_menu/set_menu_online_melee/set_parts_btn_03 {"show" if event else "hide"}', after)
+            self.assertIn(f'first {0x010105}', after)
 
 
 @unittest.skipUnless(shutil.which('luac5.3'), 'luac5.3 is not installed')
@@ -465,14 +607,14 @@ class Starts(tmb.StartsCase):
         f = self.root / 'mods' / mods.MENU_BUTTON / path
         return f.read_bytes() if f.exists() else None
 
-    def assert_given(self, arcropolis, row_there, online_there, layout=None):
+    def assert_given(self, arcropolis, row_there, online_there, layout=None, place='background'):
         """What the game gets: the row's files or its own, the button's in Online > Smash or its own, and what is said of it."""
         want = mb.make_layout(layout or self.layout, True)
         want = ml.add_row(want) if row_there else want
-        want = ml.add_online(want) if online_there else want
+        want = ml.add_online(want, place=place) if online_there else want
         self.assertEqual(contents(self.gives(arcropolis, mb.LAYOUT)), contents(want))
         ours = {ml.SCRIPT: (row_there, self.top, ml.join(self.top, '1')), ml.OTHER_SCRIPT: (row_there, self.other, ml.join_other(self.other)),
-                ml.ONLINE_SCRIPT: (online_there, self.online, ml.join_online(self.online))}
+                ml.ONLINE_SCRIPT: (online_there, self.online, ml.join_online(self.online, place))}
         for path, (there, theirs, joined) in ours.items():
             self.assertEqual(self.gives(arcropolis, path), joined if there else None if arcropolis else theirs, path)
         patch = mb.text_patch(tuple(dict((ml.TEXTS if row_there else ()) + (ml.ONLINE_TEXTS if online_there else ())).items()))
@@ -483,6 +625,10 @@ class Starts(tmb.StartsCase):
         said = [line for line in self.said if "main menu's Online > Smash:" in line]
         self.assertEqual(len(said), 1, self.said)
         self.assertIn('"Private room" is made' if online_there else 'stays as it is (SSBU_MENU_LEVEL: ', said[0])
+        if online_there:
+            self.assertIn("in the place of the game's Background Matchmaking" if place == 'background' else "for the place of the game's event button", said[0])
+        less = [line for line in self.said if "OpenSmash's button in Online > Smash: it lies in the place of the game's event button" in line]
+        self.assertEqual(len(less), online_there and place == 'event', self.said)
         self.assertEqual(any('own row: it opens with' in line for line in self.said), row_there, self.said)
         return said[0]
 
@@ -511,24 +657,56 @@ class Starts(tmb.StartsCase):
                 self.start('apply', True, '1')
             self.assertTrue(any('made again' in line for line in self.said), self.said)
 
+    def test_in_the_events_place(self):
+        """Background Matchmaking's button, or the script's entry for it, not as known: ours where the event's lies, said why, on both routes."""
+        layout = arc_with(lambda f: f.pop(f'blyt/{BACK}.bflyt'))
+        self.mod('Theme', {mb.LAYOUT: layout})
+        for arcropolis in (False, True):
+            if arcropolis:
+                self.arcropolis()
+            for _ in range(2):                  # (made, then kept)
+                self.start('apply', True, '1')
+                self.assert_given(arcropolis, True, True, layout, 'event')
+                self.assertTrue(any(f'Background Matchmaking stays (the layout archive has no blyt/{BACK}.bflyt)' in line for line in self.said), self.said)
+        (self.root / 'skyline/plugins/libarcropolis.nro').unlink()
+        shutil.rmtree(self.root / 'mods' / 'Theme')
+        real = ml.join_online
+
+        def join(data, place='background'):
+            if place == 'background':
+                raise ml.Error('no such entry')
+            return real(data, place)
+        with mock.patch.object(ml, 'join_online', join):
+            self.start('apply', True, '1')
+            self.assert_given(False, True, True, place='event')
+            self.assertTrue(any('Background Matchmaking stays (no such entry)' in line for line in self.said), self.said)
+
+    def test_only_in_backgrounds_place(self):
+        """The event's layout or script is not needed for it."""
+        layout = arc_with(lambda f: f.pop(f'blyt/{EVENT}.bflyt'))
+        self.mod('Theme', {mb.LAYOUT: layout})
+        self.start('apply', True, '1')
+        self.assert_given(False, True, True, layout)
+
     def test_what_is_less_is_told_at_every_start(self):
-        layout = arc_with(lambda f: f.pop(f'blyt/{ml.ONLINE_LIKE}.bflyt'))
+        layout = arc_with(lambda f: [f.pop(f'blyt/{n}.bflyt') for n in (ml.ONLINE_LIKE, BACK)])
         self.mod('Theme', {mb.LAYOUT: layout})
         for _ in range(2):                      # (made, then kept)
             self.start('apply', True, '1')
-            self.assert_given(False, True, True, layout)
+            self.assert_given(False, True, True, layout, 'event')
             self.assertEqual(sum("OpenSmash's button in Online > Smash: it keeps the event's red (" in line for line in self.said), 1, self.said)
         shutil.rmtree(self.root / 'mods' / 'Theme')
         self.start('apply', True, '1')
         self.assertFalse(any("OpenSmash's button in" in line for line in self.said), self.said)
 
     def test_the_row_without_the_button_in_online(self):
-        """A layout without the event's button, a mod's own script (HDR has one) and a script this does not know."""
-        layout = arc_with(lambda f: f.pop(f'blyt/{EVENT}.bflyt'))
+        """A layout without the two buttons, a mod's own script (HDR has one) and a script this does not know."""
+        layout = arc_with(lambda f: [f.pop(f'blyt/{n}.bflyt') for n in (EVENT, BACK)])
         self.mod('Theme', {mb.LAYOUT: layout})
         for _ in range(2):
             self.start('apply', True, '1')
-            self.assertIn(f'has no blyt/{EVENT}', self.assert_given(False, True, False, layout))
+            said = self.assert_given(False, True, False, layout)
+            self.assertTrue(f'has no blyt/{BACK}' in said and f'nor for the event button\'s place: the layout archive has no blyt/{EVENT}' in said, said)
         shutil.rmtree(self.root / 'mods' / 'Theme')
         self.mod('Other', {ml.ONLINE_SCRIPT: b'a script of its own'})
         self.start('apply', True, '1')

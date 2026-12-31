@@ -4,9 +4,9 @@ the row itself in the menu's layout.
 
 Usage:
   menu_level.py join <main_menu_layer_top.lc | main_menu_layer_other.lc> <out.lc> [--control | --row]
-  menu_level.py join <main_menu_layer_online_melee.lc> <out.lc>
+  menu_level.py join <main_menu_layer_online_melee.lc> <out.lc> [--event]
   menu_level.py row <layout.arc> <out.arc> [--no-pictures]           what tools/mods.py does under SSBU_MENU_LEVEL
-  menu_level.py online <layout.arc> <out.arc>
+  menu_level.py online <layout.arc> <out.arc> [--event]
   menu_level.py join <main_menu_layer_replay.lc> <out.lc>
   menu_level.py vault <the replay window's layout.arc> <out.arc>
   menu_level.py join <option_top.lc> <out.lc>
@@ -74,10 +74,30 @@ copy of it in a colour of our own (own_colour), and so are the tile's icon, its 
 frame, a picture that is orange in itself: ours is that picture in our hue. So the tile, the zoom and the row are one colour, and
 Online keeps its orange. Where that can't be made the shop's orange stays, and why is said.
 
-Online > Smash has a fourth button, for the game's official events, which its script hides while none is on. Our button lies in
-that place and shows only then; it opens the page of our Online entry (ONLINE_ENTRY). It is a copy of the event's button in
-the same layout (add_online), in the brown of the screen's other buttons and not the event's red, and one more entry in the tables of
-that screen's own script (join_online):
+Online > Smash has our button "Private room" in the place of the game's Background Matchmaking; it opens the page of our Online entry
+(ONLINE_ENTRY). It is a copy of that button's own layout (add_online), so it has its size, its look and what it does when it is picked.
+The game's pane stays, not seen. In the script (join_online) ours takes the game's entry itself, its number too:
+
+    layer.initialize = function(self, ...)
+      local result = initialize(self, ...)
+      local screen = self.layout_view:get_parts(self.selector_parts)
+      if screen and screen:get_parts("set_parts_btn_osmash") then
+        local id = button.ONLINE_MELEE_PARALLEL
+        self.button_table[id] = {parts = "set_parts_btn_osmash", func_decide = ...}   -- (as the row's)
+        ...                                                              -- (footer_table, preview_table)
+        self.howto_table[id] = nil                                       -- (the game's page there is on background matchmaking)
+      end
+      return result
+    end
+
+So the selector is never told of the game's button, which can then be neither picked nor decided, and the sequence that starts its
+search is in no table any more. Hiding it by calls, as the script does with its event button, would leave both: that needs an animation
+`hide`, which only the event's layout is known to have. The order of the buttons, the one the screen opens on and the event's button
+are the game's.
+
+Where that can't be made, our button lies in the place of the screen's fourth, for the game's official events, which its script hides
+while none is on; ours shows only then. It is a copy of the event's button, in the brown of the screen's other buttons and not the
+event's red, and one more entry in the tables:
 
     layer.initialize = function(self, ...)
       local result = initialize(self, ...)
@@ -189,7 +209,7 @@ VAULT_SCRIPT = "ui/script/menu/main/main_menu_layer_replay.lc"
 VAULT_LAYOUT = "ui/layout/menu/colle_popup/colle_popup/layout.arc"
 LEVELS = ("control", "row", "text", "alone", "plate", "1")   # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
 ROWS = LEVELS[2:]                               # (those with a row of our own)
-VERSION = 8                                     # (tools/mods.py makes the files again when this changes)
+VERSION = 9                                     # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
 
 # OpenSmash's entries in the row, in their order: the button's name in the game's script (which slot it is), its pane there,
@@ -213,15 +233,21 @@ OTHER_NAMES = ("initialize", "update_state_in", "button", "layout_view", "get_pa
     + SWAPPED + tuple(e[0] for e in ENTRIES)
 
 # Our button in Online > Smash. Its name is that of the page behind it (OpenSmash.Avalonia/Visuals/PlayRoom.cs), its help line the
-# Online entry's. The sign is the runtime's too (runtime/hle_door.h door_places), which knows the entry by it.
+# Online entry's. The sign is the runtime's too (runtime/hle_door.h door_places), which knows the entry by it. ONLINE_PLACES: whose place
+# it takes, the first that can be made (Background Matchmaking's, or the event button's).
 ONLINE_SIGN, ONLINE_ENTRY = 18, 5
 ONLINE_NAME, ONLINE_HELP = "mnu_osm_private_room", f"mnu_osm_help_{ENTRIES[ONLINE_ENTRY - 1][4]}"
 ONLINE_TEXTS = ((ONLINE_NAME, "Private room"), (ONLINE_HELP, ENTRIES[ONLINE_ENTRY - 1][6]))
 ONLINE_PANE, ONLINE_TAG, ONLINE_BUTTON_ID = "set_parts_btn_osmash", "select_osmash", "ONLINE_MELEE_OSMASH"
-ONLINE_ID = 5                                   # (the button's number in that screen: the game's own are 1 to 4)
-ONLINE_NAMES = ("initialize", "setup_selector", "button", "add_id", "ONLINE_MELEE", "ONLINE_MELEE_CONVENTION", "button_table", "footer_table",
-                "preview_table", "label", "tag", "parts", "layout_view", "get_parts", "selector_parts", "selector", "get_button",
-                "set_selectable", "set_decidable", "prg_func", "is_enable_online_convention", "common", "play_animation", "show", "hide")
+ONLINE_PLACES = ("background", "event")
+BACKGROUND_PANE, BACKGROUND_ID = "set_parts_btn_02", "ONLINE_MELEE_PARALLEL"
+ONLINE_ID = 5                                   # (the button's number in the event's place: the game's own are 1 to 4)
+ONLINE_TABLES = ("initialize", "button", "button_table", "footer_table", "preview_table", "label", "tag", "parts", "layout_view", "get_parts",
+                 "selector_parts")
+ONLINE_NAMES = {"background": ONLINE_TABLES + (BACKGROUND_ID, BACKGROUND_PANE, "howto_table"),
+                "event": ONLINE_TABLES + ("setup_selector", "add_id", "ONLINE_MELEE", "ONLINE_MELEE_CONVENTION", "selector", "get_button",
+                                          "set_selectable", "set_decidable", "prg_func", "is_enable_online_convention", "common",
+                                          "play_animation", "show", "hide")}
 
 # Our button in Vault > Replays: "Replays" alone would be one more of the game's own there (Replay Data, Videos, Edit Video), so it says
 # whose they are. The help line is the Replays entry's. The label's name goes into the place of mnu_replay_movie_edit, no longer.
@@ -579,8 +605,9 @@ def pick_the_row(original, sizes):
 
 def one_more_button(through, parent, number, button_id, entries, original, sizes):
     """The `initialize` of a layer of the game's: our button in its tables, when the layout has it. through: how its pane is reached from
-    self.layout_view, by name (None: by self.selector_parts); parent, number, button_id: the button's name and number there;
-    entries: (table, field, value). The buttons ours are made after have no help pages, or are not asked for them (howto_table)."""
+    self.layout_view, by name (None: by self.selector_parts); parent, number, button_id: the button's name and number there; number None:
+    ours takes the entry the game has for button_id, and its help page goes; entries: (table, field, value). The other buttons ours are
+    made after have no help pages, or are not asked for them (howto_table)."""
     w = Writer()
     w.call_theirs()
     skips = []
@@ -596,10 +623,11 @@ def one_more_button(through, parent, number, button_id, entries, original, sizes
         skips.append(len(w.code))
         w.code.append(0)
     w(GETTABUP, 2, 1, w.k("button"))
-    w(SELF, 3, 2, w.k("add_id"))
-    for at, value in ((5, parent), (6, "OSMASH"), (7, number)):
-        w.code.append(wide(LOADK, at, w.k(value) & ~K))
-    w(CALL, 3, 5, 1)
+    if number is not None:
+        w(SELF, 3, 2, w.k("add_id"))
+        for at, value in ((5, parent), (6, "OSMASH"), (7, number)):
+            w.code.append(wide(LOADK, at, w.k(value) & ~K))
+        w(CALL, 3, 5, 1)
     w(GETTABLE, 2, 2, w.k(button_id))           # (2: our button's number; 3: a table of the screen's; 4: our entry in it)
     for table, field, value in entries:
         w(GETTABLE, 3, 0, w.k(table))
@@ -609,15 +637,20 @@ def one_more_button(through, parent, number, button_id, entries, original, sizes
             w.code.append(wide(CLOSURE, 5, 0))
             w(SETTABLE, 4, w.k("func_decide"), 5)
         w(SETTABLE, 3, 2, 4)
+    if number is None:
+        w(GETTABLE, 3, 0, w.k("howto_table"))
+        w(LOADNIL, 4)
+        w(SETTABLE, 3, 2, 4)
     for at in skips:
         w.code[at] = jump(len(w.code) - at - 1)
     w.give()
     return w.dump(1, 8, sizes, theirs_and_globals(original), [ask_for_the_shop(sizes)])
 
 
-def online_initialize(original, sizes):
-    """The Online > Smash layer's `initialize`."""
-    return one_more_button((None, ONLINE_PANE), "ONLINE_MELEE", ONLINE_ID, ONLINE_BUTTON_ID, (
+def online_initialize(place, original, sizes):
+    """The Online > Smash layer's `initialize`, for our button in `place` (ONLINE_PLACES)."""
+    number, button_id = (None, BACKGROUND_ID) if place == "background" else (ONLINE_ID, ONLINE_BUTTON_ID)
+    return one_more_button((None, ONLINE_PANE), "ONLINE_MELEE", number, button_id, (
         ("button_table", "parts", ONLINE_PANE), ("footer_table", "label", ONLINE_HELP), ("preview_table", "tag", ONLINE_TAG)), original, sizes)
 
 
@@ -656,8 +689,8 @@ def vault_setup(original, sizes):
 
 
 def online_setup(original, sizes):
-    """The Online > Smash layer's `setup_selector`: the event's button and ours lie in one place, so while the game has an event
-    ours is hidden and can't be picked, by the calls the game has for its own."""
+    """The Online > Smash layer's `setup_selector`, with ours in the event's place: the two lie in one place, so while the game has an
+    event ours is hidden and can't be picked, by the calls the game has for its own."""
     w = Writer()
     w.call_theirs()
     w(GETTABUP, 2, 1, w.k("button"))
@@ -928,9 +961,10 @@ def join_other(data):
     return join_with(data, OTHER_NAMES, [("initialize", our_row), ("update_state_in", pick_the_row)])
 
 
-def join_online(data):
-    """The Online > Smash layer's script, with OpenSmash's button in it (1)."""
-    return join_with(data, ONLINE_NAMES, [("initialize", online_initialize), ("setup_selector", online_setup)])
+def join_online(data, place=ONLINE_PLACES[0]):
+    """The Online > Smash layer's script, with OpenSmash's button in `place` (1). It goes with add_online's layout for the same place."""
+    ours = [("initialize", lambda *a: online_initialize(place, *a))]
+    return join_with(data, ONLINE_NAMES[place], ours + [("setup_selector", online_setup)] * (place == "event"))
 
 
 def join_vault(data):
@@ -2053,46 +2087,89 @@ def in_the_look_of(f, like, own, b):
     return b, looks
 
 
-def add_online(arc, tell=lambda text: None):
-    """The main menu's layout archive with our button in Online > Smash, in the place of the event's (join_online shows one of the
-    two). Every pane, picture and animation of the game's stays as it is: ours are copies beside them. tell: takes a
-    line for the log on what of ours is less than it should be. Error: what is not as this knows it."""
-    f, new = Files(arc), []
-    textures = bytearray(f.get(mb.TEXTURES))
-    b, anims = f.layout(EVENT_BUTTON), f.anims(EVENT_BUTTON)
-    if not {"show", "hide"} <= set(anims):
-        raise Error(f"the layout {EVENT_BUTTON} does not have the animations show and hide")
-    b.rename(EVENT_BUTTON, ONLINE_BUTTON)
+def part_uses(part):
+    return cstr(part, 0x60 + 0x28 * struct.unpack_from("<I", part, 0x54)[0])
+
+
+def background_button(f, screen):
+    """The layout Background Matchmaking's button uses. Error: something of the screen's would show that button again, move it without
+    ours, or give ours the game's name or icon."""
+    part = screen.secs[screen.pane(BACKGROUND_PANE)[0]]
+    if {name for name, at in given_to(part).items() if at} & {"txt_on", "txt_off", "icon_on", "icon_off"}:
+        raise Error(f"the screen gives {BACKGROUND_PANE} its name or icon")
+    for anim in f.anims(ONLINE_SCREEN):
+        if anim_contents(f.anim(ONLINE_SCREEN, anim), BACKGROUND_PANE):
+            raise Error(f"the animation {anim} moves {BACKGROUND_PANE}")
+    return part_uses(part)
+
+
+def background_alone(b):
+    """The copy `b` of Background Matchmaking's button without what is that button's alone. What it is put together of is not known in full
+    (no file read so far tells it), so what may be there is looked for, and a name or an icon that is not as in the screen's other buttons
+    stops it (add_online)."""
+    names, bodies = b.names(b"txl1"), b.materials()
+    for s in b.secs:
+        name, kind = pane_name(s), bytes(s[:4])
+        if kind == b"prt1":
+            # (The Elite Smash sign: the script shows it on this button too, by this name, so it stays and is not seen. "Y Help": there is none.)
+            gone = name == "set_parts_vip" or part_uses(s).startswith("com_btn_keyhelp")
+        elif kind == b"pic1":                   # (a piece of the game's icon beside the two that are ours)
+            body = bodies[struct.unpack_from("<H", s, MATERIAL)[0]]
+            place = picture_place(body, b.version)
+            shown = names[struct.unpack_from("<H", body, place)[0]] if place is not None else ""
+            gone = "_icon" in shown and "_icon_o" not in shown
+        else:
+            gone = kind == b"txt1" and name not in ("txt_on", "txt_off")
+        if gone:
+            b.hide(name)
+
+
+def add_online(arc, tell=lambda text: None, place=ONLINE_PLACES[0]):
+    """The main menu's layout archive with our button in Online > Smash, in `place` (ONLINE_PLACES): Background Matchmaking's, whose pane
+    is then not seen, or the event's (join_online shows one of the two). Every picture and animation of the game's stays as it is, and
+    every other pane: ours are copies beside them. tell: takes a line for the log on what of ours is less than it should be. Error: what
+    is not as this knows it."""
+    f, new, looks = Files(arc), [], {}
+    textures, screen = bytearray(f.get(mb.TEXTURES)), f.layout(ONLINE_SCREEN)
+    pane, like = (BACKGROUND_PANE, background_button(f, screen)) if place == "background" else (EVENT_PANE, EVENT_BUTTON)
+    b, anims = f.layout(like), f.anims(like)
+    if place == "event" and not {"show", "hide"} <= set(anims):
+        raise Error(f"the layout {like} does not have the animations show and hide")
+    b.rename(like, ONLINE_BUTTON)
     icons, names = {}, b.names(b"txl1")
     for name in names:
         if "_icon_o" in name:                   # (.._icon_off^s and .._icon_on^t, as in the row's buttons)
             icons[name] = f"osmash_icon_online_{name.partition('_icon_')[2]}"
             new.append((icons[name], name, mb.picture_like(textures, name, ONLINE_ENTRY)))
     if len(icons) != 2:
-        raise Error(f"the layout {EVENT_BUTTON} does not have two icons")
+        raise Error(f"the layout {like} does not have two icons")
+    if place == "background":
+        background_alone(b)
     b.set_names(b"txl1", [icons.get(name, name) for name in names])
-    for pane in ("txt_on", "txt_off"):
-        b.set_label(pane, ONLINE_NAME)
-    b.hide("event")                             # (the small sign that an event is on now)
-    # (A picture a little larger than the event's icon, right under it. That it is made for that icon's shape is a guess, by the
-    # sizes; the screen's other buttons have none, so ours is without it: a wrong shape would show, a missing one does not.)
-    b.hide("base_icon")
-    looks = {}
-    try:
-        b, looks = in_the_look_of(f, ONLINE_LIKE, EVENT_BUTTON, b)
-    except NOT_KNOWN as e:
-        tell(f"it keeps the event's red ({e})")
+    for text in ("txt_on", "txt_off"):
+        b.set_label(text, ONLINE_NAME)
+    if place == "event":
+        b.hide("event")                         # (the small sign that an event is on now)
+        # (A picture a little larger than the event's icon, right under it. That it is made for that icon's shape is a guess, by the
+        # sizes; the screen's other buttons have none, so ours is without it: a wrong shape would show, a missing one does not.)
+        b.hide("base_icon")
+        try:
+            b, looks = in_the_look_of(f, ONLINE_LIKE, like, b)
+        except NOT_KNOWN as e:
+            tell(f"it keeps the event's red ({e})")
     f.put(f"blyt/{ONLINE_BUTTON}.bflyt", b.write())
     for anim in anims:
-        f.put(f"anim/{ONLINE_BUTTON}_{anim}.bflan", looks.get(anim) or f.anim(EVENT_BUTTON, anim))
-    f.list_copy(EVENT_BUTTON, ONLINE_BUTTON, anims)
+        f.put(f"anim/{ONLINE_BUTTON}_{anim}.bflan", looks.get(anim) or f.anim(like, anim))
+    f.list_copy(like, ONLINE_BUTTON, anims)
 
-    screen = f.layout(ONLINE_SCREEN)
-    screen.copy_part(EVENT_PANE, ONLINE_PANE, EVENT_BUTTON, ONLINE_BUTTON, seen=True)
+    screen.copy_part(pane, ONLINE_PANE, like, ONLINE_BUTTON, seen=True)
     if not any(ONLINE_PANE in screen.group(s)[2] for s in screen.secs if s[:4] == b"grp1"):
-        raise Error(f"the pane {EVENT_PANE} is in no group of buttons")
+        raise Error(f"the pane {pane} is in no group of buttons")
+    if place == "background":
+        screen.hide(pane)
     f.put(f"blyt/{ONLINE_SCREEN}.bflyt", screen.write())
 
+    # (the preview is made after the event's in both places: that one was seen to be right in the real game)
     new.append((ONLINE_PICTURE, EVENT_PICTURE, shaped_preview(textures, EVENT_PICTURE, ONLINE_SEEN, ONLINE_SIGN, mb.strip, tell)))
     shows = anim_named(f.anim(ONLINE_PREVIEW, EVENT_TAG), EVENT_TAG, ONLINE_TAG)
     f.list_new_anim(ONLINE_PREVIEW, ONLINE_TAG)
@@ -2435,6 +2512,7 @@ def main(argv=None):
     j.add_argument("out")
     j.add_argument("--control", action="store_true", help="joined, but nothing changed")
     j.add_argument("--row", action="store_true", help="the button opens the game's own row")
+    j.add_argument("--event", action="store_true", help="Online > Smash: our button in the event button's place")
     r = sub.add_parser("row")
     r.add_argument("script", metavar="layout")
     r.add_argument("out")
@@ -2442,6 +2520,7 @@ def main(argv=None):
     o = sub.add_parser("online", help="our button in Online > Smash")
     o.add_argument("script", metavar="layout")
     o.add_argument("out")
+    o.add_argument("--event", action="store_true", help="in the event button's place, not Background Matchmaking's")
     v = sub.add_parser("vault", help="our button in Vault > Replays")
     v.add_argument("script", metavar="layout")
     v.add_argument("out")
@@ -2455,7 +2534,7 @@ def main(argv=None):
     if args.cmd == "row":
         made = add_row(data, not args.no_pictures)
     elif args.cmd == "online":
-        made = add_online(data)
+        made = add_online(data, place=ONLINE_PLACES[args.event])
     elif args.cmd == "vault":
         made = add_vault(data)
     elif args.cmd == "options":
@@ -2465,7 +2544,7 @@ def main(argv=None):
     elif os.path.basename(args.script) == os.path.basename(VAULT_SCRIPT):
         made = join_vault(data)
     elif os.path.basename(args.script) == os.path.basename(ONLINE_SCRIPT):
-        made = join_online(data)
+        made = join_online(data, ONLINE_PLACES[args.event])
     elif os.path.basename(args.script) == os.path.basename(OTHER_SCRIPT):
         made = join_other(data)
     else:
