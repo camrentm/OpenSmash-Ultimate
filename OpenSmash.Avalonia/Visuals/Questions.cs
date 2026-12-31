@@ -41,6 +41,9 @@ public sealed partial class ClassicSurface
         _hits.RemoveRange(hits, _hits.Count - hits);   // (nothing of a box that is going can be pressed)
     }
 
+    /// <summary>no box is left to fade: another picture takes its place at once</summary>
+    void DropQuestions() { _asked.Clear(); _askedLast = null; }
+
     // The question's own hits lie over a block that keeps the page from being pressed.
     void Ask(Graphics g, int W, int H, Question q)
     {

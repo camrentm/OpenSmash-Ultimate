@@ -28,7 +28,7 @@ public sealed partial class ClassicSurface : Control
     public bool StartingGame
     {
         get=>_startingGame;
-        set{if(value&&!_startingGame)StartBegins();if(!value&&!_behindGame)Covers=false;_startingGame=value;_loadOn=value||GameRunning||ModsRunning;_loadLabel=value?"Starting the game":OperationRunning?_operationLabel:GameRunning?"Game running":"Mod manager open";InvalidateVisual();}
+        set{if(value&&!_startingGame)StartBegins();if(!value&&!_behindGame)Covers=false;_startingGame=value;StartWaits=false;_loadOn=value||GameRunning||ModsRunning;_loadLabel=value?"Starting the game":OperationRunning?_operationLabel:GameRunning?"Game running":"Mod manager open";InvalidateVisual();}
     }
     public bool ModsRunning { get; set; }
     public bool OperationRunning { get; set; }
@@ -247,7 +247,7 @@ public sealed partial class ClassicSurface : Control
     public void Navigate(string view)
     {
         bool pads=view is "remap" or "sticks";if(pads)view="settings";   // (the controller screen is Settings > Controls: ControllerArtwork.cs)
-        CommitEdit();
+        CommitEdit();if(view==Hub&&_fromRow){LeaveForGame();return;}   // (the game's own row is the menu there: Hub.cs)
         if(view=="rooms")EnsureRooms();if(_view=="rooms"&&view!="rooms")PullRoomFields();   // (the room page's fields back into Settings > Online's rows: RoomsArtwork.cs)
         LeaveRemap(); // (ControllerArtwork.cs)
         if(_view=="play"&&view!="play"&&!IsInstaller)_playWas=_playOpen!=""?"play:open:"+PanelOf(_playOpen):PlayChoices.ElementAtOrDefault(_sel)??"";   // (coming back starts where one left)
@@ -267,7 +267,7 @@ public sealed partial class ClassicSurface : Control
         bool enteringSettings=view=="settings"&&_view!="settings";string leaving=_view;
         if(view=="setup") { bool opened=!IsInstaller&&Project?.IsBuilt==true;IsInstaller=true; _view="setup"; if(opened){(_gamePath,_keysPath,_fwPath)=("","","");LoadFolders();}else CheckFolders(); }   // (opened from the finished install: the files in use, not some that were chosen and left)
         else { IsInstaller=false; _view=view; if(view==ModsHome)MarketplaceAhead(); }   // (Marketplace.cs: Browse mods starts unseen)
-        _viewAt=Now;_lead=0;if(_keys)_hover="";   // (PadMenu.cs)
+        _viewAt=Now;_visit++;_lead=0;if(_keys)_hover="";   // (PadMenu.cs)
         if(view=="settings")LoadSettings();
         if(enteringSettings)_sel=SectionStart(_settingsTab);   // (the tab's first row, as the Windows launcher's: not the home menu's index - Settings is its third)
         if(enteringSettings&&_settingsOpen&&Array.FindIndex(GetVisibleSettings(),r=>r.Key==(leaving switch{"rooms"=>"online_mode","setup"=>_setupRow,_=>leaving})) is >=0 and var row)_sel=row;   // (back on the row that opened the page)
@@ -539,7 +539,7 @@ public sealed partial class ClassicSurface : Control
     {
         if(_board!=null&&id is not ("close" or "min" or "max")){Choose(id,ActivateBoard);return;}   // (PadBoard.cs)
         if(_folders!=null&&id is not ("close" or "min" or "max")){ActivateFolder(id);return;}   // (FolderBoard.cs)
-        if(StartingGame&&!HasPrompt&&id is not ("close" or "min" or "max" or "play:stop"))return;   // (what a start asks is answered)
+        if(StartingGame&&!HasPrompt&&(StartWaits||id!="play:stop")&&id is not ("close" or "min" or "max"))return;   // (what a start asks is answered)
         if(!HasPrompt&&_cant.ContainsKey(id)&&id!="act:install"){Refuse(Key.Right);return;}   // (CantUse.cs)
         Fired(id);Choose(id,CarryOut);   // (Feel.cs, MenuSounds.cs)
     }

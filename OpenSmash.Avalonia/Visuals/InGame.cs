@@ -20,7 +20,9 @@ public sealed partial class ClassicSurface
 
     // ---- open and closed
 
-    internal void OpenInGame(int w, int h, bool button, Func<IPadSource> pads)
+    /// <param name="by">what the game opened them with: 1 the main menu's button, 17 to 23 one of the game's own buttons, a tile of the menu
+    /// each (RowEntry), and Esc for everything else</param>
+    internal void OpenInGame(int w, int h, int by, Func<IPadSource> pads)
     {
         if (InGame || IsInstaller) return;
         // (its pictures lie on a card that draws nothing for a hidden window: here the processor paints them)
@@ -30,8 +32,10 @@ public sealed partial class ClassicSurface
         (_shutBefore, _behindGame, _startOn, _startAt) = (_behindGame, false, false, -9);
         DropMenuPads(); _gamePads = pads; _keysHeld.Clear();
         ReloadSettingsIfChanged();
-        // The main menu's button opens the menu of these pages. Esc opens what was open last, and the first time Settings.
-        if (button || _escOpens == Hub) OpenHub(); else if (_escOpens != "") Navigate(_escOpens);
+        // The main menu's button opens the menu of these pages, and a button of the game's own row the page itself. Esc opens what was open
+        // last, and the first time Settings.
+        _fromRow = false; int entry = RowEntry(by);
+        if (entry >= 0) OpenEntry(entry); else if (by == 1 || _escOpens == Hub) OpenHub(); else if (_escOpens != "") Navigate(_escOpens);
         _leaving?.Dispose(); _leaving = null;   // (what the launcher's window showed last has no place here)
         _keys = true; _hover = ""; _pressed = ""; _pointerAt = null;
         SizeForGame(); InvalidateVisual();
@@ -42,8 +46,8 @@ public sealed partial class ClassicSurface
     internal void CloseInGame()
     {
         if (!InGame) return;
-        CommitEdit(); DropSliders(); _board = null; _openDropdownKey = null; _keysHeld.Clear(); _pressed = _hover = "";
-        InGame = false; DropMenuPads(); _gamePads = null; GameWants.Clear();
+        CommitEdit(); LeaveRemap() /* (or Controls went on reading the pads under the game) */; DropSliders(); _board = null; _openDropdownKey = null; _keysHeld.Clear(); _pressed = _hover = "";
+        InGame = _fromRow = false; DropMenuPads(); _gamePads = null; GameWants.Clear();
         (_behindGame, _startOn, _startAt) = (_shutBefore, _shutBefore, -9);
         if (_cardBefore) WindowFrame.UseCard(true); if (_scenes.Count > 0) DropPictures();
         _frame?.Dispose(); _frame = null;
@@ -67,7 +71,16 @@ public sealed partial class ClassicSurface
 
     /// <summary>the starting screen, shut: this window takes the place of a game that ends to start again.
     /// Without the top bar, as the game has none, until this window is hidden behind the next one or the start is over</summary>
-    internal void CoverGame() { _behindGame = false; Covers = true; StartingGame = true; (_startOn, _startAt) = (true, -9); _startColor = PanelColor(HdrLaunch ? "hdr" : LaunchMode == "vanilla" ? "vanilla" : "mods"); }
+    internal void CoverGame() { _behindGame = false; Covers = true; StartingGame = true; StartWaits = true; (_startOn, _startAt) = (true, -9); _startColor = PanelColor(HdrLaunch ? "hdr" : LaunchMode == "vanilla" ? "vanilla" : "mods"); }
+
+    /// <summary>what was asked for ends the game: the question is gone at once, from the last picture that the game keeps as well, which
+    /// shows the starting screen where another game follows</summary>
+    internal void GameEnds(GamePages to, bool again)
+    {
+        DropQuestions(); if (!InGame) return;
+        if (again) CoverGame();
+        SizeForGame(); PaintInGame(to);
+    }
 
     internal bool Covers;
     bool Covering => Covers && (StartingGame || _behindGame);
@@ -180,7 +193,8 @@ public sealed partial class ClassicSurface
         "keyboard_player", "background", "menu_sounds", "reports", "setup_reports", "telemetry", "in_game", "room_server", "room_nickname", "room_format", "room_password"];
     void GameNeeds(string key) { if (InGame && !LiveSettings.Contains(key)) GameWants.Add(key); }
 
-    // Back out of the pages: from the menu that leads to them all (Hub.cs). On every other page back leads there.
+    // Back out of the pages: from the menu that leads to them all (Hub.cs). On every other page back leads there, or to the game where
+    // its own row of buttons opened the page: that row is the menu then (Navigate).
     bool GameLeft(Key key)
     {
         if (!InGame || key != Key.Escape || HasPrompt || _board != null || _folders != null || StartingGame || !HubShown) return false;

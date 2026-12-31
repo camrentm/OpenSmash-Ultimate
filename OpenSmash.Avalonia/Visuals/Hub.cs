@@ -1,7 +1,7 @@
 // The menu behind the OpenSmash button on the game's main menu, and what stands above every page in the game's window, where there is no
 // top bar (InGame.cs). It is a PlayMenu, laid out and painted as those behind Play's panels are (PlayArtwork.cs), and a page of its own
-// like the Mods menu (ModsMenu.cs). Its tiles have the colours of the pages that they lead to, and there is no ground behind them: the
-// game's main menu, which it opens from, shows round them, darkened.
+// like the Mods menu (ModsMenu.cs). Its tiles have the colours of the pages that they lead to, and only a dark plate behind them: the
+// game's main menu, which it opens from, shows through and beside it, darkened.
 using System.Drawing;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
@@ -27,7 +27,7 @@ public sealed partial class ClassicSurface
         _hubMenu = "";
         switch (id)
         {
-            case "home:replays": OpenFromPlay(Hub, id, "profile", () => { Navigate("profile"); Activate("comp:tab:replays"); _listFirstAt = _viewAt; }); break;   // (PlayReturn.cs)
+            case "home:replays": OpenFromPlay(Hub, id, "profile", () => { Navigate("profile"); Activate("comp:tab:replays"); _listFirst = _visit; }); break;   // (PlayReturn.cs)
             case "home:mods": OpenFromPlay(Hub, id, ModsHome, () => Navigate(ModsHome)); break;
             case "home:pad": OpenFromPlay(Hub, id, "settings", () => Navigate("remap")); break;
             case "home:settings": (_settingsTab, _settingsScroll) = (0, 0); Navigate("settings"); break;   // (from its first page on, whatever Controls or an earlier visit left open)
@@ -56,7 +56,29 @@ public sealed partial class ClassicSurface
     /// <summary>from the game: on the tile that was chosen there last, whatever the launcher itself shows</summary>
     void OpenHub() { string was = _hubWas; Navigate(Hub); _hubWas = was; _sel = HubAt; }
 
-    void PaintHub(Graphics g, int W, int H) => PaintMenuPage(g, HubMenu(), W, H);
+    // The game's main menu has a row of buttons of its own for these entries. A page opened from there is the tile's, but the menu is not
+    // seen: back leads to the game, whose row is still there. The game counts from 1 and says 16 more.
+    const int RowFrom = 17;
+    bool _fromRow;   // (for as long as the pages stay open)
+    int RowEntry(int by) => by >= RowFrom && by < RowFrom + HubMenu().Items.Length ? by - RowFrom : -1;
+    void OpenEntry(int entry)
+    {
+        OpenHub(); _sel = entry; bool was = _choosing; _choosing = true;   // (the game's button was heard)
+        try { ActivateHub(HubMenu().Items[entry].Id); } finally { _choosing = was; }
+        _fromRow = true;
+    }
+
+    // The game's own words end anywhere round the tiles. A dark plate from the top bar to the bottom one lies between the two, slanted as the tiles' sides
+    // are, and the black over and under it covers the game's two lines of text whole: they are higher than the name's corner and the help bar.
+    const float HubHead = 60, HubFoot = 78;
+    void PaintHub(Graphics g, int W, int H)
+    {
+        float s = _s, head = HeaderH * s + HubHead * s, foot = H - HubFoot * s, lean = (foot - head) * MathF.Tan(4 * MathF.PI / 180) / 2, half = Math.Min(556 * W / 1280f, W / 2f - lean);
+        Poly(g, Color.FromArgb(166, 0, 0, 0), (W / 2f - half + lean, head), (W / 2f + half + lean, head), (W / 2f + half - lean, foot), (W / 2f - half - lean, foot));
+        void Bar(string name, float y, float h) => g.DrawImage(Drawn("hub" + name + ":" + s, W, h, (d, w, h) => { using (var b = new SolidBrush(Color.Black)) d.FillRectangle(b, 0, 0, w, h); Hatch(d, 0, 0, w, h, .07f); }), new RectangleF(0, MathF.Round(y), W, MathF.Ceiling(h)), 1);
+        Bar("head", 0, head); Bar("foot", foot, H - foot);
+        PaintMenuPage(g, HubMenu(), W, H);
+    }
 
     // Three rows on one block in the middle of the picture, between the name's corner and the line at the bottom, turned a little as the Mods
     // menu's is: the two that are wanted most are the largest.

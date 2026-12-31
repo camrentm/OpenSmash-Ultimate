@@ -50,7 +50,7 @@ public sealed partial class MainWindow
             if (_pages != pages || _closed) return;
             switch (note.What)
             {
-                case GamePages.Said.Open: Surface.OpenInGame(note.A, note.B, note.C == 1, pages.PadSource); break;
+                case GamePages.Said.Open: Surface.OpenInGame(note.A, note.B, note.C, pages.PadSource); break;
                 case GamePages.Said.Closed: Surface.CloseInGame(); break;
                 case GamePages.Said.Frame: Surface.FrameInGame(_frameW, _frameH, pages); break;
                 case GamePages.Said.Key: Surface.KeyInGame(note.A, note.B != 0, note.C); break;
@@ -104,7 +104,7 @@ public sealed partial class MainWindow
         if (_pages is not { } pages || _endAsked) return;
         (_afterGame, _endAsked, _goingOn) = (id, true, StartsAgain(id)); _left++;
         // (this window stands there before the game's goes: with its starting screen when it comes back at once)
-        Surface.CloseInGame(); if (id != "close") { if (StartsAgain(id)) Surface.CoverGame(); else Surface.InFrontOfGame(); TakeGamePlace(); ShowAfterGame(); }
+        Surface.GameEnds(pages, _goingOn); Surface.CloseInGame(); if (id != "close") { if (StartsAgain(id)) Surface.CoverGame(); else Surface.InFrontOfGame(); TakeGamePlace(); ShowAfterGame(); }
         pages.Send(GamePages.Order.Quit);
         DispatcherTimer.RunOnce(() => { if (_pages == pages && _endAsked && !_closed) { (_afterGame, _endAsked, _goingOn) = ("", false, false); Surface.StartingGame = false; Surface.Alert("The game is still open", "Close it, then try again."); } }, TimeSpan.FromSeconds(20));
     }

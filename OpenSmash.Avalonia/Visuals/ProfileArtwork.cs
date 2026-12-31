@@ -136,14 +136,14 @@ public sealed partial class ClassicSurface
     // What the arrows and the pointer both move: one thing on the page is selected, wears the frame and is told about along
     // the bottom. It stays selected when the pointer leaves.
     string _profSel = "", _profHover = "", _profTab = "";   // (_profTab: the open tab, one that is there)
-    double _profSelAt, _profViewAt = -1, _listFirstAt = -1;   // (_listFirstAt: the visit that begins on the list of matches, Hub.cs)
+    double _profSelAt; int _visit, _profVisit = -1, _listFirst = -1;   // (_visit: which opening of a page this is, counted, as _viewAt is put off once its first frame is drawn, StartMotions. _listFirst: the one that begins on the list of matches, Hub.cs)
     bool _profNarrow;
     List<string> _profIds = [];
 
     void ProfileSelect(List<string> tabs, bool me, bool narrow)
     {
         var c = Community;
-        if (narrow != _profNarrow) { _profNarrow = narrow; if (_boardTab == "" && _profViewAt == _viewAt) _boardTab = _profTab; }   // (the window was made narrow or wide: the same board stays)
+        if (narrow != _profNarrow) { _profNarrow = narrow; if (_boardTab == "" && _profVisit == _visit) _boardTab = _profTab; }   // (the window was made narrow or wide: the same board stays)
         string tab = tabs.Contains(_boardTab) ? _boardTab : tabs.Count > 0 ? tabs[0] : "";
         _profTab = tab;
         var ids = tabs.Select(t => "comp:tab:" + t).ToList();
@@ -160,13 +160,13 @@ public sealed partial class ClassicSurface
         if (tab == "replays") ids.AddRange(ReplayIds());
         else if (tab is not ("" or "me")) ids.Add(tab == "ranked" ? "community:arena-board" : "community:board");
         _profIds = ids;
-        if (_profViewAt != _viewAt) { _profViewAt = _viewAt; _profSel = ""; _profHover = _hover; }
+        if (_profVisit != _visit) { _profVisit = _visit; _profSel = ""; _profHover = _hover; }
         if (_hover != _profHover) { _profHover = _hover; if (!_fighterPickOpen && ids.Contains(_hover)) SelectProfile(_hover); }
-        if (_listFirstAt == _viewAt && tab != "")
+        if (_listFirst == _visit && tab != "")
         {   // (Replays in the game's menu: on the newest match, once the folder is read, unless the arrows were quicker)
             if (_profSel == "") SelectProfile("comp:tab:" + tab);
-            if (_profSel != "comp:tab:replays") _listFirstAt = -1;
-            else if (!_replaysLooking && _replays != null) { _listFirstAt = -1; if (_replayList.Count > 0) ReplayTo(0); SelectProfile(ReplayIds().OrderBy(i => i == "comp:replay:0" ? 0 : 1).FirstOrDefault() ?? _profSel); }
+            if (_profSel != "comp:tab:replays") _listFirst = -1;
+            else if (!_replaysLooking && _replays != null) { _listFirst = -1; if (_replayList.Count > 0) ReplayTo(0); SelectProfile(ReplayIds().OrderBy(i => i == "comp:replay:0" ? 0 : 1).FirstOrDefault() ?? _profSel); }
         }
         if (_profSel == "" && ids.Contains(_replayBack)) SelectProfile(_replayBack);   // (back from a replay: on its row)
         if (ids.Contains(_profSel)) return;

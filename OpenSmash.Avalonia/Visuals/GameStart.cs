@@ -11,6 +11,8 @@ public sealed partial class ClassicSurface
     internal bool StartStopping;
     /// <summary>the start can still be stopped (not once another program than this one has the game)</summary>
     internal bool StartCanStop = true;
+    /// <summary>the screen stands there, but the game before is still closing: there is no start yet that Cancel could stop (CoverGame; over with the next start's own StartingGame)</summary>
+    internal bool StartWaits;
     /// <summary>the game that starts is SSBU Arena's (Ranked): its own pace, colour and lines</summary>
     internal bool StartRanked;
     /// <summary>the game starts to show a replay (MainWindow.Replay.cs), which takes longer</summary>
@@ -106,7 +108,7 @@ public sealed partial class ClassicSurface
             PopFade(g, st);
         }
         // (a way out from the first second: a start that hangs would keep the launcher, and one pressed by mistake is not waited for)
-        if (on && come >= 1 && StartingGame && StartCanStop && !StartStopping)
+        if (on && come >= 1 && StartingGame && StartCanStop && !StartStopping && !StartWaits)
         {
             float w = 190 * s, h = 46 * s, x = cx - w / 2, y = Math.Min(H - h - 26 * s, cy + r + 160 * s);
             AddHit("play:stop", x, y, w, h);
