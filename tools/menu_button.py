@@ -607,7 +607,8 @@ SIGN = _mark_block()
 # OpenSmash's own row (tools/menu_level.py) has pictures of its own with ROW_SIGN + n, n = 1..7, which nothing else shows; its
 # button in Online > Smash has 18, the one in Vault > Replays 17, the three in Options 21 (display), 19 (devices) and 24 (network), the
 # shortcut that takes their place 20, the letter in the side bar 22, and the open side bar itself 23 (menu_level.py ONLINE_SIGN, VAULT_SIGN, OPTION_BUTTONS,
-# OPTIONS_SIGN, BAR_SIGN, BAR_OPEN_SIGN; runtime/hle_door.h).
+# OPTIONS_SIGN, BAR_SIGN, BAR_OPEN_SIGN; runtime/hle_door.h). Our row in Options > Smash has 25, 26 and 27 for its three choices and
+# 28 while the runtime may put it right (menu_level.py FPS_SIGNS, FPS_ASK_SIGN).
 LEVEL_PREVIEWS = tuple(f"other_top_preview_{n}^u" for n in ("standard", "amiibo", "challengers", "edit_stage", "homerun",
                                                             "make_miifighter", "sparring", "training", "vr"))
 
@@ -1015,6 +1016,12 @@ WORDS = {
         "de": "Verbindung und Online-Anzeigen einstellen.", "es": "Elige cómo te conectas y qué ves en línea.",
         "fr": "Choisir la connexion et ce qui s'affiche en ligne.", "ja": "接続方法とオンライン中の表示を選びます。",
         "ko": "연결 방법과 온라인 중 표시할 내용을 고릅니다.", "zh-CN": "选择连接方式和联机时显示的内容。"},
+    # (a row of the game's Options > Smash: French shorter than the launcher's, for the room before the row's choices)
+    "Show FPS": {"fr": "Voir les FPS"},
+    "Show the frame rate while playing.": {
+        "de": "Zeigt die Bildrate beim Spielen an.", "es": "Muestra los fotogramas por segundo durante la partida.",
+        "fr": "Afficher la fréquence d'images pendant le jeu.", "ja": "プレイ中にフレームレートを表示します。",
+        "ko": "플레이 중 프레임 속도를 표시합니다.", "zh-CN": "游戏时显示帧率。"},
     "Change the window, picture and frame rate.": {
         "de": "Fenster, Bild und Bildrate ändern.", "es": "Cambia la ventana, la imagen y los fotogramas.",
         "fr": "Modifier la fenêtre, l'image et la fréquence d'images.", "ja": "ウィンドウ、画質、フレームレートを変更します。",

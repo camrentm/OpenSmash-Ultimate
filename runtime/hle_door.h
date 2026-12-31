@@ -25,12 +25,13 @@
  * call for the shop opens the pages. */
 #pragma once
 const unsigned char door_sign[16] = {0xC0, 0xE7, 0xB4, 0x1D, 0x9E, 0xA3, 0x01};   /* (tools/menu_button.py SIGN) */
-extern u64 gfx_door_seen[25];      /* gpu_texture.c, by sign: frames shown + 1 when its picture was last used for a draw; 0 never */
+extern u64 gfx_door_seen[29];      /* gpu_texture.c, by sign: frames shown + 1 when its picture was last used for a draw; 0 never */
 extern u64 gfx_stat_presented;
 void menu_request_open_at(int at); /* gpu_menu.c */
 enum { DOOR_ENTRY = 9, DOOR_ENTRIES = 7,     /* (the sign of entry n is DOOR_ENTRY + n: tools/menu_button.py ROW_SIGN) */
        DOOR_BAR_LETTER = 22, DOOR_BAR = 23,  /* (tools/menu_level.py BAR_SIGN, BAR_OPEN_SIGN) */
-       DOOR_COUNT = 25 };                    /* (gpu_texture.h DOOR_SIGNS) */
+       DOOR_FPS = 25, DOOR_FPS_ASKS = 28,    /* (door_row: tools/menu_level.py FPS_SIGNS, FPS_ASK_SIGN) */
+       DOOR_COUNT = 29 };                    /* (gpu_texture.h DOOR_SIGNS) */
 /* The places in the game's own screens: sign, the entry whose page it opens (1 to 7 the row's, 8 Display, 9 Controllers, 10 Connection), the button of the pad that does, the place's name for
  * the log (tools/menu_level.py VAULT_SIGN, ONLINE_SIGN, OPTION_BUTTONS, OPTIONS_SIGN, BAR_SIGN). The Options screen has no use for X: its script asks for
  * A, B, the directions and the key of the help sign, which says Y. */
@@ -135,4 +136,58 @@ int door_asked(void) {
     int entry = 0;
     if (door_level() && door_key(door_picked(60, &entry)) != B_A) entry = 0;
     return entry ? PAGES_AT_ENTRY + entry : PAGES_AT_BUTTON;
+}
+
+/* SSBU_MENU_ROWS=1 (a trial, beside SSBU_MENU_LEVEL=1): our row "Show FPS" in the game's Options > Smash (tools/menu_level.py add_fps_row). Its set
+ * choice is told by a sign, 25 Off, 26 FPS, 27 Details: one of the three is drawn for as long as the screen is. Another one than before is the
+ * player's change: the overlay is set at once and saved, as by the settings menu's own row (gpu_menu.c). What the row says as the screen
+ * opens is no change: it is only kept to compare with.
+ * The row can't ask what is true (F1, F2, the settings menu and the launcher change it too), so it is put right from here. For its first 40 frames
+ * its script shows the sign 28 and takes left and right for this row alone, wherever the cursor is; nothing else on the screen hears
+ * them then, nor for 20 frames more. While 28 is drawn and the row says something else than what is true, left or right is held on the pad until it
+ * says that. Without the sign nothing is ever pressed. What is drawn is known a few frames late, so a value counts once it has stood for six. */
+int menu_fps_level(void);          /* (gpu_menu.c) 0 off, 1 the frame rate, 2 with its details; -1: not known yet */
+void menu_fps_set(int level);
+enum { ROW_STANDS = 6, ROW_HOLD = 12, ROW_PAUSE = 8 };   /* (frames shown: a value has settled; the longest press; before the next one) */
+
+static void door_row(u32 id, u64 *buttons) {
+    static const char *const SAYS[] = {"Off", "FPS", "Details"};
+    static int on = -1, shown = -1, kept = -1, told = -1;   /* (what the row says now, what it said once settled, the last value told as not true) */
+    static u64 frame, since, from, press;                   /* (the frame looked at, that `shown` came in, that the press began in, its button) */
+    if (on < 0) {
+        const char *m = getenv("SSBU_SHOP_MENU"), *l = getenv("SSBU_MENU_LEVEL"), *r = getenv("SSBU_MENU_ROWS");
+        on = m && *m == '1' && l && (*l == '1' || !strcmp(l, "plate")) && r && *r == '1';
+    }
+    if (!on || id >= 8) return;
+    if (frame != gfx_stat_presented) {   /* (once a frame, whichever pad is read; the press is on them all, as any of them moves the menu) */
+        int now = -1;
+        frame = gfx_stat_presented;
+        for (int n = 0; n < 3; n++)
+            if (door_drawn(DOOR_FPS + n) && (now < 0 || gfx_door_seen[DOOR_FPS + n] > gfx_door_seen[DOOR_FPS + now])) now = n;
+        if (now != shown) { shown = now; since = frame; }
+        const int level = menu_fps_level();
+        if (now < 0) { kept = told = -1; press = 0; }
+        else if (door_drawn(DOOR_FPS_ASKS)) {
+            kept = -1;
+            if (level < 0 || now == level) press = 0;
+            else if (press && frame - from >= ROW_HOLD) { press = 0; from = frame; }
+            else if (!press && frame - since >= 2 && (!from || frame - from >= ROW_PAUSE)) {
+                press = 1ull << ((level - now + 3) % 3 == 1 ? B_RIGHT : B_LEFT);
+                from = frame;
+                if (told != now) fprintf(stderr, "[menu] Show FPS in Options > Smash says %s, and %s is set: the row is put right\n", SAYS[now], SAYS[level]);
+                told = now;
+            }
+        } else {
+            press = 0;
+            if (frame - since >= ROW_STANDS && now != kept) {
+                if (kept < 0) fprintf(stderr, "[menu] Show FPS in Options > Smash is on the screen: %s%s\n", SAYS[now], level < 0 || now == level ? "" : ", which is not what is set; nothing is changed until the player picks one");
+                else {
+                    fprintf(stderr, "[menu] Show FPS in Options > Smash: the player sets %s\n", SAYS[now]);
+                    menu_fps_set(now);
+                }
+                kept = now;
+            }
+        }
+    }
+    *buttons |= press;
 }

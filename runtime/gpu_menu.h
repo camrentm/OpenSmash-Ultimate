@@ -37,6 +37,10 @@ enum { MENU_SHOT = 1 };
 int menu_frame(int *overlay, int f3);
 /* The renderer, before menu_frame: the switch of the overlay's details (F2), so that Show FPS has its three steps. */
 void menu_overlay_details(int *details);
+/* Show FPS for our row in the game's own Options (hle_door.h door_row), from the game's thread: 0 off, 1 the frame rate, 2 with its details; -1
+ * before the first frame. Set: at the next present, and saved as the menu's row saves it. */
+int menu_fps_level(void);
+void menu_fps_set(int level);
 /* (gpu_overlay.c) draws the menu or the message, in a w x h picture. */
 void menu_draw(float w, float h);
 /* The wait before the game's first picture, while the shaders are prepared (the renderer, before each present of that wait): shows

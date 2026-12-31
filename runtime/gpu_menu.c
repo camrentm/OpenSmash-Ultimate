@@ -417,6 +417,10 @@ static int restart_pending;
 static int *overlay_on;           /* the frame-rate overlay's switch (gpu_d3d11.c) */
 static int *overlay_details;      /* and the switch of its details (F2), so that the row can show and set all three steps */
 void menu_overlay_details(int *details) { overlay_details = details; }
+static int overlay_level(void) { return overlay_on && *overlay_on ? (overlay_details && *overlay_details ? 2 : 1) : 0; }   /* (off, the frame rate, with its details) */
+static volatile LONG fps_level = -1, fps_asked;   /* (our row in the game's own Options, hle_door.h: what is on, as of the last frame; the level it wants, + 1) */
+int menu_fps_level(void) { return fps_asked ? (int)fps_asked - 1 : (int)fps_level; }
+void menu_fps_set(int level) { InterlockedExchange(&fps_asked, level + 1); }
 /* Switch player: the controllers claimed so far, in player order */
 static int assign_n = 1, assign_dirty, assign_wait;
 static char assign_guid[PAD_SLOTS][100]; /* (each claimed pad's own unit) */
@@ -695,6 +699,14 @@ static void changed(int when)
 }
 
 static void set_display(const char *key, const char *value) { settings_ini_set(display_ini_path(), NULL, key, value); }
+static void overlay_set(int level)
+{
+    if (overlay_on)
+        *overlay_on = level != 0;
+    if (overlay_details)
+        *overlay_details = level == 2;
+    set_display("overlay", level == 2 ? "2" : level ? "1" : "0");
+}
 
 /* The [device ...] a pad's settings go in: the most exact one it takes them from now, else its GUID's (that model of pad
  * on any port: a name such as "XInput Controller #1" changes with the port, issue #320; the launcher writes the same). */
@@ -2196,13 +2208,7 @@ static void change(const Row *row, int dir)
         break;
     case R_OVERLAY:
     {   /* off, the frame rate, with its details: as the launcher's row has them */
-        int level = overlay_on && *overlay_on ? (overlay_details && *overlay_details ? 2 : 1) : 0;
-        level = cycle(level, overlay_details ? 3 : 2, dir);
-        if (overlay_on)
-            *overlay_on = level != 0;
-        if (overlay_details)
-            *overlay_details = level == 2;
-        set_display("overlay", level == 2 ? "2" : level ? "1" : "0");
+        overlay_set(cycle(overlay_level(), overlay_details ? 3 : 2, dir));
         break;
     }
     case R_SIZE:
@@ -3705,6 +3711,10 @@ int menu_frame(int *overlay, int f3)
     if (!ui_locale_initialized) ui_locale_load(display_ini_path());
     ULONGLONG now = GetTickCount64();
     overlay_on = overlay;
+    int fps = (int)InterlockedExchange(&fps_asked, 0);
+    if (fps)
+        overlay_set(fps - 1);
+    InterlockedExchange(&fps_level, overlay_level());
     for (u32 s = 0; s < PAD_SLOTS; s++)
         pad_info(s, &pads[s]);
     npads_connected = 0;

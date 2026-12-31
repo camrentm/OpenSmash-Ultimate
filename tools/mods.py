@@ -2736,6 +2736,36 @@ def menu_less_wanted(env=None):
     return menu_level_wanted(env) in ("1", "plate") and env.get("SSBU_MENU_KEEP", "")[:1] != "1"
 
 
+def menu_rows_wanted(env=None):
+    """SSBU_MENU_ROWS=1, a trial beside the places of SSBU_MENU_LEVEL=1 (or plate): a setting of ours as a row of the game's own
+    Options > Smash (tools/menu_level.py add_fps_row). The runtime reads it too (runtime/hle_door.h door_row)."""
+    env = os.environ if env is None else env
+    return menu_level_wanted(env) in ("1", "plate") and env.get("SSBU_MENU_ROWS", "")[:1] == "1"
+
+
+def show_fps(tree):
+    """Show FPS as the game will start with it (0 off, 1 the frame rate, 2 with its details), as runtime/gpu_display.c reads it: SSBU_OVERLAY,
+    else the last `overlay` in config/display.ini (display.ini before there was a config/, SSBU_DISPLAY for a file of its own), else 1."""
+    def number(text):
+        found = re.match(r"\s*[+-]?\d+", text)
+        return int(found[0]) if found else 0
+    if os.environ.get("SSBU_OVERLAY") is not None:
+        return int(number(os.environ["SSBU_OVERLAY"]) != 0)
+    path = os.environ.get("SSBU_DISPLAY") or os.path.join(tree.root, "config", "display.ini")
+    if not os.environ.get("SSBU_DISPLAY") and not os.path.exists(path):
+        path = os.path.join(tree.root, "display.ini")
+    level = 1
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                key, equals, value = line.split(";", 1)[0].split("#", 1)[0].partition("=")
+                if equals and key.strip().lower() == "overlay":
+                    level = 2 if number(value) == 2 else int(number(value) != 0)
+    except OSError:
+        pass
+    return level
+
+
 def menu_layout(tree, on, table, path):
     """(the layout archive at `path`: a turned-on mod's own copy of it, the last one, as it would win, or the game's; that copy's file,
     None for the game's). (None, None): the game has none."""
@@ -2801,7 +2831,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
     as it is, the button too. SSBU_MENU_LEVEL adds scripts, signs, the button's own row, a button in Online > Smash, one
     in Vault > Replays, three in Options, our News and Rooms in the side bar, our News in the running text (tools/menu_level.py), the last ones in layouts and
     a script of their own; each of these places is made by itself, and one that can't be is left out, said why; Options then has a
-    shortcut instead, never both. Without the row the button opens the pages, and without the button there are still the other files' places. Online and Games & More
+    shortcut instead, never both. SSBU_MENU_ROWS=1 adds Show FPS as a row of Options > Smash, made by itself too. Without the row the button opens the pages, and without the button there are still the other files' places. Online and Games & More
     lose what does nothing here (menu_less_wanted), each by itself too. [(data.arc path, file)] of the files made."""
     import menu_button as mb
     if not (menu_button_wanted() if wanted is None else wanted):
@@ -2861,6 +2891,15 @@ def menu_button(tree, on, table, folder, log, wanted=None):
             line = ml.join_line(menu_script(tree, on, table, ml.LINE_SCRIPT), news)
         except errors as e:
             no_line = str(e) or type(e).__name__
+    rows_on, melee, fps_script, no_fps = menu_rows_wanted(), None, None, ""   # (Options > Smash: its layout, its joined script, or why our row is not there)
+    if rows_on:
+        try:
+            melee, _own = menu_layout(tree, on, table, ml.FPS_LAYOUT)
+            if melee is None:
+                raise ml.Error("the game has no such screen here")
+            fps_script = ml.join_fps_row(menu_script(tree, on, table, ml.FPS_SCRIPT), show_fps(tree))
+        except errors as e:
+            no_fps = str(e) or type(e).__name__
     less_on, bare, stays = menu_less_wanted(), {}, {}   # (what is left out: the scripts as the game has them, and why a place stays as it is)
     for spot, path in (("online", ml.ONLINE_TOP_SCRIPT), ("other", ml.OTHER_SCRIPT)) if less_on else ():
         try:
@@ -2869,7 +2908,8 @@ def menu_button(tree, on, table, folder, log, wanted=None):
             stays[spot] = str(e) or type(e).__name__
     never, moved = dict(stays), {}
     texts = tuple(dict((ml.TEXTS if own_row else ()) + (ml.ONLINE_TEXTS if online else ()) + (ml.VAULT_TEXTS if vault else ())
-                       + (ml.OPTIONS_TEXTS + ml.OPTION_TEXTS if options else ()) + (ml.BAR_TEXTS + ml.ROOMS_TEXTS if bar else ()) + (news if line else ())).items())
+                       + (ml.OPTIONS_TEXTS + ml.OPTION_TEXTS if options else ()) + (ml.BAR_TEXTS + ml.ROOMS_TEXTS if bar else ()) + (news if line else ())
+                       + (ml.FPS_TEXTS if fps_script else ())).items())
     # (the regions the game has a text for; none for one text for all: each gets the patch in its own language, whichever is played)
     regions = sorted({r for _f, _d, rs in table.region_targets(os.path.splitext(mb.TEXT)[0] + ".msbt") for r in rs or () if r in REGIONS})
     key = hashlib.sha1(layout + str(mb.VERSION).encode())
@@ -2889,20 +2929,22 @@ def menu_button(tree, on, table, folder, log, wanted=None):
         key.update(f" bar {ml.VERSION}".encode() + bar)
     if line:
         key.update(f" line {ml.VERSION}".encode() + line)
+    if fps_script:                              # (not what the row says at first, which is in the script: that alone is written again, below)
+        key.update(f" fps {ml.VERSION}".encode() + melee + menu_script(tree, on, table, ml.FPS_SCRIPT))
     if less_on:
         key.update(f" less {ml.VERSION} ".encode() + b"".join(f"{spot} ".encode() + data for spot, data in sorted(bare.items())))
     key = key.hexdigest()
     in_events = "it lies in the place of the game's event button, and Background Matchmaking stays ("
     # (made.txt: the key, a line for each file made, "# why" when the row was not, "#@ why" when Online's button was not, "#% why" when
-    # the Vault's was not, "#^ why" when Options' buttons were not, "#& why" when its shortcut was not either, "#* why" when the side bar's was not, "#$ why" when its Rooms were not and "#! why" when the button
-    # itself was not, "#: " what is told of the row, "#+ " of the Vault's, "#= " of what is in Options, "#~ " what of a button of ours in the game's screens is less than it should be,
+    # the Vault's was not, "#^ why" when Options' buttons were not, "#& why" when its shortcut was not either, "#* why" when the side bar's was not, "#$ why" when its Rooms were not, "#? why" when our row in Options > Smash was not and "#! why" when the button
+    # itself was not, "#: " what is told of the row, "#+ " of the Vault's, "#= " of what is in Options, "#| " of that row, "#~ " what of a button of ours in the game's screens is less than it should be,
     # "#- " and "#> " a place of the menu and why nothing is left out there, or how what is left lies)
     stamp = os.path.join(folder, "made.txt")
     try:
         with open(stamp, encoding="utf-8") as f:
             was, *lines = f.read().splitlines()
-        why, no_online, no_vault, no_options, no_eight, no_button, room, place, unmade_bar, no_rooms = (
-            next((t[len(m):] for t in lines if t.startswith(m)), "") for m in ("# ", "#@ ", "#% ", "#& ", "#^ ", "#! ", "#+ ", "#= ", "#* ", "#$ "))
+        why, no_online, no_vault, no_options, no_eight, no_button, room, place, unmade_bar, no_rooms, unmade_fps, six = (
+            next((t[len(m):] for t in lines if t.startswith(m)), "") for m in ("# ", "#@ ", "#% ", "#& ", "#^ ", "#! ", "#+ ", "#= ", "#* ", "#$ ", "#? ", "#| "))
         notes = [t[3:] for t in lines if t.startswith("#: ")]
         less = [t[3:] for t in lines if t.startswith("#~ ")]
         stays = {**dict(t[3:].split(" ", 1) for t in lines if t.startswith("#- ")), **stays}
@@ -2912,7 +2954,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
     except (OSError, ValueError):
         same = False
     if not same:
-        why = no_online = no_vault = no_options = no_eight = no_button = room = place = unmade_bar = no_rooms = ""
+        why = no_online = no_vault = no_options = no_eight = no_button = room = place = unmade_bar = no_rooms = unmade_fps = six = ""
         notes, less, moved, stays = [], [], {}, dict(never)
 
         def leave_out(arc, files):
@@ -2933,7 +2975,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
         def more(arc):
             """The row, then Online's button, into the layout (None: only what does not lie in it), and the Vault's, Options' and the side bar's into
             their own, and the running text's script: each a whole step that is done or not."""
-            nonlocal why, no_online, no_vault, no_options, no_eight, room, place, unmade_bar, no_rooms
+            nonlocal why, no_online, no_vault, no_options, no_eight, room, place, unmade_bar, no_rooms, unmade_fps, six
             labels, files = {}, [] if own_row or arc is None else list(scripts)
             if own_row and arc is not None:
                 try:
@@ -3002,6 +3044,14 @@ def menu_button(tree, on, table, folder, log, wanted=None):
             if line:
                 files.append((ml.LINE_SCRIPT, line))
                 labels.update(news)
+            if fps_script:
+                try:
+                    said = []
+                    files += [(ml.FPS_LAYOUT, ml.add_fps_row(melee, said.append)), (ml.FPS_SCRIPT, fps_script)]
+                    labels.update(ml.FPS_TEXTS)
+                    six = said[0]
+                except errors as e:
+                    unmade_fps = str(e) or type(e).__name__
             if less_on and arc is not None:
                 arc = leave_out(arc, files)
             return arc, tuple(labels.items()), files
@@ -3011,17 +3061,17 @@ def menu_button(tree, on, table, folder, log, wanted=None):
         except errors as e:   # (a main menu this does not know: what lies in it is not made, the Vault's window and Options are other files)
             shutil.rmtree(folder, ignore_errors=True)
             no_button, made = str(e) or type(e).__name__, []
-            why = no_online = no_vault = no_options = no_eight = room = place = unmade_bar = no_rooms = ""
+            why = no_online = no_vault = no_options = no_eight = room = place = unmade_bar = no_rooms = unmade_fps = six = ""
             notes.clear()
             less.clear()
             moved.clear()
             stays.clear()
             stays.update({"online": no_button, "other": no_button} | never)
-            if vault or options or bar or line:
+            if vault or options or bar or line or fps_script:
                 try:
                     made = mb.write_mod(folder, None, bool(level), more, regions)
                 except errors as again:
-                    no_vault = no_options = unmade_bar = no_rooms = no_line = str(again) or type(again).__name__
+                    no_vault = no_options = unmade_bar = no_rooms = no_line = unmade_fps = str(again) or type(again).__name__
                     shutil.rmtree(folder, ignore_errors=True)
         if not made:
             log(f"the OpenSmash button: left as the shop button ({no_button})")
@@ -3034,12 +3084,22 @@ def menu_button(tree, on, table, folder, log, wanted=None):
                 log(f"the side bar: the letter stays the game's inbox (SSBU_MENU_LEVEL: {no_bar or unmade_bar})")
                 log(f"the side bar: Local Wireless stays as it is (SSBU_MENU_LEVEL: {no_bar or no_rooms})")
                 log(f"the main menu's running text: the game's own (SSBU_MENU_LEVEL: {no_line})")
+            if rows_on:
+                log(f"the game's Options > Smash: no row of OpenSmash's there, the screen stays as it is (SSBU_MENU_ROWS: {no_fps or unmade_fps})")
             return []
         with open(stamp, "w", encoding="utf-8") as f:
-            f.write("\n".join([key, *made] + [m + t for m, t in (("# ", why), ("#@ ", no_online), ("#% ", no_vault), ("#& ", no_options), ("#^ ", no_eight), ("#! ", no_button), ("#+ ", room), ("#= ", place), ("#* ", unmade_bar), ("#$ ", no_rooms)) if t]
+            f.write("\n".join([key, *made] + [m + t for m, t in (("# ", why), ("#@ ", no_online), ("#% ", no_vault), ("#& ", no_options), ("#^ ", no_eight), ("#! ", no_button), ("#+ ", room), ("#= ", place), ("#* ", unmade_bar), ("#$ ", no_rooms), ("#? ", unmade_fps), ("#| ", six)) if t]
                               + [f"#: {n}" for n in notes]) + "\n")
             f.writelines(f"#~ {t}\n" for t in less)
             f.writelines(f"{m}{spot} {t}\n" for m, told in (("#- ", stays), ("#> ", moved)) for spot, t in told.items())
+    if ml.FPS_SCRIPT in made:                   # (what the row says at first is what is set now, also in files kept as they were made)
+        path = os.path.join(folder, *ml.FPS_SCRIPT.split("/"))
+        with open(path, "rb") as f:
+            kept = f.read()
+        if kept != fps_script:
+            with open(path + ".tmp", "wb") as f:
+                f.write(fps_script)
+            os.replace(path + ".tmp", path)
     if why:
         log(f"the OpenSmash button's own row: not made, the button opens its pages (SSBU_MENU_LEVEL: {why})")
     for note in notes:
@@ -3067,6 +3127,10 @@ def menu_button(tree, on, table, folder, log, wanted=None):
             f"the side bar: Local Wireless is \"Rooms\", with a picture of our own; what it opens is the game's (SSBU_MENU_LEVEL={level})")
         log(f"the main menu's running text: the game's own (SSBU_MENU_LEVEL: {no_line})" if no_line else
             f"the main menu's running text: {f'the names of our newest posts ({len(news)})' if news else 'empty, as there are no posts of ours yet'} (SSBU_MENU_LEVEL={level})")
+    if rows_on:
+        no_fps = no_fps or unmade_fps
+        log(f"the game's Options > Smash: no row of OpenSmash's there, the screen stays as it is (SSBU_MENU_ROWS: {no_fps})" if no_fps else
+            f"the game's Options > Smash: OpenSmash's row \"Show FPS\" is made, {six}; it starts at {('Off', 'FPS', 'Details')[show_fps(tree)]} (SSBU_MENU_ROWS=1)")
     for spot, name, gone in (("online", "Online", "Spectate, Shared Content and Tourney"), ("other", "Games & More", "VR")) if less_on else ():
         log(f"the main menu's {name}: as it is, with {gone} (SSBU_MENU_LEVEL: {stays[spot]})" if spot in stays else
             f"the main menu's {name}: left out, as nothing answers it here: {gone}{'; ' + moved[spot] if spot in moved else ''} (SSBU_MENU_KEEP=1 keeps the game's items)")

@@ -12,6 +12,8 @@ Usage:
   menu_level.py join <option_top.lc> <out.lc>
   menu_level.py options <the Options screen's layout.arc> <out.arc> [--plate]
   menu_level.py bar <the side bar's layout.arc> <out.arc>
+  menu_level.py join <option_melee_top.lc> <out.lc> [--start 0|1|2]
+  menu_level.py fps <the Options > Smash screen's layout.arc> <out.arc>
   menu_level.py join <main_menu_information.lc> <out.lc> [--line <text>]...
 
 An experiment, only with SSBU_SHOP_MENU=1. SSBU_MENU_LEVEL is
@@ -210,6 +212,27 @@ The running text over the main menu goes through a list of labels that the scrip
 program gives it, or three texts of the game's own, one of which says to connect for the latest news. Ours (join_line) puts another list there
 once it is made: the game's blank text and the names of our newest posts, as messages of our own; without a post the blank one alone.
 
+A setting of ours as a row of the game's (SSBU_MENU_ROWS=1, a trial, off by default, beside the places of SSBU_MENU_LEVEL=1): "Show FPS" with
+Off, FPS and Details, the sixth row of Options > Smash (option_melee_top), a copy of its Radar row (add_fps_row, join_fps_row). A row with
+choices is two parts there, the bar and a small screen of up to three buttons with a selector of its own. Ours are copies of both, so the look, the
+cursor and the sounds are the game's. The six have the game's size and lie closer, by an animation of ours ("os"): the picked one's frame, which the
+game does not make smaller with a row, still ends where the next bar begins. The screen's script is joined as that of Options is, by two names in it
+that are changed for ones as long: of the class its selectors are made of and of what writes the help line. As Lua, for the first selector it makes:
+
+    setup_button            before the last one, the foot's: real:setup_button(71, "set_parts_btn_osm"), and it may not be decided
+    set_focus               first, once: the row's three choices, made as the script makes Radar's (fps_choices)
+    is_cancelled            which the script asks first in each frame: left and right on our row (fps_step)
+
+The game's program takes the three settings of its own by name as the script ends. It is never told of ours. What the player sets is seen by the
+runtime instead: each of the three buttons is a copy of its own, with a clear picture that is there only while the button has its yellow look, the
+signs 25, 26 and 27. One button always has that look, so one of the three is drawn whenever the screen is. When it changes the runtime sets the
+overlay and writes display.ini (runtime/hle_door.h door_row).
+The other way round there is no call for a script to ask the runtime. The row starts at the value of the last start, which is in the joined script as a
+number, and is then put right by the runtime: for the first FPS_ASKS frames the script shows one more clear picture, the sign 28, and takes left and
+right for our row wherever the cursor is. While that is drawn and the row says something else than what is true, the runtime presses left or right on
+the pad. Those presses can reach nothing else: until FPS_QUIET frames the script's own look at the keys (virtual_input) says that none is pressed, so no
+row of the game's moves by them, nor by the player's own left and right in that second. Up, down, A and B are the player's all the time.
+
 The player's PC has no Lua compiler, so our functions are put together here, instruction by instruction, and the
 player's script goes in between byte for byte: a function in our main function, the way luac's joined scripts hold theirs.
 One byte of it changes (in Options two names too, above). A main function finds the globals in the loader's hand (its one upvalue is marked "of the caller's
@@ -239,7 +262,7 @@ VAULT_SCRIPT = "ui/script/menu/main/main_menu_layer_replay.lc"
 VAULT_LAYOUT = "ui/layout/menu/colle_popup/colle_popup/layout.arc"
 LEVELS = ("control", "row", "text", "alone", "plate", "1")   # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
 ROWS = LEVELS[2:]                               # (those with a row of our own)
-VERSION = 12                                    # (tools/mods.py makes the files again when this changes)
+VERSION = 13                                    # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
 
 # OpenSmash's entries in the row, in their order: the button's name in the game's script (which slot it is), its pane there,
@@ -313,6 +336,25 @@ FOOTER_CLASS, OUR_FOOTER = "ComFrameActor", "OpenSmashFoot"
 OPTION_NAMES = OPTION_IDS + (SELECTOR_CLASS, FOOTER_CLASS, "set_footer_message", "main", "layout_root", "get_root_view", "get_parts", "play_animation",
                              "new", "setup", "setup_button", "set_focus", "get_selected_button_id", "get_decided_button_id", OPTION_GONE)
 
+# Our row in Options > Smash: the signs of its three choices, in their order (display.ini's overlay = 0, 1, 2), and the one that is there while the
+# runtime may put the row right (runtime/hle_door.h DOOR_FPS, DOOR_FPS_ASKS); the bar's number for the screen's selector; the labels (the
+# name's in the place of mnu_opt_melee_radar, no longer), their texts; for how many frames the row can be put right, and for how many more nobody
+# hears left and right (the runtime sees a sign gone some frames late).
+FPS_LAYOUT = "ui/layout/menu/option_melee_top/option_melee_top/layout.arc"
+FPS_SCRIPT = "ui/script/menu/option/option_melee_top.lc"
+FPS_SIGNS, FPS_ASK_SIGN, FPS_ID = (25, 26, 27), 28, 71
+FPS_NAME, FPS_HELP, FPS_LABELS = "mnu_osm_row_fps", "mnu_osm_help_fps", tuple(f"mnu_osm_row_fps_{k}" for k in range(3))
+FPS_TEXTS = ((FPS_NAME, "Show FPS"), (FPS_HELP, "Show the frame rate while playing."), *zip(FPS_LABELS, ("Off", "FPS", "Details")))
+FPS_ASKS, FPS_QUIET = 40, 60
+FPS_BAR, FPS_CHOICES, FPS_ASK = "set_parts_btn_osm", "set_parts_sub_btns_osm", "osmash_ask"   # (its panes: in the screen the first two, in its first button the last)
+FPS_FOOT = "set_footer_area"                    # (the last the script gives its selector)
+FPS_IDS = ("BUTTON_ID_RULE", "BUTTON_ID_HANDICAP", "BUTTON_ID_DASH_FIGHTER", "BUTTON_ID_RADAR", "BUTTON_ID_INVISIBLE", "BUTTON_ID_SAVE", "BUTTON_ID_NONE")
+FPS_SELECTOR, FPS_FOOTER = "OpenSmashRowSelector", "OpenSmashLine"   # (as long as SELECTOR_CLASS and FOOTER_CLASS)
+FPS_CALLS = ("setup", "setup_button", "get_button", "set_decidable", "select_button", "set_focus", "set_enable", "get_selected_button_id", "get_decided_button_id",
+             "is_cancelled", "check", "set_text_message", "get_pane", "stop_animation_at_end", "is_repeated", "terminate_repeat", "play_se_label")
+FPS_NAMES = FPS_IDS + FPS_CALLS + (SELECTOR_CLASS, FOOTER_CLASS, "set_footer_message", "main", "layout_root", "get_root_view", "get_parts", "play_animation", "new",
+                                   "virtual_input", "BUTTON_EX_LEFT", "BUTTON_EX_RIGHT", "UiSoundManager", "se_system_cursor", "view_01", FPS_FOOT)
+
 # Where they can't be made, our shortcut there: the runtime takes X while its sign is drawn. The label's name goes into the place of
 # mnu_top_howto_play, no longer.
 OPTIONS_SIGN, OPTIONS_NAME = 20, "mnu_osm_option_key"
@@ -347,7 +389,7 @@ OTHER_GONE = (("OTHER_VR", "set_parts_btn_07"),)
 LUA_DATA = b"\x19\x93\r\n\x1a\n"
 MAX_DEPTH = 200                                 # (Lua's own limit on functions in functions)
 (MOVE, LOADK, LOADKX, LOADBOOL, LOADNIL, GETUPVAL, GETTABUP, GETTABLE, SETTABUP, SETUPVAL, SETTABLE, NEWTABLE,
- SELF) = range(13)
+ SELF, ADD, SUB) = range(15)
 NOT = 27
 JMP, EQ, LT, LE, TEST, TESTSET, CALL, TAILCALL, RETURN, FORLOOP, FORPREP, TFORCALL, TFORLOOP, SETLIST, CLOSURE, VARARG, \
     EXTRAARG = range(30, 47)
@@ -892,15 +934,15 @@ def options_prepare(sizes):
     return w.dump(0, 6, sizes, [(0, 0)])
 
 
-def options_main(original, sizes):
-    """The Options screen's `main`: options_prepare, then the game's."""
+def options_main(original, sizes, prepare=options_prepare):
+    """The screen's `main`: options_prepare (or what another screen has for it), then the game's."""
     w = Writer()
     call_safely(w, 0, 0)
     w(GETUPVAL, 0, 1)
     w(VARARG, 1, MULTI)
     w(CALL, 0, MULTI, MULTI)
     w(RETURN, 0, MULTI)
-    return w.dump(0, 3, sizes, [(0, 0), (1, original)], [options_prepare(sizes)])
+    return w.dump(0, 3, sizes, [(0, 0), (1, original)], [prepare(sizes)])
 
 
 def options_add(sizes):
@@ -1018,11 +1060,11 @@ def options_selector(calls, sizes):
     return w.dump(1, 4, sizes, [(0, 0)], [options_call(name, sizes) for name in calls])
 
 
-def options_footer(sizes):
-    """OUR_FOOTER.set_footer_message: the game's, with the help line of the button of ours that is picked in the place of what it is given
+def options_footer(sizes, ours=OUR_FOOTER):
+    """`ours`.set_footer_message: the game's, with the help line of the button of ours that is picked in the place of what it is given
     (the script has no line for a number it does not know, and gives an empty one)."""
     w = Writer()
-    w(GETTABUP, 1, 0, w.k(OUR_FOOTER))
+    w(GETTABUP, 1, 0, w.k(ours))
     w(GETTABLE, 2, 1, w.k("picked"))
     w(GETTABLE, 1, 1, 2)
     w(TEST, 1, 0, 0)
@@ -1035,6 +1077,312 @@ def options_footer(sizes):
     w(CALL, 1, MULTI, MULTI)
     w(RETURN, 1, MULTI)
     return w.dump(1, 4, sizes, [(0, 0)])
+
+
+# ---- our row in Options > Smash ------------------------------------------------------------------------------------------
+def ask(w, at, of, name, *args, gives=1):
+    """of:name(args) in the registers from `at` on, its answer in `at`. of: a register; args: names, numbers, True and False, or [a register]."""
+    w(SELF, at, of, w.k(name))
+    for k, arg in enumerate(args, at + 2):
+        if isinstance(arg, list):
+            w(MOVE, k, arg[0])
+        elif isinstance(arg, bool):
+            w(LOADBOOL, k, arg, 0)
+        else:
+            w.code.append(wide(LOADK, k, w.k(arg) & ~K))
+    w(CALL, at, len(args) + 2, gives + 1)
+
+
+def leap(w, op, *operands):
+    """A test and a jump to where land() says: TEST at, 0, 0: taken when `at` is false or nil, TEST at, 0, 1: when it is not; EQ, LT 1, b, c: when
+    b == c, b < c; EQ, LT 0, b, c: when not; JMP: always."""
+    if op != JMP:
+        w(op, *operands)
+    w.code.append(0)
+    return len(w.code) - 1
+
+
+def land(w, *leaps):
+    for at in leaps:
+        w.code[at] = jump(len(w.code) - at - 1)
+
+
+def fps_prepare(sizes):
+    """Before the screen's main() is run: whether our row takes part (FPS_FOOTER.on), which is when the layout has it and no number of the game's is
+    ours; then the six are put in their places."""
+    w, skips = Writer(), []
+    w(GETTABUP, 0, 0, w.k(FPS_FOOTER))
+    w(LOADBOOL, 1, 0, 0)
+    for name in ("on", "made", "picked", "quiet"):
+        w(SETTABLE, 0, w.k(name), 1)
+    w(GETTABUP, 1, 0, w.k("layout_root"))
+    ask(w, 1, 1, "get_root_view")
+    for pane in (FPS_BAR, FPS_CHOICES):
+        ask(w, 2, 1, "get_parts", pane)
+        skips.append(leap(w, TEST, 2, 0, 0))
+    for name in FPS_IDS:
+        w(GETTABUP, 2, 0, w.k(name))
+        skips.append(leap(w, EQ, 1, 2, w.k(FPS_ID)))
+    ask(w, 1, 1, "play_animation", OPTION_LAY, 1.0, gives=0)
+    w(LOADBOOL, 1, 1, 0)
+    w(SETTABLE, 0, w.k("on"), 1)
+    land(w, *skips)
+    w(RETURN, 0, 1)
+    return w.dump(0, 6, sizes, [(0, 0)])
+
+
+def fps_add(sizes):
+    """function(ours): our bar into the game's selector. set_decidable(false), as the script has it for Radar's: A does nothing on it."""
+    w = Writer()
+    w(GETTABLE, 1, 0, w.k("osmash_real"))
+    ask(w, 2, 1, "setup_button", FPS_ID, FPS_BAR, gives=0)
+    ask(w, 2, 1, "get_button", FPS_ID)
+    ask(w, 2, 2, "set_decidable", False, gives=0)
+    w(RETURN, 0, 1)
+    return w.dump(1, 6, sizes, [])
+
+
+def fps_look(w, at, selector, value):
+    """The three buttons of `selector` (a register) told whether they are the one `value` (a register) names: as the script does it for Radar's."""
+    for k in range(3):
+        ask(w, at, selector, "get_button", k)
+        w(SELF, at, at, w.k("check"))
+        w(EQ, 1, value, w.k(k))
+        w.code.append(jump(1))
+        w(LOADBOOL, at + 2, 0, 1)
+        w(LOADBOOL, at + 2, 1, 0)
+        w(CALL, at, 3, 1)
+
+
+def fps_choices(start, calls, sizes):
+    """function(ours): the row's three choices, by the calls the script has for Radar's, with the configuration it has for them all, `start` the
+    set one. Then what the script asks for keys (virtual_input) is given one in its place, which hears no left and right while the row is put right.
+    osmash_choices is kept last, so a row that was not made whole is not stepped."""
+    w = Writer()
+    w(GETTABLE, 1, 0, w.k("osmash_view"))
+    ask(w, 1, 1, "get_parts", FPS_CHOICES)      # (1: the small screen with the choices, 2: their selector)
+    ask(w, 3, 1, "stop_animation_at_end", "view_01", gives=0)
+    for k, label in enumerate(FPS_LABELS):
+        ask(w, 3, 1, "get_parts", f"set_parts_sub_btn_0{k}")
+        ask(w, 3, 3, "get_pane", "set_txt_00")
+        ask(w, 3, 3, "set_text_message", label, gives=0)
+    w(GETTABUP, 2, 0, w.k(SELECTOR_CLASS))
+    ask(w, 2, 2, "new")
+    w(GETTABLE, 3, 0, w.k("osmash_config"))
+    ask(w, 4, 2, "setup", [1], "selector_0", [3], gives=0)
+    for k in range(3):
+        ask(w, 4, 2, "setup_button", k, f"set_parts_sub_btn_0{k}", gives=0)
+    for k in range(3):
+        ask(w, 4, 2, "get_button", k)
+        ask(w, 4, 4, "set_decidable", False, gives=0)
+    w.code.append(wide(LOADK, 3, w.k(start) & ~K))
+    ask(w, 4, 2, "select_button", [3], gives=0)
+    ask(w, 4, 2, "set_focus", True, gives=0)
+    ask(w, 4, 2, "set_enable", True, gives=0)
+    fps_look(w, 4, 2, 3)
+    w(SETTABLE, 0, w.k("osmash_value"), 3)
+    w(SETTABLE, 0, w.k("osmash_frames"), w.k(0))
+    ask(w, 4, 1, "get_parts", "set_parts_sub_btn_00")
+    ask(w, 4, 4, "get_pane", FPS_ASK)
+    w(SETTABLE, 0, w.k("osmash_ask"), 4)
+    w(GETTABUP, 4, 0, w.k("virtual_input"))
+    w(SETTABLE, 0, w.k("osmash_keys"), 4)
+    w(NEWTABLE, 5)
+    w(SETTABLE, 5, w.k("osmash_real"), 4)
+    for i, name in enumerate(calls):
+        w.code.append(wide(CLOSURE, 6, i))
+        w(SETTABLE, 5, w.k(name), 6)
+    w(SETTABUP, 0, w.k("virtual_input"), 5)
+    w(SETTABLE, 0, w.k("osmash_choices"), 2)
+    w(RETURN, 0, 1)
+    return w.dump(1, 9, sizes, [(0, 0)], [fps_key(name, sizes) for name in calls])
+
+
+def fps_step(sizes):
+    """function(ours): a frame of our row. As Lua:
+
+        local set = ours.osmash_choices                                  if not set then return end
+        local picked, lines = ours.osmash_real:get_selected_button_id(), OpenSmashLine
+        local n, opening = ours.osmash_frames, false                     -- (opening: FPS_QUIET frames)
+        if n < FPS_QUIET then
+          opening, n = true, n + 1                                       ours.osmash_frames = n
+          if n == 1 then lines.quiet = true ours.osmash_ask:set_visible(true) end
+          if n == FPS_ASKS then ours.osmash_ask:set_visible(false) end
+          if n == FPS_QUIET then lines.quiet = false end
+        end
+        local now = set:get_selected_button_id()
+        if opening and n < FPS_ASKS or not opening and picked == FPS_ID then
+          if keys:is_repeated(BUTTON_EX_LEFT) then <the one before, round to the last> elseif keys:is_repeated(BUTTON_EX_RIGHT) then <the next> end
+        end
+        if now ~= ours.osmash_value then                                 -- (by a key, or by touch, which is the selector's own)
+          ours.osmash_value = now                                        <the looks of the three>
+          if not opening then <our row is the picked one> UiSoundManager:play_se_label("se_system_cursor") end
+        end
+
+    Round the end the key's repeating stops, so a held one does not go round and round. That the game does it there too is a guess: its own step
+    has a call for it (terminate_repeat)."""
+    w = Writer()
+    w(GETTABLE, 1, 0, w.k("osmash_choices"))
+    out = [leap(w, TEST, 1, 0, 0)]
+    w(GETTABLE, 2, 0, w.k("osmash_real"))
+    ask(w, 2, 2, "get_selected_button_id")
+    w(GETTABUP, 3, 0, w.k(FPS_FOOTER))
+    w(GETTABLE, 4, 0, w.k("osmash_frames"))
+    w(LOADBOOL, 5, 0, 0)
+    open_ = leap(w, LT, 0, 4, w.k(FPS_QUIET))
+    w(LOADBOOL, 5, 1, 0)
+    w(ADD, 4, 4, w.k(1))
+    w(SETTABLE, 0, w.k("osmash_frames"), 4)
+    first = leap(w, EQ, 0, 4, w.k(1))
+    w(SETTABLE, 3, w.k("quiet"), 5)
+    w(GETTABLE, 7, 0, w.k("osmash_ask"))
+    ask(w, 7, 7, "set_visible", True, gives=0)
+    land(w, first)
+    last = leap(w, EQ, 0, 4, w.k(FPS_ASKS))
+    w(GETTABLE, 7, 0, w.k("osmash_ask"))
+    ask(w, 7, 7, "set_visible", False, gives=0)
+    land(w, last)
+    quiet = leap(w, EQ, 0, 4, w.k(FPS_QUIET))
+    w(LOADBOOL, 7, 0, 0)
+    w(SETTABLE, 3, w.k("quiet"), 7)
+    land(w, open_, quiet)
+    ask(w, 6, 1, "get_selected_button_id")
+    opened = leap(w, TEST, 5, 0, 0)
+    deaf = [leap(w, LT, 0, 4, w.k(FPS_ASKS))]
+    hears = leap(w, JMP)
+    land(w, opened)
+    deaf.append(leap(w, EQ, 0, 2, w.k(FPS_ID)))
+    land(w, hears)
+    w(GETTABLE, 7, 0, w.k("osmash_keys"))
+    done = []
+    for key, op, at_end, other in (("BUTTON_EX_LEFT", SUB, (6, w.k(0)), 2), ("BUTTON_EX_RIGHT", ADD, (w.k(2), 6), 0)):
+        w(GETTABUP, 8, 0, w.k(key))
+        ask(w, 9, 7, "is_repeated", [8])
+        no = leap(w, TEST, 9, 0, 0)
+        w(op, 6, 6, w.k(1))
+        inside = leap(w, LT, 0, *at_end)
+        w.code.append(wide(LOADK, 6, w.k(other) & ~K))
+        ask(w, 9, 7, "terminate_repeat", gives=0)
+        land(w, inside)
+        ask(w, 9, 1, "select_button", [6], gives=0)
+        done.append(leap(w, JMP))
+        land(w, no)
+    land(w, *done, *deaf)
+    w(GETTABLE, 7, 0, w.k("osmash_value"))
+    out.append(leap(w, EQ, 1, 6, 7))
+    w(SETTABLE, 0, w.k("osmash_value"), 6)
+    fps_look(w, 7, 1, 6)
+    out.append(leap(w, TEST, 5, 0, 1))
+    there = leap(w, EQ, 1, 2, w.k(FPS_ID))
+    w(GETTABLE, 7, 0, w.k("osmash_real"))
+    ask(w, 7, 7, "select_button", FPS_ID, gives=0)
+    land(w, there)
+    w(GETTABUP, 7, 0, w.k("UiSoundManager"))
+    ask(w, 7, 7, "play_se_label", "se_system_cursor", gives=0)
+    land(w, *out)
+    w(RETURN, 0, 1)
+    return w.dump(1, 12, sizes, [(0, 0)])
+
+
+def fps_key(name, sizes):
+    """A function of what our script has in the place of virtual_input: the game's, but none is pressed while the row is put right."""
+    w = Writer()
+    if name == "is_repeated":
+        w(GETTABUP, 1, 0, w.k(FPS_FOOTER))
+        w(GETTABLE, 1, 1, w.k("quiet"))
+        no = leap(w, TEST, 1, 0, 0)
+        w(LOADBOOL, 1, 0, 0)
+        w(RETURN, 1, 2)
+        land(w, no)
+    w(GETTABLE, 1, 0, w.k("osmash_real"))
+    w(SELF, 1, 1, w.k(name))
+    w(VARARG, 3, MULTI)
+    w(CALL, 1, MULTI, MULTI)
+    w(RETURN, 1, MULTI)
+    return w.dump(1, 4, sizes, [(0, 0)])
+
+
+def fps_call(name, start, calls, sizes):
+    """A function of the selector the screen's script is given for its rows: the same of the game's own (osmash_real), and
+      setup                   the screen and the configuration kept, for our choices;
+      setup_button            our bar before the foot;
+      set_focus               our choices first, once: by then the script has made its own and the configuration is as theirs;
+      is_cancelled            our step first: the script asks it once a frame, before anything else;
+      get_selected_button_id  its answer kept for the help line;
+      get_decided_button_id   our number is told as none."""
+    w, functions = Writer(), []
+    if name == "setup":                         # (1: the screen, 2: the group, 3: the configuration)
+        w(SETTABLE, 0, w.k("osmash_view"), 1)
+        w(SETTABLE, 0, w.k("osmash_config"), 3)
+    if name == "setup_button":                  # (1: the button's number, 2: its pane)
+        other = leap(w, EQ, 0, 2, w.k(FPS_FOOT))
+        call_safely(w, 4, 0, 0)
+        land(w, other)
+        functions.append(fps_add(sizes))
+    if name in ("setup", "setup_button"):
+        w(GETTABLE, 4, 0, w.k("osmash_real"))
+        w(SELF, 4, 4, w.k(name))
+        for k in range(1, 4 if name == "setup" else 3):
+            w(MOVE, 5 + k, k)
+        at = 9 if name == "setup" else 8
+        w(VARARG, at, MULTI)
+        w(CALL, 4, MULTI, MULTI)
+        w(RETURN, 4, MULTI)
+        return w.dump(at - 5, 10, sizes, [(0, 0)], functions)
+    if name == "set_focus":
+        w(GETTABLE, 1, 0, w.k("osmash_added"))
+        again = leap(w, TEST, 1, 0, 1)
+        w(LOADBOOL, 1, 1, 0)
+        w(SETTABLE, 0, w.k("osmash_added"), 1)
+        call_safely(w, 1, 0, 0)
+        land(w, again)
+        functions.append(fps_choices(start, calls, sizes))
+    if name == "is_cancelled":
+        call_safely(w, 1, 0, 0)
+        functions.append(fps_step(sizes))
+    w(GETTABLE, 1, 0, w.k("osmash_real"))
+    w(SELF, 1, 1, w.k(name))
+    w(VARARG, 3, MULTI)
+    if name == "get_selected_button_id":
+        w(CALL, 1, MULTI, 2)
+        w(GETTABUP, 2, 0, w.k(FPS_FOOTER))
+        w(SETTABLE, 2, w.k("picked"), 1)
+        w(RETURN, 1, 2)
+    elif name == "get_decided_button_id":
+        w(CALL, 1, MULTI, 2)
+        w(EQ, 0, 1, w.k(FPS_ID))
+        w.code.append(jump(1))
+        w(GETTABUP, 1, 0, w.k("BUTTON_ID_NONE"))
+        w(RETURN, 1, 2)
+    else:
+        w(CALL, 1, MULTI, MULTI)
+        w(RETURN, 1, MULTI)
+    return w.dump(1, 5, sizes, [(0, 0)], functions)
+
+
+def fps_selector(start, calls, sizes):
+    """FPS_SELECTOR.new: a selector of the game's, or, for the first of a screen with our row, a table in its place that has its `calls`."""
+    w = Writer()
+    w(GETTABUP, 1, 0, w.k(SELECTOR_CLASS))
+    w(SELF, 1, 1, w.k("new"))
+    w(VARARG, 3, MULTI)
+    w(CALL, 1, MULTI, 2)
+    w(GETTABUP, 2, 0, w.k(FPS_FOOTER))
+    w(GETTABLE, 3, 2, w.k("on"))
+    skips = [leap(w, TEST, 3, 0, 0)]
+    w(GETTABLE, 3, 2, w.k("made"))
+    skips.append(leap(w, TEST, 3, 0, 1))
+    w(LOADBOOL, 3, 1, 0)
+    w(SETTABLE, 2, w.k("made"), 3)
+    w(NEWTABLE, 2)
+    w(SETTABLE, 2, w.k("osmash_real"), 1)
+    for i, name in enumerate(calls):
+        w.code.append(wide(CLOSURE, 3, i))
+        w(SETTABLE, 2, w.k(name), 3)
+    w(RETURN, 2, 2)
+    land(w, *skips)
+    w(RETURN, 1, 2)
+    return w.dump(1, 4, sizes, [(0, 0)], [fps_call(name, start, calls, sizes) for name in calls])
 
 
 def line_initialize(labels, original, sizes):
@@ -1154,14 +1502,11 @@ def join_line(data, texts=()):
     return joined
 
 
-def join_options(data):
-    """The Options screen's script, with OpenSmash's three buttons in it and without Brightness (1)."""
-    header, main, theirs, sizes = taken_in(data, OPTION_NAMES)
-    if not any(i & 63 == SETTABUP and i >> 23 & K and main.constants[i >> 23 & 0xFF] == "main" for i in main.code) \
-            or any(i & 63 == RETURN and i >> 23 != 1 for i in main.code):
-        raise Error("it does not leave its main() as this knows it")
+def two_names(data, main, theirs, selector, footer):
+    """In `theirs`, the main function as it goes into ours (taken_in), the class the screen's selectors are made of and what writes its help line
+    are changed for `selector` and `footer`, names as long: each in the one function that uses it so."""
     every = functions_of(main)
-    for old, new, beside in ((SELECTOR_CLASS, OUR_SELECTOR, "setup_button"), (FOOTER_CLASS, OUR_FOOTER, "set_footer_message")):
+    for old, new, beside in ((SELECTOR_CLASS, selector, "setup_button"), (FOOTER_CLASS, footer, "set_footer_message")):
         users = [f for f in every if beside in f.constants]
         place = bytes((len(old) + 1,)) + old.encode()
         if len(users) != 1 or users[0].functions or data.count(place, users[0].at, users[0].end) != 1 \
@@ -1169,6 +1514,16 @@ def join_options(data):
             raise Error(f"its {old} is not used as this knows it")
         at = data.index(place, users[0].at) + 1 - main.at
         theirs[at:at + len(old)] = new.encode()
+
+
+def join_options(data):
+    """The Options screen's script, with OpenSmash's three buttons in it and without Brightness (1)."""
+    header, main, theirs, sizes = taken_in(data, OPTION_NAMES)
+    if not any(i & 63 == SETTABUP and i >> 23 & K and main.constants[i >> 23 & 0xFF] == "main" for i in main.code) \
+            or any(i & 63 == RETURN and i >> 23 != 1 for i in main.code):
+        raise Error("it does not leave its main() as this knows it")
+    every = functions_of(main)
+    two_names(data, main, theirs, OUR_SELECTOR, OUR_FOOTER)
     # (whatever the script asks of anything by name:call(), of its selector too: each is there, and asks the game's only when it is asked)
     calls = sorted({str(f.constants[i >> 14 & 0xFF]) for f in every for i in f.code if i & 63 == SELF and i >> 14 & K})
     if not {"setup", "setup_button", "set_focus", "get_selected_button_id", "get_decided_button_id"} <= set(calls):
@@ -1190,6 +1545,38 @@ def join_options(data):
         w(SETTABUP, 0, w.k(name), 2)
     w(RETURN, 0, 1)
     functions = [bytes(theirs), options_main(1, sizes), options_selector(calls, sizes), options_footer(sizes)]
+    return header + b"\x01" + write_function(w.code, w.constants, [(1, 0)], functions, 0, 4, sizes, data[main.at:main.source_end])
+
+
+def join_fps_row(data, start=1):
+    """The Options > Smash screen's script with our row in it, set to `start` (0 Off, 1 FPS, 2 Details) until the runtime has put it right."""
+    header, main, theirs, sizes = taken_in(data, FPS_NAMES)
+    if start not in (0, 1, 2):
+        raise Error(f"no such choice: {start}")
+    if not any(i & 63 == SETTABUP and i >> 23 & K and main.constants[i >> 23 & 0xFF] == "main" for i in main.code) \
+            or any(i & 63 == RETURN and i >> 23 != 1 for i in main.code):
+        raise Error("it does not leave its main() as this knows it")
+    every = functions_of(main)
+    two_names(data, main, theirs, FPS_SELECTOR, FPS_FOOTER)
+    calls = sorted({str(f.constants[i >> 14 & 0xFF]) for f in every for i in f.code if i & 63 == SELF and i >> 14 & K})
+    if not {"setup", "setup_button", "set_focus", "is_cancelled", "get_selected_button_id", "get_decided_button_id", "is_repeated", "terminate_repeat"} <= set(calls):
+        raise Error("its selectors and keys are not used as this knows it")
+    w = Writer()
+    w.code.append(wide(CLOSURE, 0, 0))
+    w(VARARG, 1, MULTI)
+    w(CALL, 0, MULTI, 1)
+    w(GETTABUP, 1, 0, w.k("main"))
+    w.code.append(wide(CLOSURE, 2, 1))
+    w(SETTABUP, 0, w.k("main"), 2)
+    for number, name, field in ((2, FPS_SELECTOR, "new"), (3, FPS_FOOTER, "set_footer_message")):
+        w(NEWTABLE, 2)
+        w.code.append(wide(CLOSURE, 3, number))
+        w(SETTABLE, 2, w.k(field), 3)
+        if name == FPS_FOOTER:
+            w(SETTABLE, 2, w.k(FPS_ID), w.k(FPS_HELP))
+        w(SETTABUP, 0, w.k(name), 2)
+    w(RETURN, 0, 1)
+    functions = [bytes(theirs), options_main(1, sizes, fps_prepare), fps_selector(start, calls, sizes), options_footer(sizes, FPS_FOOTER)]
     return header + b"\x01" + write_function(w.code, w.constants, [(1, 0)], functions, 0, 4, sizes, data[main.at:main.source_end])
 
 
@@ -2787,6 +3174,142 @@ def add_options(arc, tell=lambda text: None):
     return sarc_write(f.files)
 
 
+# ---- our row in Options > Smash ------------------------------------------------------------------------------------------
+FPS_SCREEN, FPS_ROWS, FPS_LIKE, FPS_LIKE_LABEL = "option_melee_top", tuple(f"set_parts_btn_0{k}" for k in range(5)), "set_parts_btn_03", "mnu_opt_melee_radar"
+FPS_LIKE_CHOICES, FPS_THEIR_CHOICES = "set_parts_sub_btns_03", {"set_parts_sub_btns_02": 2, "set_parts_sub_btns_03": 3, "set_parts_sub_btns_04": 4}   # (each and its row)
+FPS_BAR_LAYOUT, FPS_LCT, FPS_BUTTON, FPS_OUR_LCT, FPS_OUR_BUTTON = "option_melee_top_btn0_00", "option_melee_top_lct_btns", "com_btn1_02", "osmash_lct_fps", "osmash_fps{}"
+FPS_TITLE, FPS_ICON, FPS_ENTRY, FPS_PICTURE = "set_txt_title", "set_pic_icn", 8, "osmash_icon_fps^t"   # (the icon: that of our Display)
+FPS_CLEAR, FPS_MARK, FPS_GROUP, FPS_LOOKS = "com_black16^t", "osmash_sign", "osmash_rows", "btn_blink_grp"
+# Where the six lie, in the screen's points: the first row FPS_UP higher than now, each FPS_STEP under the one before (the game's 138). In a picture
+# of the screen the picked one's frame is 136 high and a bar 108, so a frame needs (136 + 108) / 2 = 122 to its neighbour; and from the title's foot
+# to the OK button at the right there are 796, of which the six with a frame take 756. The game's rows in FPS_KNOWN, or nothing is moved.
+FPS_UP, FPS_STEP, FPS_KNOWN = 28.0, 124.0, (308.0, 170.0, 32.0, -106.0, -244.0)
+FPS_FRAME_HIDDEN = 34.0                         # (how much of what the frame is laid on is not seen of it: 162 * 1.05 - 136)
+
+
+def fps_places(rows, frame, hit):
+    """The heights of six rows. rows: those of the game's five from the top; frame: how high the picked one's is laid out, hit: a bar."""
+    if len(rows) != len(FPS_KNOWN) or any(abs(a - b) > 6 for a, b in zip(rows, FPS_KNOWN)):
+        raise Error("the screen's five rows do not lie where this knows them")
+    if not 0 < hit <= 112 or (frame - FPS_FRAME_HIDDEN + hit) / 2 > FPS_STEP:
+        raise Error(f"there is no room for a sixth row (a frame of {frame:.0f}, a bar of {hit:.0f})")
+    return [rows[0] + FPS_UP - FPS_STEP * k for k in range(6)]
+
+
+def clear_mark(f, layout, name, picture):
+    """A small clear pane `name` with the picture `picture` in `layout`, one of the row's buttons, after its text; not seen."""
+    names, bodies = layout.names(b"txl1"), layout.materials()
+    pane, body = plain_picture(f.layout(FPS_BAR_LAYOUT), name, len(names), FPS_ICON)   # (a button has no picture of its own to make one after)
+    pane[8] &= 0xFE
+    struct.pack_into("<6f", pane, 44, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    struct.pack_into("<4f", pane, 68, 1.0, 1.0, 16.0, 16.0)
+    struct.pack_into("<H", pane, MATERIAL, len(bodies))
+    layout.set_materials(bodies + [body])
+    layout.set_names(b"txl1", names + [picture])
+    at = layout.pane("set_txt_00")[1]
+    layout.secs[at:at] = [pane]
+
+
+def add_fps_row(arc, tell=lambda text: None):
+    """The Options > Smash screen's layout archive with our row in it (join_fps_row plays the arrangement that shows it). Every pane, picture and
+    animation of the game's stays as it is. Error: what is not as this knows it."""
+    f, new = Files(arc), []
+    textures = bytearray(f.get(mb.TEXTURES))
+    screen, bar, few = f.layout(FPS_SCREEN), f.layout(FPS_BAR_LAYOUT), f.layout(FPS_LCT)
+    if not screen.version == bar.version == few.version == f.layout(FPS_BUTTON).version:
+        raise Error("the screen's layouts are not of one version")
+    for names, uses in ((FPS_ROWS, FPS_BAR_LAYOUT), (FPS_THEIR_CHOICES, FPS_LCT)):
+        for name in names:
+            sec = screen.secs[screen.pane(name)[0]]
+            if sec[:4] != b"prt1" or part_uses(sec) != uses:
+                raise Error(f"the pane {name} does not use the layout {uses}")
+    at = {name: struct.unpack_from("<2f", screen.secs[screen.pane(name)[0]], 44) for name in (*FPS_ROWS, *FPS_THEIR_CHOICES)}
+    frame, hit = (struct.unpack_from("<f", bar.secs[bar.pane(name)[0]], 80)[0] for name in ("cur_rect", "hit"))
+    heights = fps_places([at[name][1] for name in FPS_ROWS], frame * PICKED, hit)
+
+    # the three buttons, each with its sign, there while it has the look of the set one; the first with the sign that asks, too
+    anims = f.anims(FPS_BUTTON)
+    if not {"BlinkOn", "BlinkOff"} <= set(anims):
+        raise Error(f"the layout {FPS_BUTTON} does not have the two looks of a button")
+    for k, sign in enumerate(FPS_SIGNS):
+        b, own, picture = f.layout(FPS_BUTTON), FPS_OUR_BUTTON.format(k), f"osmash_sign_{sign}^t"
+        b.rename(FPS_BUTTON, own)
+        text = b.secs[b.pane("set_txt_00")[0]]
+        if text[:4] != b"txt1" or len(text) < 0x84:
+            raise Error("the text set_txt_00 is not as this knows it")
+        struct.pack_into("<H", text, 0x54, max(TEXT_BYTES, struct.unpack_from("<H", text, 0x54)[0]))
+        clear_mark(f, b, FPS_MARK, picture)
+        b.group_with("set_txt_00", FPS_MARK)
+        if FPS_MARK not in dict(groups_of(b)).get(FPS_LOOKS, ()):
+            raise Error(f"the text set_txt_00 is not in the group {FPS_LOOKS}")
+        new.append((picture, FPS_CLEAR, mb.picture_like(textures, FPS_CLEAR, sign, clear=True)))
+        if not k:
+            picture = f"osmash_sign_{FPS_ASK_SIGN}^t"
+            clear_mark(f, b, FPS_ASK, picture)
+            new.append((picture, FPS_CLEAR, mb.picture_like(textures, FPS_CLEAR, FPS_ASK_SIGN, clear=True)))
+        f.put(f"blyt/{own}.bflyt", b.write())
+        for anim in anims:
+            looks = [seen_as(FPS_MARK, anim == "BlinkOn")] if anim.startswith("Blink") else []
+            f.put(f"anim/{own}_{anim}.bflan", anim_with(f.anim(FPS_BUTTON, anim), looks))
+        f.list_copy(FPS_BUTTON, own, anims)
+        few.set_part(f"set_parts_sub_btn_0{k}", FPS_BUTTON, own)
+    few.rename(FPS_LCT, FPS_OUR_LCT)
+    f.put(f"blyt/{FPS_OUR_LCT}.bflyt", few.write())
+    anims = f.anims(FPS_LCT)
+    if "view_01" not in anims:
+        raise Error(f"the layout {FPS_LCT} does not have the arrangement view_01")
+    for anim in anims:
+        f.put(f"anim/{FPS_OUR_LCT}_{anim}.bflan", f.anim(FPS_LCT, anim))
+    f.list_copy(FPS_LCT, FPS_OUR_LCT, anims)
+
+    # in the screen: both parts hidden until our arrangement shows them
+    screen.copy_part(FPS_LIKE, FPS_BAR, FPS_BAR_LAYOUT, FPS_BAR_LAYOUT, seen=True)
+    screen.copy_part(FPS_LIKE_CHOICES, FPS_CHOICES, FPS_LCT, FPS_OUR_LCT, seen=True)
+    screen.hide(FPS_BAR)
+    screen.hide(FPS_CHOICES)
+    sec, names, bodies = screen.secs[screen.pane(FPS_BAR)[0]], screen.names(b"txl1"), screen.materials()
+    title, icon = (given_to(sec).get(name) for name in (FPS_TITLE, FPS_ICON))
+    if not title or sec[title:title + 4] != b"txt1" or cstr(sec, title + struct.unpack_from("<I", sec, title + 0x80)[0]) != FPS_LIKE_LABEL:
+        raise Error(f"the row {FPS_LIKE} is not Radar")
+    struct.pack_into("<H", sec, title + 0x54, max(TEXT_BYTES, struct.unpack_from("<H", sec, title + 0x54)[0]))
+    put_label(sec, title, FPS_TITLE, FPS_NAME)
+    number = struct.unpack_from("<H", sec, icon + MATERIAL)[0] if icon and sec[icon:icon + 4] == b"pic1" else len(bodies)
+    place = picture_place(bodies[number], screen.version) if number < len(bodies) else None
+    if place is None:
+        raise Error(f"the row {FPS_LIKE} is not given the picture {FPS_ICON}")
+    was = names[struct.unpack_from("<H", bodies[number], place)[0]]
+    new.append((FPS_PICTURE, was, mb.picture_like(textures, was, FPS_ENTRY, part=OPTION_ICON)))
+    body = bytearray(bodies[number])            # (a material of its own under the same name, as an animation finds it by that)
+    struct.pack_into("<H", body, place, len(names))
+    struct.pack_into("<H", sec, icon + MATERIAL, len(bodies))
+    screen.set_names(b"txl1", names + [FPS_PICTURE])
+    screen.set_materials(bodies + [body])
+
+    # where the six lie: an arrangement for a group of its own, as the parts with the choices are in none of the game's
+    selector = next((i for i, s in enumerate(screen.secs) if s[:4] == b"grp1" and FPS_BAR in screen.group(s)[2]
+                     and cstr(s[8:8 + (34 if screen.version >= 8 else 24)], 0) == "selector_0"), None)
+    if selector is None:
+        raise Error(f"the row {FPS_LIKE} is not in the group selector_0")
+    ours = [*FPS_ROWS, FPS_BAR, *FPS_THEIR_CHOICES, FPS_CHOICES]
+    count_at, first, _names = screen.group(screen.secs[selector])
+    grp = bytearray(screen.secs[selector][:first] + bytes(24 * len(ours)))
+    put_fixed(grp, 8, FPS_GROUP, count_at - 8, "a group")
+    struct.pack_into("<H", grp, count_at, len(ours))
+    for k, name in enumerate(ours):
+        put_fixed(grp, first + 24 * k, name, 24, "a group")
+    screen.secs[selector:selector] = [sized(grp)]
+    f.put(f"blyt/{FPS_SCREEN}.bflyt", screen.write())
+    moves = [placed(name, at[name][0], y, 1.0) for name, y in zip(FPS_ROWS, heights)] + [placed(FPS_BAR, at[FPS_LIKE][0], heights[5], 1.0, True)]
+    moves += [placed(name, at[name][0], heights[k] + at[name][1] - at[FPS_ROWS[k]][1], 1.0) for name, k in FPS_THEIR_CHOICES.items()]
+    moves.append(placed(FPS_CHOICES, at[FPS_LIKE_CHOICES][0], heights[5] + at[FPS_LIKE_CHOICES][1] - at[FPS_LIKE][1], 1.0, True))
+    coming = f.anim(FPS_SCREEN, "in")
+    f.list_new_anim(FPS_SCREEN, OPTION_LAY)
+    f.put(f"anim/{FPS_SCREEN}_{OPTION_LAY}.bflan", anim_of(anim_for(coming, "in", OPTION_LAY, FPS_GROUP), moves))
+    f.put(mb.TEXTURES, mb.add_pictures(textures, new))
+    tell(f"six rows as large as the game's five, {FPS_STEP:.0f} apart, at {', '.join(f'{y:.0f}' for y in heights)}")
+    return sarc_write(f.files)
+
+
 # ---- the side bar ----------------------------------------------------------------------------------------------------------
 BAR_SCREEN, BAR_BUTTON, BAR_PANE, BAR_INBOX = "pallet_menu", "pallet_menu_btn0_00", "set_parts_03", "mnu_pallet_inbox"
 BAR_OURS, BAR_PLAIN, BAR_MARK, BAR_OPEN = "osmash_btn_letter", "com_white16^s", "osmash_sign", "osmash_open"
@@ -2913,6 +3436,10 @@ def main(argv=None):
     p.add_argument("script", metavar="layout")
     p.add_argument("out")
     p.add_argument("--plate", action="store_true", help="the shortcut there instead")
+    j.add_argument("--start", type=int, default=1, choices=(0, 1, 2), help="option_melee_top.lc: what our row says at first")
+    w = sub.add_parser("fps", help="our row in Options > Smash")
+    w.add_argument("script", metavar="layout")
+    w.add_argument("out")
     s = sub.add_parser("bar", help="our News and Rooms in the side bar")
     s.add_argument("script", metavar="layout")
     s.add_argument("out")
@@ -2929,10 +3456,14 @@ def main(argv=None):
         made = (add_options if args.plate else add_option_buttons)(data)
     elif args.cmd == "bar":
         made = add_bar(add_rooms(data))
+    elif args.cmd == "fps":
+        made = add_fps_row(data)
     elif os.path.basename(args.script) == os.path.basename(LINE_SCRIPT):
         made = join_line(data, line_texts(args.line))
     elif os.path.basename(args.script) == os.path.basename(OPTIONS_SCRIPT):
         made = join_options(data)
+    elif os.path.basename(args.script) == os.path.basename(FPS_SCRIPT):
+        made = join_fps_row(data, args.start)
     elif os.path.basename(args.script) == os.path.basename(VAULT_SCRIPT):
         made = join_vault(data)
     elif os.path.basename(args.script) == os.path.basename(ONLINE_SCRIPT):

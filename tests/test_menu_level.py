@@ -238,7 +238,7 @@ class Signs(unittest.TestCase):
             hid = f.read()
         head = head[head.index('#define DOOR_SIGNS'):head.index('u64 texture_3d_size(')]
         hid = hid[hid.index('const unsigned char door_sign[16]'):]
-        blocks = ', '.join('{' + ', '.join(map(str, mb.sign(n))) + '}' for n in range(27))
+        blocks = ', '.join('{' + ', '.join(map(str, mb.sign(n))) + '}' for n in range(31))
         source = f'''
 #include <assert.h>
 #include <stdint.h>
@@ -246,13 +246,15 @@ class Signs(unittest.TestCase):
 #include <stdlib.h>
 #include <string.h>
 typedef uint64_t u64; typedef uint32_t u32; typedef uint8_t u8;
-enum {{ B_A = 0, B_X = 2, PAGES_AT_BUTTON = 1, PAGES_AT_ENTRY = 16 }};
+enum {{ B_A = 0, B_X = 2, B_LEFT = 12, B_RIGHT = 14, PAGES_AT_BUTTON = 1, PAGES_AT_ENTRY = 16 }};
 {head}
 {hid}
 u64 gfx_door_guest[DOOR_SIGNS], gfx_door_seen[DOOR_SIGNS], gfx_stat_presented;
 u32 gfx_door_signs;
 static int opened, at;
 void menu_request_open_at(int what) {{ opened++; at = what; }}
+int menu_fps_level(void) {{ return -1; }}
+void menu_fps_set(int level) {{ (void)level; }}
 static u64 frame(const u64 *drawn, u64 buttons) {{
     for (; *drawn; drawn++) texture_door_used(*drawn);
     gfx_stat_presented += 4;   /* (a sign counts for 3 frames: here each step stands alone) */
@@ -262,11 +264,11 @@ static u64 frame(const u64 *drawn, u64 buttons) {{
     return buttons;
 }}
 int main(void) {{
-    static const u8 blocks[27][16] = {{{blocks}}};
+    static const u8 blocks[31][16] = {{{blocks}}};
     assert(DOOR_COUNT == DOOR_SIGNS);
-    for (int n = 0; n < 25; n++) assert(door_sign_number(blocks[n]) == n);
+    for (int n = 0; n < 29; n++) assert(door_sign_number(blocks[n]) == n);
     u8 other[16]; memcpy(other, blocks[3], 16); other[12] = 1;
-    assert(door_sign_number(blocks[25]) == -1 && door_sign_number(other) == -1);
+    assert(door_sign_number(blocks[29]) == -1 && door_sign_number(other) == -1);
     texture_door_used(0); assert(!gfx_door_seen[0]);
     texture_door_read(0x1000, 0); assert(gfx_door_signs == 1);
     if (!getenv("SSBU_MENU_LEVEL")) {{   /* (as ever: the press is ours while the button is the picked one) */

@@ -52,6 +52,9 @@
  *                  10..16 OpenSmash's row, 17 to 24 its places in the game's screens: door_places), at every present; "sign N M": both; "sign -": none: "ok"
  *   press A|B|X|Y  the pad read once with that button newly down, as hle_hid.c reads it, then a frame, then once with nothing
  *                  held: "press GIVEN" (1: the game got the press)
+ *   reads N        N frames, each a present with those signs drawn and the pad read once with nothing held: "reads KEYS LEVEL" (KEYS: the
+ *                  buttons the game got in any of them, hex; LEVEL: Show FPS, 0, 1, 2)
+ *   f1             F1 pressed: the overlay's switch turned, then a frame: "ok"
  *   shop           the game asks for the shop (hle_applet.c), then a frame: "ok"
  *   fade SECS FPS  presents for that long, FPS a second by a clock of their own: "fade N", then N lines "MS UP BLOCKS DARK
  *                  ALPHA RISE": the time since the first, whether the pages are up, whether the game's input is held back, the
@@ -82,7 +85,7 @@
 #endif
 
 /* ---- the main menu's OpenSmash button and row (hle_hid.c's part of it) --------------------------- */
-enum { B_A, B_B, B_X, B_Y };                         /* (hle_hid.c's) */
+enum { B_A, B_B, B_X, B_Y, B_LEFT = 12, B_RIGHT = 14 }; /* (hle_hid.c's) */
 #include "../../runtime/hle_door.h"
 u64 gfx_door_seen[DOOR_COUNT], gfx_stat_presented; /* (gpu_texture.c's, the renderer's) */
 static int signs = -1, sign_beside = -1;
@@ -580,6 +583,21 @@ int main(int argc, char **argv) {
             door_press(0, &none);
             say("press %d", b == was);
         }
+        else if (!strcmp(what, "reads")) {
+            u64 got = 0;
+            for (int i = atoi(line + 5); i > 0; i--) {
+                u64 b = 0;
+                gfx_stat_presented++;
+                if (signs >= 0 && signs < DOOR_COUNT) gfx_door_seen[signs] = gfx_stat_presented + 1;
+                if (sign_beside >= 0 && sign_beside < DOOR_COUNT) gfx_door_seen[sign_beside] = gfx_stat_presented + 1;
+                door_press(0, &b);
+                door_row(0, &b);
+                got |= b;
+                frame();
+            }
+            say("reads %llx %d", (unsigned long long)got, menu_fps_level());
+        }
+        else if (!strcmp(line, "f1")) { overlay_switch = !overlay_switch; frame(); say("ok"); }
         else if (!strcmp(what, "shop")) { sign_drawn(); menu_request_open_at(door_asked()); frame(); say("ok"); }
         else if (!strcmp(what, "fade")) {
             static struct { double ms; int up, blocks; unsigned dark, alpha; float rise; } f[1024];
