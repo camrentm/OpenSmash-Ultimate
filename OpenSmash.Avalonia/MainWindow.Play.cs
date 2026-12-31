@@ -80,7 +80,7 @@ public sealed partial class MainWindow
             {
                 exit = await GameLaunch.Monitor(Commands.Play(p, true) with { Environment = WithPages(WithShaderWord(WithHdr(WithPrivatePlay(ticket)))) }, log,   // (WithPages: MainWindow.InGame.cs)
                     () => { opened = true; Surface.GameOpened(); _ = KeepTicket(); _ = HideForGame(); },
-                    nativeLog: p.Platform == DesktopPlatform.MacOS ? p.PathIn("build", "play.log") : null, Surface.StartCanStop ? stop.Token : default, LooksForUnseen(p), id => pid = _gamePid = id);
+                    nativeLog: p.Platform == DesktopPlatform.MacOS ? p.PathIn("build", "play.log") : null, Surface.StartCanStop ? stop.Token : default, LooksForUnseen(p), id => { pid = _gamePid = id; WindowsStart.SayGame(id); });
             }
             finally { goesOn = GameLeftFor(out next); AccountGameEnded(p.Root); }
             if (goesOn) exit = 0;   // (it was told to end)
@@ -193,6 +193,7 @@ public sealed partial class MainWindow
         if (!IsVisible) return;
         (_stateBefore, _placeBefore) = (WindowState, Position);
         Hide(); Surface.RestBehindGame();   // (Visuals/BehindGame.cs)
+        WindowsStart.SayBehind(true);   // (what a second start brings to the front then)
         Uncover();   // (MainWindow.InGame.cs)
         WatchFront();   // (MainWindow.Front.cs)
     }
@@ -204,7 +205,7 @@ public sealed partial class MainWindow
         var (state, hidden) = (_stateBefore ?? WindowState, _stateBefore != null); _stateBefore = null;
         bool minimized = state == WindowState.Minimized, free = FrontIsFree();
         if (minimized) state = _stateToKeep;   // (as large as it was before that: MainWindow.Size.cs)
-        Surface.BackInSight(); Show();
+        Surface.BackInSight(); Show(); WindowsStart.SayBehind(false);
         if (WindowState != state) WindowState = state;
         // (Windows puts a minimized window at -32000, -32000: that is no place to come back to)
         if (hidden && !minimized && state == WindowState.Normal && Position != _placeBefore) Position = _placeBefore;

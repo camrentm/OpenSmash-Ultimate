@@ -2171,6 +2171,8 @@
     "Local Wireless": "Modo inalámbrico local",
     "Music": "Música",
     "Voices": "Voces",
-    "The same level as in Options > Sound.": "El mismo nivel que en Opciones > Sonido."
+    "The same level as in Options > Sound.": "El mismo nivel que en Opciones > Sonido.",
+    "OpenSmash is already open.": "OpenSmash ya está abierto.",
+    "It is running behind the game. Close the game, then open OpenSmash again.": "Se está ejecutando detrás del juego. Cierra el juego y vuelve a abrir OpenSmash."
   }
 }

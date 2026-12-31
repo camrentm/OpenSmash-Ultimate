@@ -2,8 +2,8 @@
 another launcher set up, runs once at a time, takes over from the launcher that started it, plays without a window
 (--play), and can stand in for OpenSmash.exe, put in place by OpenSmash.exe's own updater. Made-up folders only; the
 remembered folder goes to OPENSMASH_SETTINGS_DIR, never the real one. OPENSMASH_TEST_SCREENSHOT_DIR=<folder> keeps a
-picture of each window. Skipped off Windows, without the program (tools/publish_avalonia.py --rid win-x64) and while an
-OpenSmash launcher is open on this PC."""
+picture of each window. Skipped off Windows and without the program (tools/publish_avalonia.py --rid win-x64). An OpenSmash
+that is open on this PC is in the way of the earlier launcher's updates only."""
 import ctypes
 import hashlib
 import json
@@ -22,7 +22,7 @@ EXE = ROOT / 'dist' / 'avalonia' / 'win-x64' / 'OpenSmash.Avalonia.exe'
 OLD = ROOT / 'OpenSmash.Launcher' / 'bin' / 'publish' / 'OpenSmash.exe'
 NEXT = ROOT / 'OpenSmash.Launcher' / 'bin' / 'publish-next' / 'OpenSmash.exe'   # (built with -p:Version=99.0.0)
 PICTURES = os.environ.get('OPENSMASH_TEST_SCREENSHOT_DIR')
-INSTANCE = 'Global\\OpenSmashLauncher'
+INSTANCE = 'Global\\OpenSmashLauncher'   # (the player's own; a test's launcher has its settings folder's: own_instance)
 COMMIT = 'a' * 40
 
 if WINDOWS:
@@ -36,6 +36,11 @@ if WINDOWS:
     user32.SetProcessDpiAwarenessContext.argtypes = (ctypes.c_void_p,)
     user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))   # (real pixels: at 125% the pictures were cropped)
     CALLBACK = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+
+def own_instance(settings):
+    """the lock of a launcher with this settings folder (OpenSmash.Avalonia/WindowsStart.cs OwnName)"""
+    return INSTANCE + '-' + hashlib.sha256(str(settings).lower().encode()).hexdigest()[:16].upper()
 
 
 def launcher_open():
@@ -72,8 +77,6 @@ def processes(path):
 @unittest.skipUnless(WINDOWS and EXE.exists(), 'needs Windows and the published OpenSmash.Avalonia.exe')
 class WindowsLauncherTests(unittest.TestCase):
     def setUp(self):
-        if launcher_open():
-            self.skipTest('an OpenSmash launcher is open on this PC')
         self.dir = Path(tempfile.mkdtemp(prefix='opensmash-windows-')).resolve()
         self.env = dict(os.environ, OPENSMASH_SETTINGS_DIR=str(self.dir / 'settings'), OPENSMASH_SETUP_REPORTS='0',
                         WEBVIEW2_USER_DATA_FOLDER=str(self.dir / 'webview'))   # (else the launchers' pages write into this PC's own)
@@ -173,12 +176,22 @@ class WindowsLauncherTests(unittest.TestCase):
         self.assertIsNone(p.poll())
         self.close(p, window)
 
+    def test_says_that_another_one_is_open_when_it_has_no_window(self):
+        held = kernel32.CreateMutexW(None, True, own_instance(self.dir / 'settings'))   # (this test, which has none)
+        try:
+            p = self.start(self.put(self.dir / 'Downloads'))
+            self.assertEqual(p.wait(40), 0)   # (in words and not in a box, which nobody would close here)
+        finally:
+            kernel32.ReleaseMutex(held)
+            kernel32.CloseHandle(held)
+        self.assertIn('OpenSmash is already open.', (self.dir / 'errors.txt').read_text(errors='replace'))
+
     def test_waits_for_the_launcher_it_takes_over_from(self):
         root = self.project()
         exe = self.put(root, 'OpenSmash.exe')
         before = root / 'OpenSmash.exe.old'   # (what a self-update leaves: gone once the new launcher has shown its first page, not before)
         before.write_text('the launcher of before')
-        held = kernel32.CreateMutexW(None, True, INSTANCE)
+        held = kernel32.CreateMutexW(None, True, own_instance(self.dir / 'settings'))
         try:
             p = self.start(exe, '--updated')
             time.sleep(4)
@@ -219,6 +232,8 @@ class WindowsLauncherTests(unittest.TestCase):
         self.update_to(NEXT, 'windows-after-winforms-update')
 
     def update_to(self, program, picture):
+        if launcher_open():   # (OpenSmash.Launcher knows only the one lock)
+            self.skipTest('an OpenSmash launcher is open on this PC')
         root = self.project(built=True)
         release = self.dir / 'release'
         release.mkdir()

@@ -28,6 +28,8 @@ static class WindowsStartChecks
         }
         finally { Environment.SetEnvironmentVariable("OPENSMASH_SETTINGS_DIR", before); }
 
+        SecondStart(check, root);
+
         // OpenSmash.exe is this launcher: what it says to the installer, and an installer too old to update the copy
         var project = new Project(install, DesktopPlatform.Windows);
         check(Commands.IsInstallsLauncher(project, Path.Combine(install, "OpenSmash.exe")) && !Commands.IsInstallsLauncher(project, Path.Combine(downloads, "OpenSmash.exe"))
@@ -71,5 +73,48 @@ static class WindowsStartChecks
         check(Refused(new Release { Commit = "main", Source = new ReleaseFile { File = "x.zip", Sha256 = sum, Url = at + "x.zip" } }), "a release that names no commit is not downloaded");
         check(Refused(Listed(commit, null)) && Refused(Listed(commit, "")) && Refused(Listed(commit, "12ab")), "nor one that gives no checksum for its files, or a broken one");
         check(GameExitReport.Describe(unchecked((int)0xC0E90002), "", false, true)?.Body == SmartAppControl.Advice, "a game Smart App Control blocked says how to turn it off");
+    }
+
+    // A start while another launcher is open. (What asks Windows itself, the lock and the windows, is made up here.)
+    static void SecondStart(Action<bool, string> check, string root)
+    {
+        // (the answer, what came to the front, what was said, and how long that took)
+        (bool GoesOn, List<IntPtr> Front, string Said, int Waited) Try(Func<int, WindowsStart.Open> at, Func<int, bool>? free = null, bool comes = true)
+        {
+            int waited = 0; string said = ""; var front = new List<IntPtr>();
+            bool on = WindowsStart.GoesOn(() => free?.Invoke(waited) ?? false, () => at(waited), window => { front.Add(window); return comes; }, text => said += string.Join("|", text), () => waited += WindowsStart.Pause);
+            return (on, front, said, waited);
+        }
+        const string open = WindowsStart.OpenAlready, both = WindowsStart.OpenAlready + "|" + WindowsStart.BehindGame;
+        IntPtr launcher = 7, game = 8;
+        var first = Try(_ => default, _ => true);
+        check(first is { GoesOn: true, Said: "", Waited: 0, Front.Count: 0 }, "the only launcher starts at once");
+        var seen = Try(_ => new(false, launcher));
+        check(seen is { GoesOn: false, Said: "", Waited: 0 } && seen.Front.SequenceEqual([launcher]), "a second start brings the open launcher to the front and says nothing");
+        var behind = Try(_ => new(true, game));
+        check(behind is { GoesOn: false, Said: "", Waited: 0 } && behind.Front.SequenceEqual([game]), "with the launcher behind a game, the game comes to the front");
+        var hidden = Try(_ => new(true, IntPtr.Zero));
+        check(hidden is { GoesOn: false, Said: both, Waited: WindowsStart.PatienceBehind, Front.Count: 0 }, "behind a game that can't be seen, it says that OpenSmash is open and how to get it back");
+        var nothing = Try(_ => default);
+        check(nothing is { GoesOn: false, Said: open, Waited: WindowsStart.Patience }, "with no window at all it says that OpenSmash is open, and no more than that");
+        check(Try(_ => new(false, launcher), comes: false) is { GoesOn: false, Said: open, Waited: 0 } && Try(_ => new(true, game), comes: false) is { GoesOn: false, Said: both }, "a window that does not come to the front is no silent end either");
+        var opening = Try(waited => waited < 2000 ? default : new(false, launcher));
+        check(opening is { GoesOn: false, Said: "", Waited: 2000 } && opening.Front.SequenceEqual([launcher]), "OpenSmash opened twice in a row: the second waits for the first one's window");
+        check(Try(_ => new(true, IntPtr.Zero), waited => waited >= 1000) is { GoesOn: true, Said: "", Waited: 1000 }, "a launcher that closes in that time makes room for the new one");
+
+        check(WindowsStart.Boxes("", true, true) && !WindowsStart.Boxes("-1", true, true) && !WindowsStart.Boxes("", false, true) && !WindowsStart.Boxes("", true, false), "a test's start never waits for somebody to close a box");
+        string one = Path.Combine(root, "settings"), usual = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenSmash");
+        check(WindowsStart.OwnName(null) == "" && WindowsStart.OwnName("") == "" && WindowsStart.OwnName(usual) == "", "the player's launcher keeps the lock's name, which OpenSmash.Launcher and the game know");
+        check(WindowsStart.OwnName(one).Length == 17 && WindowsStart.OwnName(one) == WindowsStart.OwnName(one + Path.DirectorySeparatorChar) && WindowsStart.OwnName(one) != WindowsStart.OwnName(one + "2"), "a launcher with a settings folder of its own is one of its own");
+        string was = OpenSmash.Launcher.UiLocale.Preference;
+        try
+        {
+            foreach (string code in new[] { "de", "es", "fr", "ja", "ko", "zh-CN" })
+            {
+                OpenSmash.Launcher.UiLocale.Select(code);
+                check(OpenSmash.Launcher.UiLocale.Text(open) != open && OpenSmash.Launcher.UiLocale.Text(WindowsStart.BehindGame) != WindowsStart.BehindGame, "said in the launcher's language: " + code);
+            }
+        }
+        finally { OpenSmash.Launcher.UiLocale.Select(was); }
     }
 }

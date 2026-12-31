@@ -2835,6 +2835,8 @@
     "Your tag, icon and messages for online play.": "联机时使用的标签、图标和消息。",
     "Music": "音乐",
     "Voices": "语音",
-    "The same level as in Options > Sound.": "与选项 > 声音中的音量相同。"
+    "The same level as in Options > Sound.": "与选项 > 声音中的音量相同。",
+    "OpenSmash is already open.": "OpenSmash 已经打开。",
+    "It is running behind the game. Close the game, then open OpenSmash again.": "它正在游戏后面运行。请关闭游戏，然后重新打开 OpenSmash。"
   }
 }

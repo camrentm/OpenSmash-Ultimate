@@ -41,7 +41,7 @@ public sealed partial class MainWindow
         async Task<ReadyGame> Start()
         {
             var with = await Task.Run(() => ReplayGame.Start(p.Root)); var ready = new ReadyGame { Stop = new(), Log = GameLog(p) };
-            ready.Run = GameLaunch.Monitor(Commands.Play(p, false) with { Environment = with }, ready.Log, () => ready.Opened?.Invoke(), cancellation: ready.Stop.Token, unseen: LooksForUnseen(p));
+            ready.Run = GameLaunch.Monitor(Commands.Play(p, false) with { Environment = with }, ready.Log, () => ready.Opened?.Invoke(), cancellation: ready.Stop.Token, unseen: LooksForUnseen(p), process: WindowsStart.SayGame);
             return _ready = ready;
         }
     }

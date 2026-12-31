@@ -13,7 +13,7 @@ public static partial class GameLaunch
     static void ToFront(int process) { if (GameWindow(process) is var window && window != IntPtr.Zero) SetForegroundWindow(window); }
     // (hidden ones too: one that hangs is hidden by Windows, which shows a pale copy in its place)
     static bool HasAnyWindow(int process) => GameWindow(process, seen: false) != IntPtr.Zero;
-    static IntPtr GameWindow(int process, bool seen = true)
+    internal static IntPtr GameWindow(int process, bool seen = true)
     {
         for (IntPtr window = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "ssbu", null); window != IntPtr.Zero; window = FindWindowEx(IntPtr.Zero, window, "ssbu", null))
             if (GetWindowThreadProcessId(window, out uint owner) != 0 && owner == process && (!seen || IsWindowVisible(window))) return window;
