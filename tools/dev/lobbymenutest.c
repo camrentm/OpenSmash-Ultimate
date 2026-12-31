@@ -49,8 +49,8 @@
  *   show SECS      presents (menu_frame, then menu_draw) at 60 a second for that long: "show PRESENTS PICTURES"
  *   ask            the main menu's OpenSmash button pressed (menu_request_open; taken by the next present): "ok"
  *   sign N         the main menu's picture with sign N is the one drawn from now on (hle_door.h: 0 the button, 1..9 the game's row,
- *                  10..16 OpenSmash's row, 17..20 its buttons in the game's screens: door_places), at every present; "sign -": none: "ok"
- *   press A|B      the pad read once with that button newly down, as hle_hid.c reads it, then a frame, then once with nothing
+ *                  10..16 OpenSmash's row, 17, 18 and 20 its places in the game's screens: door_places), at every present; "sign -": none: "ok"
+ *   press A|B|X|Y  the pad read once with that button newly down, as hle_hid.c reads it, then a frame, then once with nothing
  *                  held: "press GIVEN" (1: the game got the press)
  *   shop           the game asks for the shop (hle_applet.c), then a frame: "ok"
  *   fade SECS FPS  presents for that long, FPS a second by a clock of their own: "fade N", then N lines "MS UP BLOCKS DARK
@@ -82,7 +82,7 @@
 #endif
 
 /* ---- the main menu's OpenSmash button and row (hle_hid.c's part of it) --------------------------- */
-enum { B_A, B_B };                                 /* (hle_hid.c's) */
+enum { B_A, B_B, B_X, B_Y };                         /* (hle_hid.c's) */
 #include "../../runtime/hle_door.h"
 u64 gfx_door_seen[DOOR_COUNT], gfx_stat_presented; /* (gpu_texture.c's, the renderer's) */
 static int signs = -1;
@@ -569,7 +569,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(what, "ask")) { menu_request_open(); say("ok"); }
         else if (!strcmp(what, "sign")) { signs = line[4] && line[5] != '-' ? atoi(line + 5) : -1; say("ok"); }
         else if (!strcmp(what, "press")) {
-            u64 b = 1ull << (line[5] && line[6] == 'B' ? B_B : B_A), was = b, none = 0;
+            static const char KEYS[] = "ABXY";   /* (in the order of B_A.. above) */
+            const char *key = line[5] && line[6] ? strchr(KEYS, line[6]) : NULL;
+            u64 b = 1ull << (key ? (unsigned)(key - KEYS) : (unsigned)B_A), was = b, none = 0;
             sign_drawn();
             if (menu_blocks_input()) b = 0;
             door_press(0, &b);

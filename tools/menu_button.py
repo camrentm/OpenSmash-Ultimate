@@ -46,7 +46,7 @@ NAME, HELP = "OpenSmash", "Replays, mods, controls and more"
 BC4_UNORM = 0x1D01
 BC5_UNORM, BC7_SRGB = 0x1E01, 0x2006
 GLOW = 155                                      # the shadow's strongest value (the game's own reaches it)
-VERSION = 7                                     # (tools/mods.py makes the files again when this changes)
+VERSION = 8                                     # (tools/mods.py makes the files again when this changes)
 
 
 # ---- the picture -----------------------------------------------------------------------------------
@@ -346,6 +346,17 @@ def card(w, h):
                    > CORNER ** 2)
 
 
+def key_sign(w, h):
+    """The console's X button as its own menus draw one, a white disc with the letter in it: (how light each pixel is, how solid), `w` x `h`
+    bytes each. The disc fills the picture whatever its shape, as the pane that shows it is a square; its thin dark rim keeps it to
+    be seen on any ground. Around it is clear, so the sign's block in the corner is no notch."""
+    def share(*pieces):
+        return [min(1.0, v) for v in fill(w, h, [[[(x * w / 100, y * h / 100) for x, y in line] for line in piece] for piece in pieces])]
+    letter = share([[(24, 23), (39, 23), (76, 77), (61, 77)]], [[(61, 23), (76, 23), (39, 77), (24, 77)]])
+    disc, rim = share([_arc(50, 50, 44, 0, 360, steps=60)]), share([_arc(50, 50, 48, 0, 360, steps=60)])
+    return bytes(round(255 * d * (1.0 - v)) for d, v in zip(disc, letter)), bytes(round(255 * v) for v in rim)
+
+
 RIM = 20
 
 
@@ -491,7 +502,8 @@ SIGN = _mark_block()
 # while a beaten challenger waits for another fight, so the level's other eight are what a player sees as a rule:
 #   1 Classic Mode, 2 amiibo, 4 Stage Builder, 5 Home-Run Contest, 6 Mii Fighter, 7 Mob Smash, 8 Training, 9 VR.
 # OpenSmash's own row (tools/menu_level.py) has pictures of its own with ROW_SIGN + n, n = 1..7, which nothing else shows; its
-# button in Online > Smash has 18 and the one in Vault > Replays 17 (menu_level.py ONLINE_SIGN, VAULT_SIGN). 19 to 21 are kept for more
+# button in Online > Smash has 18, the one in Vault > Replays 17 and the shortcut in Options 20 (menu_level.py ONLINE_SIGN, VAULT_SIGN,
+# OPTIONS_SIGN). 19 and 21 are kept for more
 # (runtime/hle_door.h).
 LEVEL_PREVIEWS = tuple(f"other_top_preview_{n}^u" for n in ("standard", "amiibo", "challengers", "edit_stage", "homerun",
                                                             "make_miifighter", "sparring", "training", "vr"))
@@ -567,14 +579,15 @@ def put_picture(bntx, name, draw, fmt=BC4_UNORM):
     bntx[at:at + size] = to_block_linear(blocks, (w + 3) // 4 * block, (h + 3) // 4, bh)
 
 
-def picture_like(bntx, like, number, large=False, draw=None, rim=False):
+def picture_like(bntx, like, number, large=False, draw=None, rim=False, key=False):
     """The bytes of a new picture of the size and format of the picture `like`: entry `number`'s icon, or (large) its
-    row_preview with its sign, or (draw: strip, card) that drawing with the sign `number`, which no entry has to do with. An icon is
+    row_preview with its sign, or (draw: strip, card) that drawing with the sign `number`, which no entry has to do with, or (key) key_sign with
+    that sign, in BC5: the sign's block is clear there too, as its second half, the alpha's, is zeros but for a number no pixel picks. An icon is
     white with the drawing as its alpha: a BC4 one is its alpha alone, a BC5 one white and alpha, as the menu's own icons of those
     formats are; rim: one in colour has a dark rim (rimmed_icon)."""
     found = textures(bntx).get(like)
     fmt = found[0] if found else 0
-    if (large or draw) and fmt != BC7_SRGB or fmt not in (BC4_UNORM, BC5_UNORM, BC7_SRGB):
+    if (large or draw) and fmt != BC7_SRGB or key and fmt != BC5_UNORM or fmt not in (BC4_UNORM, BC5_UNORM, BC7_SRGB):
         raise Error(f"the picture {like} is " + (f"of another format ({fmt:#x})" if found else "not there"))
     _name, w, h, levels, bh, _at, size = like, *found[1:]
     block = 8 if fmt == BC4_UNORM else 16
@@ -583,6 +596,9 @@ def picture_like(bntx, like, number, large=False, draw=None, rim=False):
         raise Error(f"the picture {like} is not as the game's is ({w} x {h}, {levels} levels, {size} bytes)")
     if draw:
         blocks = sign(number) + bc7_encode(draw(w, h), w, h)[16:]
+    elif key:
+        light, solid = (bc4_encode(p, w, h) for p in key_sign(w, h))
+        blocks = sign(number) + b"".join(light[i:i + 8] + solid[i:i + 8] for i in range(8, len(light), 8))
     elif large:
         blocks = bc7_encode(row_preview(number, w, h), w, h)
         blocks = (sign(ROW_SIGN + number) if number else blocks[:16]) + blocks[16:]
@@ -834,6 +850,10 @@ WORDS = {
     "OpenSmash replays": {
         "de": "OpenSmash-Replays", "es": "Replays OpenSmash", "fr": "Replays OpenSmash", "ja": "OpenSmashリプレイ",
         "ko": "OpenSmash 리플레이", "zh-CN": "OpenSmash回放"},
+    # (in the game's Options, which are settings too; "Settings" as the launcher's translations have it)
+    "OpenSmash settings": {
+        "de": "OpenSmash-Einstellungen", "es": "Ajustes de OpenSmash", "fr": "Paramètres OpenSmash", "ja": "OpenSmash設定",
+        "ko": "OpenSmash 설정", "zh-CN": "OpenSmash设置"},
 }
 
 

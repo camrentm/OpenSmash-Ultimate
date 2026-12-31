@@ -330,14 +330,16 @@ class GamePages(unittest.TestCase):
         self.assertEqual(m.osk_state()[0], 1)
 
     def test_the_menus_own_row(self):
-        """A on an entry of OpenSmash's row in the main menu, or on its buttons in the game's other screens (hle_door.h): kept from the game, and
-        the launcher is told which page, not from where."""
+        """A on an entry of OpenSmash's row in the main menu, or on its buttons in the game's other screens, and X in Options (hle_door.h): kept from
+        the game, every other button given to it, and the launcher is told which page, not from where."""
         l, m = self.start(SSBU_SHOP_MENU='1', SSBU_MENU_LEVEL='1')
-        for sign, n in [(9 + n, n) for n in range(1, 8)] + [(17, 1), (18, 5), (19, 3), (20, 4)]:
+        for sign, n in [(9 + n, n) for n in range(1, 8)] + [(17, 1), (18, 5), (20, 4)]:
             m.ok(f'sign {sign}')
-            self.assertEqual(m.ask('press B'), 'press 1')
+            key = 'X' if sign == 20 else 'A'
+            for other in 'ABXY'.replace(key, ''):
+                self.assertEqual(m.ask(f'press {other}'), 'press 1')
             self.assertEqual(self.pages(m)[0], 0)
-            self.assertEqual(m.ask('press A'), 'press 0')
+            self.assertEqual(m.ask(f'press {key}'), 'press 0')
             self.assertEqual(self.pages(m)[0], 1)
             self.assertEqual(l.said()[-1][::3], (OPEN, 16 + n))
             l.picture(320, 180, (1, 2, 3, 255))
@@ -345,9 +347,9 @@ class GamePages(unittest.TestCase):
             l.order(CLOSE)
             self.assertTrue(self.fade(m, 0.1)[-1][2])
             self.assertEqual(self.fade(m, 0.3)[-1][1:5], (0, 0, 0, 0))   # (gone, and the game has its input again)
-        for sign in (0, 1, 9, 21, '-'):   # (the button, the game's own row, signs kept for other places, nothing: the game's)
+        for sign in (0, 1, 9, 19, 21, '-'):   # (the button, the game's own row, signs kept for other places, nothing: the game's)
             m.ok(f'sign {sign}')
-            self.assertEqual(m.ask('press A'), 'press 1')
+            self.assertEqual((m.ask('press A'), m.ask('press X')), ('press 1', 'press 1'))
             self.assertEqual(self.pages(m)[0], 0)
         m.ok('sign 12')   # (an A that came to the game all the same: its call for the shop opens the same page)
         m.ok('shop')

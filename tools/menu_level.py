@@ -9,14 +9,15 @@ Usage:
   menu_level.py online <layout.arc> <out.arc>
   menu_level.py join <main_menu_layer_replay.lc> <out.lc>
   menu_level.py vault <the replay window's layout.arc> <out.arc>
+  menu_level.py options <the Options screen's layout.arc> <out.arc>
 
 An experiment, only with SSBU_SHOP_MENU=1. SSBU_MENU_LEVEL is
   control   the menu's top script joined to ours, which changes nothing: whether the game takes a joined script at all;
   row       A on the OpenSmash button opens the game's own Games & More row, nothing in it changed;
   text      it opens OpenSmash's row, with the game's own pictures in it (no picture is added to the layout);
   1         OpenSmash's row, with its own pictures, and a button of ours in the game's Online > Smash and one in its
-            Vault > Replays (below);
-  alone     the row as with 1, without those buttons.
+            Vault > Replays, and a shortcut in its Options (below);
+  alone     the row as with 1, without those.
 
 The scripts. The menu's top row is a compiled Lua 5.3 script that returns a table; its function `initialize` lists the
 row's buttons in self.button_table: five of them open a level of the menu (`state`), the shop's calls a function
@@ -110,16 +111,23 @@ script asks for our animation in the place of theirs, and where our button is no
 
 So a setup_selector that does anything else than play lay_01 is refused (join_vault).
 
-Each of the two is made by itself: what stops one does not stop the row or the other, nor the other way round (tools/mods.py
-menu_button).
+Each of these, and the shortcut below, is made by itself: what stops one does not stop the row or another, nor the
+other way round (tools/mods.py menu_button).
 
-Options (option_top) gets no button of ours. Its script is not a layer with tables: it has one function, main(), for all the time the
-screen is open, which keeps its selector in a local of its own, gives it six buttons one by one with numbers the game's program
-names (BUTTON_ID_..), and leaves the number of the decided one in the global `result` for the program. So there is no table to add
-an entry to, no function of a button to call, and what the program does with a number of ours is not known: at worst A leaves the
-screen for nowhere. Its six buttons fill it (three high, two wide), no animation says where they lie, and a picked one shows no picture
-the others do not, so a sign would have no place either. The signs 19 and 20 are kept for it (runtime/hle_door.h), and
-tools/dev/main_menu_probe.py --scene option --full tells what is known of it.
+Options (option_top) gets no button of ours to pick, but a shortcut: a small plate over the right column of its buttons, with the X
+button's picture and "OpenSmash settings" (add_options). Its script stays the game's, byte for byte, as a button could not be added: it
+is not a layer with tables, but has one function, main(), for all the time the screen is open, which keeps its selector in a local of its
+own, gives it six buttons one by one with numbers the game's program names (BUTTON_ID_..), and leaves the number of the decided one in
+the global `result` for the program. So there is no table to add an entry to, no function of a button to call, and what the program does
+with a number of ours is not known: at worst A leaves the screen for nowhere. Its six buttons fill it (three high, two wide), no animation
+says where they lie, and a picked one shows no picture the others do not, so a sign would have no place either
+(tools/dev/main_menu_probe.py --scene option --full tells what is known of it).
+The plate is a copy of the layout of the game's small help sign ("Y Help") that the screen's archive has, wider, and slides in and out with
+the buttons. The X on it is a picture of ours with the sign 20: while it is drawn the runtime takes X, not A, and opens the page of our
+Settings entry, whose list has Controls too, so one shortcut does for both. The screen's script asks for picking, A, B and its help button
+alone, and its sub-screens are scenes with layouts of their own, so the plate goes with this one. The game's own Sound screen has an X
+sign in the same corner, which is where this one's place is from. The X is drawn, not a letter of the game's font: which of its letters
+is that button is not known, only the names of the texts that have one.
 
 The player's PC has no Lua compiler, so our functions are put together here, instruction by instruction, and the
 player's script goes in between byte for byte: a function in our main function, the way luac's joined scripts hold theirs.
@@ -150,7 +158,7 @@ VAULT_SCRIPT = "ui/script/menu/main/main_menu_layer_replay.lc"
 VAULT_LAYOUT = "ui/layout/menu/colle_popup/colle_popup/layout.arc"
 LEVELS = ("control", "row", "text", "alone", "1")   # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
 ROWS = LEVELS[2:]                               # (those with a row of our own)
-VERSION = 6                                     # (tools/mods.py makes the files again when this changes)
+VERSION = 7                                     # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
 
 # OpenSmash's entries in the row, in their order: the button's name in the game's script (which slot it is), its pane there,
@@ -193,6 +201,13 @@ VAULT_PANE, VAULT_TAG, VAULT_BUTTON_ID, VAULT_ID = "set_parts_btn_osmash", "prev
 VAULT_LAY, VAULT_OUR_LAY = "lay_01", "lay_os"   # (the window's arrangement of three, ours of four)
 VAULT_NAMES = ("initialize", "setup_selector", "button", "add_id", "COLLECTION_REPLAY", "button_table", "footer_table", "preview_table",
                "label", "tag", "parts", "layout_view", "common", "play_animation", VAULT_LAY)
+
+
+# Our shortcut in Options: the runtime takes X while its sign is drawn (runtime/hle_door.h door_places). The label's name goes into the
+# place of mnu_top_howto_play, no longer.
+OPTIONS_LAYOUT = "ui/layout/menu/option_top/option_top/layout.arc"
+OPTIONS_SIGN, OPTIONS_NAME = 20, "mnu_osm_option_key"
+OPTIONS_TEXTS = ((OPTIONS_NAME, "OpenSmash settings"),)
 
 
 # ---- reading a compiled script (the probe uses this too) ---------------------------------------------------------
@@ -1298,6 +1313,16 @@ class Files:
         names[end + 1:end + 1] = [name, *(a.encode() for a in anims), b""]
         self.put(INFO, b"\0".join(names))
 
+    def list_alone(self, after, new):
+        """`new`, a layout without animations, listed after `after` and what is listed with that (it may be more than there are files:
+        the game lists an animation of com_btn_keyhelp_04 that its archives do not have)."""
+        names = self.get(INFO).split(b"\0")
+        if after.encode() not in names or b"" not in names[names.index(after.encode()):]:
+            raise Error(f"{INFO} does not list {after}")
+        end = names.index(b"", names.index(after.encode()))
+        names[end + 1:end + 1] = [new.encode(), b""]
+        self.put(INFO, b"\0".join(names))
+
     def list_new_anim(self, layout, new):
         """`new` listed as the last of `layout`'s animations."""
         names, _start, end = self.listed(layout)
@@ -1702,6 +1727,94 @@ def add_vault(arc, tell=lambda text: None):
     return sarc_write(f.files)
 
 
+# ---- the shortcut in Options ---------------------------------------------------------------------------------------------------------
+OPTIONS_SCREEN, OPTIONS_BUTTON, OPTIONS_SELECTOR = "option_top", "option_top_btn0_00", "selector"
+OPTIONS_HELP, OPTIONS_PLATE, OPTIONS_PANE = "com_btn_keyhelp_04", "osmash_btn_options", "set_key_osmash"
+OPTIONS_ICON, OPTIONS_LIKE, OPTIONS_PICTURE = "icon_off_melee", "option_top_btn0_bg^t", "osmash_key_x^t"
+# The plate, in the screen's points (1920 x 1080, from the middle): as wide as the longest text needs (German: 23 letters, each about half
+# as wide as its size says, 331) with the button's picture at its left; how far over the frame of the picked upper button; and how high
+# it may reach, which is where the tabs of the game's Sound screen end, so the common frame's title does not lie there.
+PLATE_WIDTH, KEY_SIZE, KEY_IN, TEXT_WIDTH = 460.0, 40.0, 34.0, 380.0
+PLATE_GAP, PLATE_TOP, PICKED = 14.0, 488.0, 1.05   # (PICKED: how much larger a picked button is)
+TEXT_BYTES = 128                                # (the room a text pane keeps for its letters: the sign's own "Help" is short)
+
+
+def add_options(arc, tell=lambda text: None):
+    """The Options screen's layout archive with our shortcut over the right column of its buttons. Every pane, picture and animation of the
+    game's stays as it is, and the plate is in no group, so the screen's script does not know of it. Error: what is not as this knows it."""
+    f = Files(arc)
+    textures = bytearray(f.get(mb.TEXTURES))
+    screen, button, plate = f.layout(OPTIONS_SCREEN), f.layout(OPTIONS_BUTTON), f.layout(OPTIONS_HELP)
+    if not screen.version == button.version == plate.version:
+        raise Error("the screen's layouts are not of one version")
+
+    # where it lies: its right end that of the buttons, its foot over the frame of the picked one
+    groups = [names for name, names in ((cstr(s[8:8 + (34 if screen.version >= 8 else 24)], 0), screen.group(s)[2]) for s in screen.secs if s[:4] == b"grp1")
+              if name == OPTIONS_SELECTOR]
+    parts = [(name, screen.secs[screen.pane(name)[0]]) for name in (groups[0] if groups else ())]
+    parts = [(name, s) for name, s in parts if s[:4] == b"prt1" and cstr(s, 0x60 + 0x28 * struct.unpack_from("<I", s, 0x54)[0]) == OPTIONS_BUTTON]
+    if len(parts) != 6 or len({screen.path(name)[-2] for name, _s in parts}) != 1:
+        raise Error(f"the screen does not have six buttons {OPTIONS_BUTTON} in one place")
+    frame = struct.unpack_from("<f", button.secs[button.pane("cur_rect")[0]], 80)[0] * PICKED
+    ground = plate.secs[plate.pane("bg")[0]]
+    high = struct.unpack_from("<f", ground, 80)[0]
+    right = max(struct.unpack_from("<f", s, 44)[0] + struct.unpack_from("<f", s, 76)[0] / 2 for _n, s in parts)
+    top = max(struct.unpack_from("<f", s, 48)[0] for _n, s in parts) + frame / 2
+    x, y = right - PLATE_WIDTH / 2, round(top + PLATE_GAP + high / 2)
+    if not 0 < high < 100 or y + high / 2 > PLATE_TOP:
+        raise Error(f"there is no room for a shortcut over the buttons (they reach up to {top:.0f})")
+
+    # the plate: the help sign wider and at its full size, its button's letter hidden and ours in its place
+    plate.rename(OPTIONS_HELP, OPTIONS_PLATE)
+    struct.pack_into("<f", ground, 44, 0.0)
+    struct.pack_into("<3f", ground, 68, 1.0, 1.0, PLATE_WIDTH)
+    letter, text = (plate.secs[plate.pane(name)[0]] for name in ("set_txt_icon", "set_txt_help"))
+    if letter[:4] != b"txt1" or len(letter) < 0x84:
+        raise Error("the text set_txt_icon is not as this knows it")
+    plate.set_label("set_txt_help", OPTIONS_NAME)
+    text[0x70:0x78] = letter[0x70:0x78]         # (letters as large as the button's were: a little larger than "Help")
+    struct.pack_into("<f", text, 44, KEY_IN + KEY_SIZE / 2 + 10 + TEXT_WIDTH / 2 - PLATE_WIDTH / 2)
+    struct.pack_into("<f", text, 76, TEXT_WIDTH)
+    struct.pack_into("<H", text, 0x54, max(TEXT_BYTES, struct.unpack_from("<H", text, 0x54)[0]))
+    plate.hide("set_txt_icon")
+    icon, bodies, names = bytearray(button.secs[button.pane(OPTIONS_ICON)[0]]), button.materials(), plate.names(b"txl1")
+    number = struct.unpack_from("<H", icon, MATERIAL)[0] if icon[:4] == b"pic1" else len(bodies)
+    body = bytearray(bodies[number]) if number < len(bodies) else None
+    place = picture_place(body, button.version) if body else None
+    if place is None:
+        raise Error(f"the picture {OPTIONS_ICON} is not as this knows it")
+    scale = colours_scale(bodies, button.version)
+    places, size = material_colours(body, button.version)
+    for at, full in zip(places, (0, 1)):        # (the picture's black stays black and its white white, clear where it is clear)
+        struct.pack_into("<4f" if size == 16 else "<4B", body, at, *[full * scale if size == 16 else 255 * full] * 4)
+    put_fixed(body, 0, "osmash_key", 28, "a material")
+    struct.pack_into("<H", body, place, len(names))
+    put_fixed(icon, 12, "osmash_key", 24, "a pane")
+    struct.pack_into("<3f", icon, 44, KEY_IN - PLATE_WIDTH / 2, 0.0, 0.0)
+    struct.pack_into("<4f", icon, 68, 1.0, 1.0, KEY_SIZE, KEY_SIZE)
+    icon[8], icon[10], icon[CORNERS:CORNERS + 16] = icon[8] | 1, 255, b"\xff" * 16
+    more = plate.materials()
+    struct.pack_into("<H", icon, MATERIAL, len(more))
+    plate.set_materials(more + [body])
+    plate.set_names(b"txl1", names + [OPTIONS_PICTURE])
+    at = plate.pane("set_txt_icon")[1]
+    plate.secs[at:at] = [icon]
+    f.put(f"blyt/{OPTIONS_PLATE}.bflyt", plate.write())
+    f.list_alone(OPTIONS_HELP, OPTIONS_PLATE)
+
+    # in the screen: among the buttons, so that it comes and goes with them, but in none of their groups
+    ours = bytearray(parts[0][1][:0x54])
+    ours[8], ours[10] = ours[8] | 1, 255
+    put_fixed(ours, 12, OPTIONS_PANE, 24, "a pane")
+    struct.pack_into("<10f", ours, 44, x, y, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, PLATE_WIDTH, high)
+    at = screen.pane(screen.path(parts[0][0])[-2])[1] - 1
+    screen.secs[at:at] = [sized(ours + struct.pack("<I2f", 0, 1.0, 1.0) + padded(OPTIONS_PLATE))]
+    f.put(f"blyt/{OPTIONS_SCREEN}.bflyt", screen.write())
+    f.put(mb.TEXTURES, mb.add_pictures(textures, [(OPTIONS_PICTURE, OPTIONS_LIKE, mb.picture_like(textures, OPTIONS_LIKE, OPTIONS_SIGN, key=True))]))
+    tell(f"over the right column, at {x:.0f}, {y:.0f} ({PLATE_WIDTH:.0f} x {high:.0f})")
+    return sarc_write(f.files)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1720,6 +1833,9 @@ def main(argv=None):
     v = sub.add_parser("vault", help="our button in Vault > Replays")
     v.add_argument("script", metavar="layout")
     v.add_argument("out")
+    p = sub.add_parser("options", help="our shortcut in Options")
+    p.add_argument("script", metavar="layout")
+    p.add_argument("out")
     args = ap.parse_args(argv)
     with open(args.script, "rb") as f:
         data = f.read()
@@ -1729,6 +1845,8 @@ def main(argv=None):
         made = add_online(data)
     elif args.cmd == "vault":
         made = add_vault(data)
+    elif args.cmd == "options":
+        made = add_options(data)
     elif os.path.basename(args.script) == os.path.basename(VAULT_SCRIPT):
         made = join_vault(data)
     elif os.path.basename(args.script) == os.path.basename(ONLINE_SCRIPT):

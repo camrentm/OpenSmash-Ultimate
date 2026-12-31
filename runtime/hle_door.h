@@ -14,8 +14,10 @@
  * preview, 1 to 9 the pictures of the game's own Games & More row, 10 to 16 those of OpenSmash's row, one for each of its
  * entries. The last seven are in no picture of the game's, so one of them drawn says that the row is ours and which entry is
  * picked, whoever opened what before: then A is taken as on the button, and opens the launcher's page for that entry
- * (gpu_pages.h PAGES_AT_ENTRY). 17 to 20 are buttons of ours in screens of the game's (door_places): each
- * opens the page of an entry of the row, so the launcher need not know from where. B, and everything else, stays the game's. In
+ * (gpu_pages.h PAGES_AT_ENTRY). 17 to 20 are for places of ours in screens of the game's (door_places): each
+ * opens the page of an entry of the row, so the launcher need not know from where. Two are buttons, there while they are the picked one;
+ * the one in Options is a shortcut, there for as long as that screen is, so X is taken for it and A stays the game's, whose own buttons
+ * are picked with it. B, and everything else, stays the game's. In
  * the game's own row nothing is taken. Under "text" our row has the game's pictures and no sign, so A goes to the game, whose
  * call for the shop opens the pages. */
 #pragma once
@@ -25,11 +27,12 @@ extern u64 gfx_stat_presented;
 void menu_request_open_at(int at); /* gpu_menu.c */
 enum { DOOR_ENTRY = 9, DOOR_ENTRIES = 7,     /* (the sign of entry n is DOOR_ENTRY + n: tools/menu_button.py ROW_SIGN) */
        DOOR_COUNT = 22 };                    /* (gpu_texture.h DOOR_SIGNS) */
-/* The buttons in the game's own screens: sign, the row's entry whose page it opens, the place's name for the log
- * (tools/menu_level.py VAULT_SIGN, ONLINE_SIGN). No picture has 19 or 20 yet: they are for two buttons in Options, which are not
- * made (menu_level.py says why). 21 is read as a sign and told, but nothing opens for it: it is kept for one more place. */
-static const struct { u8 sign, entry; const char *where; } door_places[] = {
-    {17, 1, "Vault > Replays"}, {18, 5, "Online > Smash"}, {19, 3, "Options (controls)"}, {20, 4, "Options (settings)"}};
+/* The places in the game's own screens: sign, the row's entry whose page it opens, the button of the pad that does, the place's name for
+ * the log (tools/menu_level.py VAULT_SIGN, ONLINE_SIGN, OPTIONS_SIGN). The Options screen has no use for X: its script asks for A, B, the
+ * directions and the key of the help sign, which says Y. 19 and 21 are read as signs and told, but nothing opens for them: they are
+ * kept for more places. */
+static const struct { u8 sign, entry, key; const char *where; } door_places[] = {
+    {17, 1, B_A, "Vault > Replays"}, {18, 5, B_A, "Online > Smash"}, {20, 4, B_X, "Options"}};
 enum { DOOR_PLACES = sizeof door_places / sizeof *door_places };
 
 static int door_drawn_in(u32 sign, u64 frames) { return gfx_door_seen[sign] && gfx_stat_presented + 1 - gfx_door_seen[sign] <= frames; }
@@ -40,6 +43,13 @@ static const char *door_where(u32 sign, int *entry) {
     for (u32 i = 0; i < DOOR_PLACES; i++)
         if (door_places[i].sign == sign) { *entry = door_places[i].entry; return door_places[i].where; }
     return NULL;
+}
+
+/* The pad's button that opens the page of a sign: A, or a shortcut's own. */
+static u32 door_key(u32 sign) {
+    for (u32 i = 0; i < DOOR_PLACES; i++)
+        if (door_places[i].sign == sign) return door_places[i].key;
+    return B_A;
 }
 
 /* The sign of the button of ours that is picked, in OpenSmash's row or in a screen of the game's; 0: none is. *entry: whose page it
@@ -73,7 +83,7 @@ static int door_level(void) {      /* SSBU_MENU_LEVEL is one of its five */
 
 static void door_press(u32 id, u64 *buttons) {
     static int on = -1, level;
-    static u8 held[8], taken[8];
+    static u64 held[8], taken[8];   /* (of A and X: those that were down at the last read, those of them that are not the game's) */
     static u32 picked;        /* (0 nothing, 1 the row or the button, else the sign of a place) */
     if (on < 0) {
         const char *e = getenv("SSBU_SHOP_MENU");
@@ -87,29 +97,35 @@ static void door_press(u32 id, u64 *buttons) {
     u32 sign = level ? door_picked(3, &entry) : 0, now = level ? sign != 0 : door_drawn(0) != 0;
     const char *where = door_where(sign, &of), *was = door_where(picked, &of);
     if (where) now = sign;
+    const u32 key = door_key(sign);
     if (now != picked) {
+        const int was_key = was && door_key(picked) != B_A;
         picked = now;
-        if (was) fprintf(stderr, "[menu] OpenSmash's button in %s is no longer the picked one\n", was);
-        if (where) fprintf(stderr, "[menu] OpenSmash's button in %s is the picked one: A opens the page of entry %d\n", where, entry);
+        if (was_key) fprintf(stderr, "[menu] OpenSmash's shortcut in %s is no longer on the screen\n", was);
+        else if (was) fprintf(stderr, "[menu] OpenSmash's button in %s is no longer the picked one\n", was);
+        if (where && key != B_A) fprintf(stderr, "[menu] OpenSmash's shortcut in %s is on the screen: X opens the page of entry %d\n", where, entry);
+        else if (where) fprintf(stderr, "[menu] OpenSmash's button in %s is the picked one: A opens the page of entry %d\n", where, entry);
         else if (level && (now || !was)) fprintf(stderr, "[menu] OpenSmash's row is %s\n", now ? "open: A opens the page of its picked entry" : "no longer open");
         else if (!level) fprintf(stderr, "[applet] the OpenSmash button is %s\n", now ? "the picked one: A opens the menu" : "no longer the picked one");
     }
-    if (!(*buttons & 1ull << B_A)) { held[id] = taken[id] = 0; return; }
-    if (!held[id] && now) {
-        taken[id] = 1;
-        if (where) fprintf(stderr, "[menu] A on OpenSmash's button in %s: the page of entry %d opens\n", where, entry);
+    const u64 down = *buttons & (1ull << B_A | 1ull << B_X), press = down & ~held[id] & 1ull << key;
+    held[id] = down;
+    taken[id] &= down;
+    if (press && now) {
+        taken[id] |= press;
+        if (where && key != B_A) fprintf(stderr, "[menu] X on OpenSmash's shortcut in %s: the page of entry %d opens\n", where, entry);
+        else if (where) fprintf(stderr, "[menu] A on OpenSmash's button in %s: the page of entry %d opens\n", where, entry);
         else if (level) fprintf(stderr, "[menu] A on entry %d of OpenSmash's row: its page opens\n", entry);
         else fprintf(stderr, "[applet] A on the OpenSmash button: the settings menu opens (SSBU_SHOP_MENU=1)\n");
         menu_request_open_at(level ? PAGES_AT_ENTRY + entry : PAGES_AT_BUTTON);
     }
-    held[id] = 1;
-    if (taken[id]) *buttons &= ~(1ull << B_A);   /* (not the game's, for as long as it is held) */
+    *buttons &= ~taken[id];   /* (not the game's, for as long as it is held) */
 }
 
 /* (shop()) What the game's call for the shop opens: the page of the picked button of ours when that was on the picture up to a moment
- * ago (the game may darken it before it asks), else what the button does. */
+ * ago (the game may darken it before it asks), else what the button does. A shortcut is nobody's pick, so it has no part in this. */
 int door_asked(void) {
     int entry = 0;
-    if (door_level()) door_picked(60, &entry);
+    if (door_level() && door_key(door_picked(60, &entry)) != B_A) entry = 0;
     return entry ? PAGES_AT_ENTRY + entry : PAGES_AT_BUTTON;
 }
