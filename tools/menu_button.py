@@ -46,7 +46,7 @@ NAME, HELP = "OpenSmash", "Replays, mods, controls and more"
 BC4_UNORM = 0x1D01
 BC5_UNORM, BC7_SRGB = 0x1E01, 0x2006
 GLOW = 155                                      # the shadow's strongest value (the game's own reaches it)
-VERSION = 5                                     # (tools/mods.py makes the files again when this changes)
+VERSION = 6                                     # (tools/mods.py makes the files again when this changes)
 
 
 # ---- the picture -----------------------------------------------------------------------------------
@@ -303,18 +303,17 @@ PREVIEW_PART = 0.56
 FALL = 0.045                                    # how far the shadow falls (a share of the mark's width)
 
 
-def preview(w, h):
-    """The round preview, `w` x `h` RGBA bytes: the mark as at the head of the launcher's pages, white on dark, with
-    the hard shadow its large one has there, in OpenSmash's red (a dark one would be lost on this ground). Slanted
-    stripes behind it; clear outside the circle the picture fills (the menu's ring covers its edge)."""
+def _marked(w, h, clear):
+    """`w` x `h` RGBA bytes: the mark as at the head of the launcher's pages, white on dark, with the hard shadow its large one
+    has there, in OpenSmash's red (a dark one would be lost on this ground). Slanted stripes behind it; clear(x, y): whether
+    the pixel is outside the picture's shape."""
     white = cover(w, h, PREVIEW_PART, -FALL / 2)   # (the two together are in the middle)
     red = cover(w, h, PREVIEW_PART, FALL / 2)
-    r2 = (min(w, h) / 2.0 - 1.0) ** 2
     period = max(8, min(w, h) // 12)
     out = bytearray(w * h * 4)
     for py in range(h):
         for px in range(w):
-            if (px + 0.5 - w / 2.0) ** 2 + (py + 0.5 - h / 2.0) ** 2 > r2:
+            if clear(px, py):
                 continue
             i = py * w + px
             over = min(1.0, white[i])
@@ -324,6 +323,21 @@ def preview(w, h):
                 out[i * 4 + c] = round(WHITE[c] * over + RED[c] * under + ground[c] * (1.0 - over - under))
             out[i * 4 + 3] = 255
     return bytes(out)
+
+
+def preview(w, h):
+    """The round preview: clear outside the circle the picture fills (the menu's ring covers its edge)."""
+    r2 = (min(w, h) / 2.0 - 1.0) ** 2
+    return _marked(w, h, lambda px, py: (px + 0.5 - w / 2.0) ** 2 + (py + 0.5 - h / 2.0) ** 2 > r2)
+
+
+CORNER = 14                                     # (round enough that the sign's block, 4 x 4 pixels, is all outside)
+
+
+def strip(w, h):
+    """The flat preview of the game's Online screens, which lies against the screen's right edge: its two left corners are round,
+    so that the clear block of the sign in the upper one is no notch."""
+    return _marked(w, h, lambda px, py: px < CORNER and (CORNER - px - 0.5) ** 2 + max(CORNER - py - 0.5, CORNER - (h - py) + 0.5, 0) ** 2 > CORNER ** 2)
 
 
 # ---- colour in 4x4 blocks (BC7, mode 6 only: two RGBA ends of 7 bits and a shared low bit, 16 four-bit picks) ---
@@ -453,7 +467,8 @@ SIGN = _mark_block()
 # other, so it says least about which button is picked. 3 is the challenger's: the menu's script shows that button only
 # while a beaten challenger waits for another fight, so the level's other eight are what a player sees as a rule:
 #   1 Classic Mode, 2 amiibo, 4 Stage Builder, 5 Home-Run Contest, 6 Mii Fighter, 7 Mob Smash, 8 Training, 9 VR.
-# OpenSmash's own row (tools/menu_level.py) has pictures of its own with ROW_SIGN + n, n = 1..7, which nothing else shows.
+# OpenSmash's own row (tools/menu_level.py) has pictures of its own with ROW_SIGN + n, n = 1..7, which nothing else shows; its
+# button in Online > Smash has 18 (menu_level.py ONLINE_SIGN). 17 and 19 to 21 are kept for more (runtime/hle_door.h).
 LEVEL_PREVIEWS = tuple(f"other_top_preview_{n}^u" for n in ("standard", "amiibo", "challengers", "edit_stage", "homerun",
                                                             "make_miifighter", "sparring", "training", "vr"))
 
@@ -528,20 +543,22 @@ def put_picture(bntx, name, draw, fmt=BC4_UNORM):
     bntx[at:at + size] = to_block_linear(blocks, (w + 3) // 4 * block, (h + 3) // 4, bh)
 
 
-def picture_like(bntx, like, number, large=False):
+def picture_like(bntx, like, number, large=False, flat=False):
     """The bytes of a new picture of the size and format of the picture `like`: entry `number`'s icon, or (large) its
-    row_preview with its sign. An icon is white with the drawing as its alpha: a BC4 one is its alpha alone, a BC5 one
-    white and alpha, as the menu's own icons of those formats are."""
+    row_preview with its sign, or (flat) the strip with the sign `number`, which no entry has to do with. An icon is white with the
+    drawing as its alpha: a BC4 one is its alpha alone, a BC5 one white and alpha, as the menu's own icons of those formats are."""
     found = textures(bntx).get(like)
     fmt = found[0] if found else 0
-    if large and fmt != BC7_SRGB or fmt not in (BC4_UNORM, BC5_UNORM, BC7_SRGB):
+    if (large or flat) and fmt != BC7_SRGB or fmt not in (BC4_UNORM, BC5_UNORM, BC7_SRGB):
         raise Error(f"the picture {like} is " + (f"of another format ({fmt:#x})" if found else "not there"))
     _name, w, h, levels, bh, _at, size = like, *found[1:]
     block = 8 if fmt == BC4_UNORM else 16
     row, rows = (w + 3) // 4 * block, (h + 3) // 4
     if levels != 1 or w < 16 or h < 16 or size != _level(row, rows, bh)[1]:
         raise Error(f"the picture {like} is not as the game's is ({w} x {h}, {levels} levels, {size} bytes)")
-    if large:
+    if flat:
+        blocks = sign(number) + bc7_encode(strip(w, h), w, h)[16:]
+    elif large:
         blocks = bc7_encode(row_preview(number, w, h), w, h)
         blocks = (sign(ROW_SIGN + number) if number else blocks[:16]) + blocks[16:]
     else:
@@ -785,6 +802,7 @@ WORDS = {
         "ko": "비공개 방을 만들거나 참가합니다.", "zh-CN": "创建或加入私人房间。"},
     "Way to\nplay": {"es": "Forma\nde jugar", "fr": "Façon\nde jouer", "ko": "플레이\n방식"},
     "News": {"de": "News"},
+    "Private room": {"ja": "プライベート\nルーム"},
 }
 
 
@@ -819,12 +837,14 @@ def text_files(more=(), regions=()):
     return [(f"{stem}+{r}{ext}", text_patch(more, r)) for r in regions] or [(TEXT, text_patch(more))]
 
 
-def write_mod(folder, layout, level=False, scripts=(), row=None, texts=(), regions=()):
-    """The button's files into `folder`. level: with the signs of the Games & More level's pictures; scripts: (path, bytes)
-    of the menu's joined scripts, row: what adds OpenSmash's own row to the layout, texts: its texts (tools/menu_level.py);
-    regions: the regions the game has texts for."""
-    made_layout = make_layout(layout, level)
-    made = [(LAYOUT, row(made_layout) if row else made_layout), *text_files(texts, regions), *scripts]
+def write_mod(folder, layout, level=False, more=None, regions=()):
+    """The button's files into `folder`. level: with the signs of the Games & More level's pictures; more: what adds to the layout
+    and says what goes with it, (the layout) -> (the layout, its texts, [(path, bytes)] of the menu's joined scripts)
+    (tools/mods.py menu_button); regions: the regions the game has texts for."""
+    made_layout, texts, scripts = make_layout(layout, level), (), ()
+    if more:
+        made_layout, texts, scripts = more(made_layout)
+    made = [(LAYOUT, made_layout), *text_files(texts, regions), *scripts]
     for path, data in made:
         out = os.path.join(folder, *path.split("/"))
         os.makedirs(os.path.dirname(out), exist_ok=True)

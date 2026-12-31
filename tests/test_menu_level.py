@@ -238,7 +238,7 @@ class Signs(unittest.TestCase):
             hid = f.read()
         head = head[head.index('#define DOOR_SIGNS'):head.index('u64 texture_3d_size(')]
         hid = hid[hid.index('const unsigned char door_sign[16]'):]
-        blocks = ', '.join('{' + ', '.join(map(str, mb.sign(n))) + '}' for n in range(18))
+        blocks = ', '.join('{' + ', '.join(map(str, mb.sign(n))) + '}' for n in range(24))
         source = f'''
 #include <assert.h>
 #include <stdint.h>
@@ -262,10 +262,11 @@ static u64 frame(const u64 *drawn, u64 buttons) {{
     return buttons;
 }}
 int main(void) {{
-    static const u8 blocks[18][16] = {{{blocks}}};
-    for (int n = 0; n < 17; n++) assert(door_sign_number(blocks[n]) == n);
+    static const u8 blocks[24][16] = {{{blocks}}};
+    assert(DOOR_COUNT == DOOR_SIGNS);
+    for (int n = 0; n < 22; n++) assert(door_sign_number(blocks[n]) == n);
     u8 other[16]; memcpy(other, blocks[3], 16); other[12] = 1;
-    assert(door_sign_number(blocks[17]) == -1 && door_sign_number(other) == -1);
+    assert(door_sign_number(blocks[22]) == -1 && door_sign_number(other) == -1);
     texture_door_used(0); assert(!gfx_door_seen[0]);
     texture_door_read(0x1000, 0); assert(gfx_door_signs == 1);
     if (!getenv("SSBU_MENU_LEVEL")) {{   /* (as ever: the press is ours while the button is the picked one) */
@@ -294,6 +295,16 @@ int main(void) {{
     assert(frame((u64[]){{0x5000, 0}}, 1) == 0 && opened == 2 && at == PAGES_AT_ENTRY + 5 && door_asked() == PAGES_AT_ENTRY + 5);
     frame((u64[]){{0x2000, 0}}, 0);
     assert(frame((u64[]){{0x2000, 0}}, 1) == 1 && opened == 2);          /* (the game's own row) */
+    /* OpenSmash's button in Online > Smash: sign 18, the page of entry 5; a sign kept for another place does nothing */
+    texture_door_read(0x6000, 18); texture_door_read(0x7000, 17); texture_door_read(0x8000, 21);
+    frame((u64[]){{0}}, 0);
+    gfx_stat_presented += 60;            /* (the row is long gone: door_asked looks back that far) */
+    assert(frame((u64[]){{0x7000, 0x8000, 0}}, 1) == 1 && opened == 2 && door_asked() == PAGES_AT_BUTTON);
+    frame((u64[]){{0x6000, 0}}, 0);
+    assert(frame((u64[]){{0x6000, 0}}, 2) == 2);
+    assert(frame((u64[]){{0x6000, 0}}, 1) == 0 && opened == 3 && at == PAGES_AT_ENTRY + 5 && door_asked() == PAGES_AT_ENTRY + 5);
+    frame((u64[]){{0x4000, 0}}, 0);      /* (to the row and back to nothing: each says its own) */
+    frame((u64[]){{0}}, 0);
     return 0;
 }}'''
         with tempfile.TemporaryDirectory() as d:
@@ -304,14 +315,18 @@ int main(void) {{
             plain = subprocess.run([exe], env=env, capture_output=True, text=True, timeout=20)
             self.assertEqual(plain.returncode, 0, plain.stderr)
             self.assertNotIn('[menu]', plain.stderr)
-            for level in ('1', 'control', 'row', 'text'):
+            for level in ('1', 'alone', 'control', 'row', 'text'):
                 done = subprocess.run([exe], env=env | {'SSBU_MENU_LEVEL': level}, capture_output=True, text=True, timeout=20)
                 self.assertEqual(done.returncode, 0, done.stderr)
                 said = done.stderr.splitlines()[1:]
                 self.assertEqual(said[:7], [f'[menu] sign {s}' for s in ('0 seen', '0 gone', '1 seen', '5 seen', '5 gone', '1 gone', '7 seen')])
                 self.assertEqual([line for line in said if ' sign ' not in line], [
                     "[menu] OpenSmash's row is open: A opens the page of its picked entry", "[menu] A on entry 1 of OpenSmash's row: its page opens",
-                    "[menu] A on entry 5 of OpenSmash's row: its page opens", "[menu] OpenSmash's row is no longer open"])
+                    "[menu] A on entry 5 of OpenSmash's row: its page opens", "[menu] OpenSmash's row is no longer open",
+                    "[menu] OpenSmash's button in Online > Smash is the picked one: A opens the page of entry 5",
+                    "[menu] A on OpenSmash's button in Online > Smash: the page of entry 5 opens",
+                    "[menu] OpenSmash's button in Online > Smash is no longer the picked one",
+                    "[menu] OpenSmash's row is open: A opens the page of its picked entry", "[menu] OpenSmash's row is no longer open"])
 
 
 class ModsUse(unittest.TestCase):
@@ -320,6 +335,7 @@ class ModsUse(unittest.TestCase):
                           ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': '0'}, ''), ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': '1'}, '1'),
                           ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': 'control'}, 'control'),
                           ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': 'row'}, 'row'), ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': 'text'}, 'text'),
+                          ({'SSBU_SHOP_MENU': '1', 'SSBU_MENU_LEVEL': 'alone'}, 'alone'),
                           ({'SSBU_SHOP_MENU': '0', 'SSBU_MENU_LEVEL': 'control'}, '')):
             self.assertEqual(mods.menu_level_wanted(env), want, env)
 

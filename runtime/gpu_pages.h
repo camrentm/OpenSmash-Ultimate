@@ -57,7 +57,8 @@ enum { PAGES_NOTE_OPEN = 1,   /* a, b: the picture's size; c: PAGES_AT_* */
        PAGES_NOTE_CHAR,       /* a: a typed character's code point */
        PAGES_NOTE_MOUSE };    /* a, b: the place, 0..65535 of the picture; c: 0 moved, 1 left down, 2 left up, 3 right down, 4 wheel up, 5 wheel down, 6 outside */
 enum { PAGES_AT_MENU, PAGES_AT_BUTTON,     /* (opened by Esc / Home; by the main menu's OpenSmash button) */
-       PAGES_AT_ENTRY = 16 };              /* + n, by entry n of OpenSmash's own row in the main menu (hle_door.h): 1 Replays, 2 Mods, 3 Controls,
+       PAGES_AT_ENTRY = 16 };              /* + n, by entry n of OpenSmash's own row in the main menu, or a button of ours elsewhere in
+                                              the menu for the same page (hle_door.h): 1 Replays, 2 Mods, 3 Controls,
                                               4 Settings, 5 Online, 6 Way to play, 7 News (tools/menu_level.py ENTRIES). The page of that entry is
                                               meant; closed, the row is there again with the same entry picked */
 typedef struct PagesNote { u32 what; i32 a, b, c; } PagesNote;

@@ -49,7 +49,7 @@
  *   show SECS      presents (menu_frame, then menu_draw) at 60 a second for that long: "show PRESENTS PICTURES"
  *   ask            the main menu's OpenSmash button pressed (menu_request_open; taken by the next present): "ok"
  *   sign N         the main menu's picture with sign N is the one drawn from now on (hle_door.h: 0 the button, 1..9 the game's row,
- *                  10..16 OpenSmash's row), at every present; "sign -": none: "ok"
+ *                  10..16 OpenSmash's row, 18 its button in Online > Smash), at every present; "sign -": none: "ok"
  *   press A|B      the pad read once with that button newly down, as hle_hid.c reads it, then a frame, then once with nothing
  *                  held: "press GIVEN" (1: the game got the press)
  *   shop           the game asks for the shop (hle_applet.c), then a frame: "ok"
@@ -83,12 +83,12 @@
 
 /* ---- the main menu's OpenSmash button and row (hle_hid.c's part of it) --------------------------- */
 enum { B_A, B_B };                                 /* (hle_hid.c's) */
-u64 gfx_door_seen[17], gfx_stat_presented;         /* (gpu_texture.c's, the renderer's) */
 #include "../../runtime/hle_door.h"
+u64 gfx_door_seen[DOOR_COUNT], gfx_stat_presented; /* (gpu_texture.c's, the renderer's) */
 static int signs = -1;
 static void sign_drawn(void) {
     gfx_stat_presented += 4;                       /* (what was drawn before is out of sight) */
-    if (signs >= 0 && signs < 17) gfx_door_seen[signs] = gfx_stat_presented + 1;
+    if (signs >= 0 && signs < DOOR_COUNT) gfx_door_seen[signs] = gfx_stat_presented + 1;
 }
 
 /* ---- what the menu and net_relay.c reach outside themselves ---------------------------------- */

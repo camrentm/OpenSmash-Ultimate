@@ -19,11 +19,13 @@ A few hundred lines; --full prints every pane, animation, picture and function, 
   - the label of each text pane (never the text), what a screen sets in the parts it uses, the panes of each group;
   - layout.info's names, in their order;
   - the pictures each select_ animation shows, and the keys (frame:value) of the ones that open and close the first levels,
-    of the one the menu comes in with, and of what a button's text looks like picked and not (BlinkOn, BlinkOff);
-  - for the backgrounds, the menu and its middle: the colours of each picture's corners and of its material, as the file has them
-    (light, not the screen's values: menu_level.py light()), and those of the pictures the menu gives its parts;
+    of the one the menu comes in with, of a button's show and hide, and of what its text looks like picked and not (BlinkOn,
+    BlinkOff);
+  - for the backgrounds, the menu, its middle and the event's button in Online > Smash (ours is a copy of it): the colours of each
+    picture's corners and of its material, as the file has them (light, not the screen's values: menu_level.py light()), and those
+    of the pictures the menu gives its parts;
   - which panes are turned or lie at another depth, and how each text pane is drawn (its flags, 1: with a shadow; its shadow's
-    place and colours; its material's flags).
+    place and colours; its material's flags; its letters' size).
 
 The menus behind the main menu are screens (scenes) of their own, each a layout archive and, for some, a script. --scenes lists
 them: the scripts of the menus' folders, all of them (a file whose name is not known here by its hash40), and the layout
@@ -57,8 +59,8 @@ SCRIPTS = tuple(f"ui/script/menu/main/{n}.lc" for n in ("main_menu", "main_menu_
 MORE_SCRIPTS = tuple(f"ui/script/menu/main/main_menu_{n}.lc" for n in (
     "common", "button", "footer", "layer_other", "layer_collection", "layer_record", "layer_special", "layer_replay",
     "layer_kumite", "layer_homerun", "layer_dlc", "layer_online_melee")) + ("ui/script/common/state_function.lc",)
-KEYS_OF = re.compile(r"^((dis)?appear_(\w+_top|osmash)|in)$")      # the animations whose keys are told (--full)
-COLOURED = re.compile(r"_bg$|^main_menu(_lct_center_00)?$")         # (the layouts whose colours are told)
+KEYS_OF = re.compile(r"^((dis)?appear_(\w+_top|osmash)|in|show|hide)$")   # the animations whose keys are told (--full)
+COLOURED = re.compile(r"_bg$|^main_menu(_lct_center_00)?$|^(p4_online_top_btn3_06|osmash_btn_online|online_melee_preview)$")   # (the layouts whose colours are told)
 SCENE_KEYS = re.compile(r"^((dis)?appear\w*|in|out|show|hide|lay_\w+)$")   # (the same for another screen: --scene)
 LOOKS = re.compile(r"^Blink(On|Off)$")                            # (and of these a text's: the pane's and its material's)
 SELECTOR = re.compile(r"selector", re.I)                          # the pane whose tree is printed
@@ -198,14 +200,15 @@ def label_of(s):
 
 
 def drawn(s, materials, version):
-    """How a text pane is drawn: its flags, its shadow's place and colours (in bytes), its material's name and flags."""
+    """How a text pane is drawn: its flags, its shadow's place and colours (in bytes), its material's name and flags, and how
+    large its letters are."""
     if len(s) < 0x9C:
         return "?"
     m = struct.unpack_from("<H", s, 0x58)[0]
     of = materials[m] if m < len(materials) else None
-    x, y = struct.unpack_from("<2f", s, 0x84)
+    (x, y), (wide, high) = struct.unpack_from("<2f", s, 0x84), struct.unpack_from("<2f", s, 0x70)
     return f"flags {s[0x5E]:#x}, shadow ({x:.5g}, {y:.5g}) {bytes(s[0x94:0x98]).hex()} {bytes(s[0x98:0x9C]).hex()}, material " + (
-        f"{cstr(of[:28], 0)} {struct.unpack_from('<I', of, 28 if version >= 8 else 36)[0]:#x}" if of else "?")
+        f"{cstr(of[:28], 0)} {struct.unpack_from('<I', of, 28 if version >= 8 else 36)[0]:#x}" if of else "?") + f", letters {wide:.5g}x{high:.5g}"
 
 
 def material_bodies(secs):

@@ -226,6 +226,7 @@ class Tool(unittest.TestCase):
             struct.pack_into('<I', fixed, 0x10, 0x54 + len(fixed) + len(label) + 1)
             struct.pack_into('<I', fixed, 0x2C, 0x54 + len(fixed))
             fixed[0x5E - 0x54] = 0x11
+            struct.pack_into('<2f', fixed, 0x70 - 0x54, 30.0, 36.0)
             struct.pack_into('<2f8x8B', fixed, 0x84 - 0x54, 3.0, -4.0, 0, 0, 0, 255, 1, 2, 3, 4)
             raw = bytes(fixed) + label.encode() + b'\0' + words.encode('utf-16-le') + b'\0\0'
             return pane(b'txt1', name, raw + bytes(-len(raw) % 4))
@@ -244,7 +245,7 @@ class Tool(unittest.TestCase):
         lyt = b'FLYT' + struct.pack('<HHIIHH', 0xFEFF, 0x14, 0x09000000, 0x14 + len(body), len(secs), 0) + body
         path = self.file('layout.arc', archive([('blyt/other.bflyt', lyt, 16)]))
         full = run(path, '--full')[1]
-        for line in ('txt_top drawn: flags 0x11, shadow (3, -4) 000000ff 01020304, material ?', 'a_turned_pane turned (0, 0, -30), depth 5',
+        for line in ('txt_top drawn: flags 0x11, shadow (3, -4) 000000ff 01020304, material ?, letters 30x36', 'a_turned_pane turned (0, 0, -30), depth 5',
                      'txt_top text mnu_label', 'txt_top data msg_key=mnu_value', 'set_parts_btn_01 sets txt_on: text mnu_label_in',
                      'set_parts_btn_01 sets null_nul: place', 'group G_other: txt_top'):
             self.assertIn('    . ' + line + '\n', full)

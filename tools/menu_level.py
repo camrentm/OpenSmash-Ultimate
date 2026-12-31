@@ -4,13 +4,16 @@ the row itself in the menu's layout.
 
 Usage:
   menu_level.py join <main_menu_layer_top.lc | main_menu_layer_other.lc> <out.lc> [--control | --row]
+  menu_level.py join <main_menu_layer_online_melee.lc> <out.lc>
   menu_level.py row <layout.arc> <out.arc> [--no-pictures]           what tools/mods.py does under SSBU_MENU_LEVEL
+  menu_level.py online <layout.arc> <out.arc>
 
 An experiment, only with SSBU_SHOP_MENU=1. SSBU_MENU_LEVEL is
   control   the menu's top script joined to ours, which changes nothing: whether the game takes a joined script at all;
   row       A on the OpenSmash button opens the game's own Games & More row, nothing in it changed;
   text      it opens OpenSmash's row, with the game's own pictures in it (no picture is added to the layout);
-  1         OpenSmash's row, with its own pictures.
+  1         OpenSmash's row, with its own pictures, and a button of ours in the game's Online > Smash (below);
+  alone     the row as with 1, without that button.
 
 The scripts. The menu's top row is a compiled Lua 5.3 script that returns a table; its function `initialize` lists the
 row's buttons in self.button_table: five of them open a level of the menu (`state`), the shop's calls a function
@@ -64,6 +67,33 @@ What is behind a row is its tile's background, a layout as large as the screen: 
 copy of it in a colour of our own (own_colour), and so are the tile's icon, its glow and its cursor: the tile, the zoom and the
 row are one colour, and Online keeps its orange. Where that can't be made the shop's orange stays, and why is said.
 
+Online > Smash has a fourth button, for the game's official events, which its script hides while none is on. Our button lies in
+that place and shows only then; it opens the page of our Online entry (ONLINE_ENTRY). It is a copy of the event's button in
+the same layout (add_online), and one more entry in the tables of that screen's own script (join_online):
+
+    layer.initialize = function(self, ...)
+      local result = initialize(self, ...)
+      local screen = self.layout_view:get_parts(self.selector_parts)
+      if screen and screen:get_parts("set_parts_btn_osmash") then
+        button:add_id("ONLINE_MELEE", "OSMASH", 5)
+        self.button_table[button.ONLINE_MELEE_OSMASH] = {parts = "set_parts_btn_osmash", func_decide = ...}   -- (as the row's)
+        ...                                                              -- (footer_table, preview_table)
+      end
+      return result
+    end
+    layer.setup_selector = function(self, ...)                           -- (the event's button is shown and hidden there)
+      local result = setup_selector(self, ...)
+      local ours = self.button_table[button.ONLINE_MELEE_OSMASH]
+      if ours then
+        local free = not prg_func.is_enable_online_convention()
+        common.play_animation(self.layout_view:get_parts(self.selector_parts):get_parts(ours.parts), free and "show" or "hide")
+        self.selector:get_button(button.ONLINE_MELEE_OSMASH):set_selectable(free)     -- (and set_decidable)
+      end
+      return result
+    end
+
+It is made by itself: what stops it does not stop the row, nor the other way round (tools/mods.py menu_button).
+
 The player's PC has no Lua compiler, so our functions are put together here, instruction by instruction, and the
 player's script goes in between byte for byte: a function in our main function, the way luac's joined scripts hold theirs.
 One byte of it changes. A main function finds the globals in the loader's hand (its one upvalue is marked "of the caller's
@@ -88,8 +118,10 @@ from css_layout import PANES, Error, pane_name, sarc_read, sarc_write, sections 
 
 SCRIPT = "ui/script/menu/main/main_menu_layer_top.lc"
 OTHER_SCRIPT = "ui/script/menu/main/main_menu_layer_other.lc"
-LEVELS = ("control", "row", "text", "1")        # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
-VERSION = 4                                     # (tools/mods.py makes the files again when this changes)
+ONLINE_SCRIPT = "ui/script/menu/main/main_menu_layer_online_melee.lc"
+LEVELS = ("control", "row", "text", "alone", "1")   # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
+ROWS = LEVELS[2:]                               # (those with a row of our own)
+VERSION = 5                                     # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
 
 # OpenSmash's entries in the row, in their order: the button's name in the game's script (which slot it is), its pane there,
@@ -112,12 +144,24 @@ SWAPPED = ("in_anim", "out_anim", "header", "selector_parts", "button_table", "f
 OTHER_NAMES = ("initialize", "update_state_in", "button", "layout_view", "get_parts", "parts", "label", "tag", "common") \
     + SWAPPED + tuple(e[0] for e in ENTRIES)
 
+# Our button in Online > Smash. Its name is that of the page behind it (OpenSmash.Avalonia/Visuals/PlayRoom.cs), its help line the
+# Online entry's. The sign is the runtime's too (runtime/hle_door.h door_places), which knows the entry by it.
+ONLINE_SIGN, ONLINE_ENTRY = 18, 5
+ONLINE_NAME, ONLINE_HELP = "mnu_osm_private_room", f"mnu_osm_help_{ENTRIES[ONLINE_ENTRY - 1][4]}"
+ONLINE_TEXTS = ((ONLINE_NAME, "Private room"), (ONLINE_HELP, ENTRIES[ONLINE_ENTRY - 1][6]))
+ONLINE_PANE, ONLINE_TAG, ONLINE_BUTTON_ID = "set_parts_btn_osmash", "select_osmash", "ONLINE_MELEE_OSMASH"
+ONLINE_ID = 5                                   # (the button's number in that screen: the game's own are 1 to 4)
+ONLINE_NAMES = ("initialize", "setup_selector", "button", "add_id", "ONLINE_MELEE", "ONLINE_MELEE_CONVENTION", "button_table", "footer_table",
+                "preview_table", "label", "tag", "parts", "layout_view", "get_parts", "selector_parts", "selector", "get_button",
+                "set_selectable", "set_decidable", "prg_func", "is_enable_online_convention", "common", "play_animation", "show", "hide")
+
 
 # ---- reading a compiled script (the probe uses this too) ---------------------------------------------------------
 LUA_DATA = b"\x19\x93\r\n\x1a\n"
 MAX_DEPTH = 200                                 # (Lua's own limit on functions in functions)
 (MOVE, LOADK, LOADKX, LOADBOOL, LOADNIL, GETUPVAL, GETTABUP, GETTABLE, SETTABUP, SETUPVAL, SETTABLE, NEWTABLE,
  SELF) = range(13)
+NOT = 27
 JMP, EQ, LT, LE, TEST, TESTSET, CALL, TAILCALL, RETURN, FORLOOP, FORPREP, TFORCALL, TFORLOOP, SETLIST, CLOSURE, VARARG, \
     EXTRAARG = range(30, 47)
 
@@ -340,10 +384,9 @@ def tell_who_opens(original, sizes):
     return w.dump(1, 5, sizes, theirs_and_globals(original))
 
 
-def our_row(original, sizes):
-    """The Games & More layer's `initialize`: its fields kept in self.osmash_theirs, ours made in osmash_ours. Without
-    our header or preview in the layout there is no osmash_ours, and the level stays the game's."""
-    ask = Writer()                              # (function() common.wait(1) common.show_eshop() end: as the shop's button had)
+def ask_for_the_shop(sizes):
+    """function() common.wait(1) common.show_eshop() end: what the shop's button had, for a button of ours."""
+    ask = Writer()
     ask(GETTABUP, 0, 0, ask.k("common"))
     ask(GETTABLE, 1, 0, ask.k("wait"))
     ask.code.append(wide(LOADK, 2, ask.k(1) & ~K))
@@ -351,6 +394,12 @@ def our_row(original, sizes):
     ask(GETTABLE, 1, 0, ask.k("show_eshop"))
     ask(CALL, 1, 1, 1)
     ask(RETURN, 0, 1)
+    return ask.dump(0, 3, sizes, [(0, 1)])
+
+
+def our_row(original, sizes):
+    """The Games & More layer's `initialize`: its fields kept in self.osmash_theirs, ours made in osmash_ours. Without
+    our header or preview in the layout there is no osmash_ours, and the level stays the game's."""
     nothing = Writer()
     nothing(RETURN, 0, 1)
 
@@ -403,7 +452,7 @@ def our_row(original, sizes):
     for at in skips:
         w.code[at] = jump(len(w.code) - at - 1)
     w.give()
-    return w.dump(1, 10, sizes, theirs_and_globals(original), [ask.dump(0, 3, sizes, [(0, 1)]), nothing.dump(0, 2, sizes, [])])
+    return w.dump(1, 10, sizes, theirs_and_globals(original), [ask_for_the_shop(sizes), nothing.dump(0, 2, sizes, [])])
 
 
 def pick_the_row(original, sizes):
@@ -423,6 +472,91 @@ def pick_the_row(original, sizes):
     w.call_theirs()
     w.give()
     return w.dump(1, 4, sizes, theirs_and_globals(original))
+
+
+def online_initialize(original, sizes):
+    """The Online > Smash layer's `initialize`: our button in its tables, when the layout has it. The game's own button there has
+    no help pages either (howto_table), so ours needs none."""
+    w = Writer()
+    w.call_theirs()
+    skips = []
+    w(GETTABLE, 2, 0, w.k("layout_view"))
+    for name in (None, ONLINE_PANE):            # (the screen's part, by self.selector_parts; our button's in it)
+        w(SELF, 2, 2, w.k("get_parts"))
+        if name:
+            w.code.append(wide(LOADK, 4, w.k(name) & ~K))
+        else:
+            w(GETTABLE, 4, 0, w.k("selector_parts"))
+        w(CALL, 2, 3, 2)
+        w(TEST, 2, 0, 0)
+        skips.append(len(w.code))
+        w.code.append(0)
+    w(GETTABUP, 2, 1, w.k("button"))
+    w(SELF, 3, 2, w.k("add_id"))
+    for at, value in ((5, "ONLINE_MELEE"), (6, "OSMASH"), (7, ONLINE_ID)):
+        w.code.append(wide(LOADK, at, w.k(value) & ~K))
+    w(CALL, 3, 5, 1)
+    w(GETTABLE, 2, 2, w.k(ONLINE_BUTTON_ID))    # (2: our button's number; 3: a table of the screen's; 4: our entry in it)
+    for table, field, value in (("button_table", "parts", ONLINE_PANE), ("footer_table", "label", ONLINE_HELP), ("preview_table", "tag", ONLINE_TAG)):
+        w(GETTABLE, 3, 0, w.k(table))
+        w(NEWTABLE, 4)
+        w(SETTABLE, 4, w.k(field), w.k(value))
+        if table == "button_table":
+            w.code.append(wide(CLOSURE, 5, 0))
+            w(SETTABLE, 4, w.k("func_decide"), 5)
+        w(SETTABLE, 3, 2, 4)
+    for at in skips:
+        w.code[at] = jump(len(w.code) - at - 1)
+    w.give()
+    return w.dump(1, 8, sizes, theirs_and_globals(original), [ask_for_the_shop(sizes)])
+
+
+def online_setup(original, sizes):
+    """The Online > Smash layer's `setup_selector`: the event's button and ours lie in one place, so while the game has an event
+    ours is hidden and can't be picked, by the calls the game has for its own."""
+    w = Writer()
+    w.call_theirs()
+    w(GETTABUP, 2, 1, w.k("button"))
+    w(GETTABLE, 2, 2, w.k(ONLINE_BUTTON_ID))
+    skips = []
+    w(TEST, 2, 0, 0)
+    skips.append(len(w.code))
+    w.code.append(0)
+    w(GETTABLE, 3, 0, w.k("button_table"))
+    w(GETTABLE, 3, 3, 2)
+    w(TEST, 3, 0, 0)
+    skips.append(len(w.code))
+    w.code.append(0)
+    w(GETTABUP, 4, 1, w.k("prg_func"))          # (2: our button's number; 3: its entry; 4: whether the place is free)
+    w(GETTABLE, 4, 4, w.k("is_enable_online_convention"))
+    w(CALL, 4, 1, 2)
+    w(NOT, 4, 4)
+    w(GETTABUP, 5, 1, w.k("common"))
+    w(GETTABLE, 5, 5, w.k("play_animation"))
+    w(GETTABLE, 6, 0, w.k("layout_view"))
+    w(SELF, 6, 6, w.k("get_parts"))
+    w(GETTABLE, 8, 0, w.k("selector_parts"))
+    w(CALL, 6, 3, 2)
+    w(SELF, 6, 6, w.k("get_parts"))
+    w(GETTABLE, 8, 3, w.k("parts"))
+    w(CALL, 6, 3, 2)
+    w.code.append(wide(LOADK, 7, w.k("hide") & ~K))
+    w(TEST, 4, 0, 0)
+    w.code.append(jump(1))
+    w.code.append(wide(LOADK, 7, w.k("show") & ~K))
+    w(CALL, 5, 3, 1)
+    for name in ("set_selectable", "set_decidable"):
+        w(GETTABLE, 5, 0, w.k("selector"))
+        w(SELF, 5, 5, w.k("get_button"))
+        w(MOVE, 7, 2)
+        w(CALL, 5, 3, 2)
+        w(SELF, 5, 5, w.k(name))
+        w(MOVE, 7, 4)
+        w(CALL, 5, 3, 1)
+    for at in skips:
+        w.code[at] = jump(len(w.code) - at - 1)
+    w.give()
+    return w.dump(1, 9, sizes, theirs_and_globals(original))
 
 
 def every_name(f):
@@ -473,8 +607,13 @@ def join(data, level="row"):
 
 
 def join_other(data):
-    """The Games & More layer's script, with OpenSmash's row in it (text, 1)."""
+    """The Games & More layer's script, with OpenSmash's row in it (ROWS)."""
     return join_with(data, OTHER_NAMES, [("initialize", our_row), ("update_state_in", pick_the_row)])
+
+
+def join_online(data):
+    """The Online > Smash layer's script, with OpenSmash's button in it (1)."""
+    return join_with(data, ONLINE_NAMES, [("initialize", online_initialize), ("setup_selector", online_setup)])
 
 
 # ---- the row in the layout ----------------------------------------------------------------------------------------------
@@ -637,15 +776,16 @@ class Layout:
             raise Error(f"the text {name} has no label")
         put_name(s, at, label)
 
-    def copy_part(self, old, new, old_layout, new_layout, into=None):
+    def copy_part(self, old, new, old_layout, new_layout, into=None, seen=False):
         """A part beside `old` with the same place, or last in the pane `into`; in every group `old` is in, not seen until an
-        animation shows it."""
+        animation shows it, or (seen) as `old` is."""
         a, b = self.pane(old)
         if any(s[:4] == b"pas1" for s in self.secs[a:b]):
             raise Error(f"the part {old} has panes in it")
         more = [bytearray(s) for s in self.secs[a:b]]
         put_fixed(more[0], 12, new, 24, "a pane")
-        more[0][10] = 0                         # (its alpha: the game's own is 0 too while its row is closed)
+        if not seen:
+            more[0][10] = 0                     # (its alpha: the game's own is 0 too while its row is closed)
         at = self.pane(into)[1] - 1 if into else b
         self.secs[at:at] = more
         self.set_part(new, old_layout, new_layout)
@@ -1019,6 +1159,14 @@ class Files:
         names[end + 1:end + 1] = [name, *(a.encode() for a in anims), b""]
         self.put(INFO, b"\0".join(names))
 
+    def list_new_anim(self, layout, new):
+        """`new` listed as the last of `layout`'s animations."""
+        names, _start, end = self.listed(layout)
+        if end is None:
+            raise Error(f"{INFO} does not list {layout}")
+        names.insert(end, new.encode())
+        self.put(INFO, b"\0".join(names))
+
     def list_anim(self, old, new):
         names = self.get(INFO).split(b"\0")
         if old.encode() not in names:
@@ -1261,6 +1409,55 @@ def give_words(b, words):
     return bool(shadow)
 
 
+# ---- the button in Online > Smash ------------------------------------------------------------------------------------------------
+ONLINE_SCREEN, ONLINE_PREVIEW, EVENT_PANE, EVENT_BUTTON = "online_melee", "online_melee_preview", "set_parts_btn_03", "p4_online_top_btn3_06"
+EVENT_TAG, EVENT_PICTURE = "select_convention", "online_top_preview_convention^u"
+ONLINE_BUTTON, ONLINE_PICTURE = "osmash_btn_online", "osmash_preview_online^u"
+
+
+def add_online(arc):
+    """The main menu's layout archive with our button in Online > Smash, in the place of the event's (join_online shows one of the
+    two). Every pane, picture and animation of the game's stays as it is: ours are copies beside them. Error: what is not as
+    this knows it."""
+    f, new = Files(arc), []
+    textures = bytearray(f.get(mb.TEXTURES))
+    b, anims = f.layout(EVENT_BUTTON), f.anims(EVENT_BUTTON)
+    if not {"show", "hide"} <= set(anims):
+        raise Error(f"the layout {EVENT_BUTTON} does not have the animations show and hide")
+    b.rename(EVENT_BUTTON, ONLINE_BUTTON)
+    icons, names = {}, b.names(b"txl1")
+    for name in names:
+        if "_icon_o" in name:                   # (.._icon_off^s and .._icon_on^t, as in the row's buttons)
+            icons[name] = f"osmash_icon_online_{name.partition('_icon_')[2]}"
+            new.append((icons[name], name, mb.picture_like(textures, name, ONLINE_ENTRY)))
+    if len(icons) != 2:
+        raise Error(f"the layout {EVENT_BUTTON} does not have two icons")
+    b.set_names(b"txl1", [icons.get(name, name) for name in names])
+    for pane in ("txt_on", "txt_off"):
+        b.set_label(pane, ONLINE_NAME)
+    b.hide("event")                             # (the small sign that an event is on now)
+    # (A picture a little larger than the event's icon, right under it. That it is made for that icon's shape is a guess, by the
+    # sizes; the screen's other buttons have none, so ours is without it: a wrong shape would show, a missing one does not.)
+    b.hide("base_icon")
+    f.put(f"blyt/{ONLINE_BUTTON}.bflyt", b.write())
+    for anim in anims:
+        f.put(f"anim/{ONLINE_BUTTON}_{anim}.bflan", f.anim(EVENT_BUTTON, anim))
+    f.list_copy(EVENT_BUTTON, ONLINE_BUTTON, anims)
+
+    screen = f.layout(ONLINE_SCREEN)
+    screen.copy_part(EVENT_PANE, ONLINE_PANE, EVENT_BUTTON, ONLINE_BUTTON, seen=True)
+    if not any(ONLINE_PANE in screen.group(s)[2] for s in screen.secs if s[:4] == b"grp1"):
+        raise Error(f"the pane {EVENT_PANE} is in no group of buttons")
+    f.put(f"blyt/{ONLINE_SCREEN}.bflyt", screen.write())
+
+    new.append((ONLINE_PICTURE, EVENT_PICTURE, mb.picture_like(textures, EVENT_PICTURE, ONLINE_SIGN, flat=True)))
+    shows = anim_named(f.anim(ONLINE_PREVIEW, EVENT_TAG), EVENT_TAG, ONLINE_TAG)
+    f.list_new_anim(ONLINE_PREVIEW, ONLINE_TAG)
+    f.put(f"anim/{ONLINE_PREVIEW}_{ONLINE_TAG}.bflan", anim_picture(shows, {EVENT_PICTURE: ONLINE_PICTURE}))
+    f.put(mb.TEXTURES, mb.add_pictures(textures, new))
+    return sarc_write(f.files)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1273,11 +1470,18 @@ def main(argv=None):
     r.add_argument("script", metavar="layout")
     r.add_argument("out")
     r.add_argument("--no-pictures", action="store_true", help="with the game's own pictures")
+    o = sub.add_parser("online", help="our button in Online > Smash")
+    o.add_argument("script", metavar="layout")
+    o.add_argument("out")
     args = ap.parse_args(argv)
     with open(args.script, "rb") as f:
         data = f.read()
     if args.cmd == "row":
         made = add_row(data, not args.no_pictures)
+    elif args.cmd == "online":
+        made = add_online(data)
+    elif os.path.basename(args.script) == os.path.basename(ONLINE_SCRIPT):
+        made = join_online(data)
     elif os.path.basename(args.script) == os.path.basename(OTHER_SCRIPT):
         made = join_other(data)
     else:
