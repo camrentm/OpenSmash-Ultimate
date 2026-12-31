@@ -2812,18 +2812,32 @@ def menu_script(tree, on, table, path):
     return table.original(*targets[0])
 
 
-def menu_texts(table):
-    """[{label: text}] of the game's own msg_menu, one for each text it has for a region."""
+def menu_texts(table, path=None):
+    """[{label: text}] of the game's own msg_menu (path: of another text file, by its patch's path), one for each text it has for a region."""
     import menu_button as mb
     import msbt
     out = []
-    for folder, data in sorted({(f, d) for f, d, _rs in table.region_targets(os.path.splitext(mb.TEXT)[0] + ".msbt")}):
+    for folder, data in sorted({(f, d) for f, d, _rs in table.region_targets(os.path.splitext(path or mb.TEXT)[0] + ".msbt")}):
         try:
             m = msbt.Msbt(table.original(folder, data))
         except msbt.Error as e:
             raise mb.Error(f"the game's menu texts: {e}")
         out.append({label: m.texts[at].decode("utf-16-le", "replace").rstrip("\0") for label, at in m.labels.items()})
     return out
+
+
+def sound_question(table):
+    """The question of Options > Sound's Reset without a tab in it, for where the tabs are taken out: (the patch's path of the text file that has
+    it, ((label, text), ...), the regions with words of ours, the languages that keep the game's). Error: it is in no file looked in."""
+    import menu_button as mb
+    import menu_level as ml
+    for path in ml.ASK_FILES:
+        labels = ml.reset_labels(menu_texts(table, path))
+        if labels:
+            regions = sorted({r for _f, _d, rs in table.region_targets(os.path.splitext(path)[0] + ".msbt") for r in rs or () if r in REGIONS})
+            ours = [r for r in regions if r in mb.ENGLISH or r in mb.LANGUAGE_OF and mb.say(mb.SOUND_RESET, mb.LANGUAGE_OF[r], mb.catalog(mb.LANGUAGE_OF[r])) != mb.SOUND_RESET]
+            return path, tuple((label, mb.SOUND_RESET) for label in labels), ours, [r for r in regions if r not in ours]
+    raise ml.Error("its text is not in " + ", ".join(os.path.splitext(os.path.basename(p))[0] for p in ml.ASK_FILES))
 
 
 def our_news(tree):
@@ -2955,7 +2969,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
     never, moved = dict(stays), {}
     texts = tuple(dict((ml.TEXTS if own_row else ()) + (ml.ONLINE_TEXTS if online else ()) + (ml.VAULT_TEXTS if vault else ())
                        + (ml.OPTIONS_TEXTS + ml.OPTION_TEXTS if options else ()) + (ml.BAR_TEXTS + ml.ROOMS_TEXTS if bar else ()) + (news if line else ())
-                       + (ml.FPS_TEXTS if fps_script else ())).items())
+                       + (ml.FPS_TEXTS if fps_script else ()) + (((ml.SOUND_ASKS, mb.SOUND_RESET),) if "sound" in screens else ())).items())
     # (the regions the game has a text for; none for one text for all: each gets the patch in its own language, whichever is played)
     regions = sorted({r for _f, _d, rs in table.region_targets(os.path.splitext(mb.TEXT)[0] + ".msbt") for r in rs or () if r in REGIONS})
     key = hashlib.sha1(layout + str(mb.VERSION).encode())
@@ -3110,6 +3124,18 @@ def menu_button(tree, on, table, folder, log, wanted=None):
                     files += [(path, less_of(of_screen)), (script, joined)]
                 except errors as e:
                     stays[spot] = str(e) or type(e).__name__
+                    continue
+                if spot == "sound":             # (without its tabs, so its Reset asks for none)
+                    try:
+                        path, asks, ours, theirs = sound_question(table)
+                        if path == mb.TEXT:
+                            labels.update(asks)
+                        elif ours or not theirs:
+                            files += mb.text_files(asks, ours, False, path)
+                        moved[spot] = f"its Reset asks for no mode ({os.path.splitext(os.path.basename(path))[0]}: {', '.join(label for label, _t in asks)}" \
+                            + (f"; the game's own words in {', '.join(theirs)})" if theirs else ")")
+                    except errors as e:
+                        moved[spot] = f"its Reset still names a mode ({str(e) or type(e).__name__})"
             return arc, tuple(labels.items()), files
         shutil.rmtree(folder, ignore_errors=True)
         try:
@@ -3192,7 +3218,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
             f"the main menu's {name}: left out, as nothing answers it here: {gone}{'; ' + moved[spot] if spot in moved else ''} (SSBU_MENU_KEEP=1 keeps the game's items)")
     if less_on:
         log(f"the game's Options > Sound: as it is, with its three tabs (SSBU_MENU_LEVEL: {stays['sound']})" if "sound" in stays else
-            "the game's Options > Sound: without its tabs, the rows are those of the television's (SSBU_MENU_KEEP=1 keeps the game's items)")
+            f"the game's Options > Sound: without its tabs, the rows are those of the television's; {moved.get('sound', '')} (SSBU_MENU_KEEP=1 keeps the game's items)")
         names = ", ".join(ml.LANGUAGE_FONTS[k][0] for k in missing)
         log("the game's Options > Language: as it is, the console's fonts are here for every language" if not missing else
             f"the game's Options > Language: as it is, with {names} (SSBU_MENU_LEVEL: {stays['language']})" if "language" in stays else

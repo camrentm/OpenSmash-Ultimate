@@ -1032,7 +1032,12 @@ WORDS = {
 # These take the place of a line of the game's under a name that stays the game's. In a language we have no words in (Dutch, Italian, Russian,
 # Chinese of Taiwan) its own line stays, as an English one under a name in that language would look like a mistake.
 ENGLISH = ("us_en", "eu_en")
-OR_THEIRS = ("Set up controllers, keys and button actions.", "Set your name, online profile and connection.")
+SOUND_RESET = "Return sound options to default?"
+OR_THEIRS = ("Set up controllers, keys and button actions.", "Set your name, online profile and connection.", SOUND_RESET)
+# That one is asked in the game's Options > Sound (tools/menu_level.py reset_labels). In other languages it is the launcher's line of the same
+# meaning, asked: the screen it lies over says that it is about the sound.
+RESET_LINE = "Back to the defaults"
+ASKED = {"de": "{0}?", "es": "¿{0}?", "fr": "{0} ?", "ja": "{0}？", "ko": "{0}?", "zh-CN": "{0}？"}
 
 
 def catalog(language):
@@ -1046,6 +1051,8 @@ def catalog(language):
 
 def say(text, language, words):
     """`text` in `language` (None: English); words: its catalog. As it is where nobody has translated it."""
+    if text == SOUND_RESET and language in ASKED and words.get(RESET_LINE):
+        return ASKED[language].format(words[RESET_LINE])
     return WORDS.get(text, {}).get(language) or words.get(text.replace("\n", " ")) or text
 
 
@@ -1061,11 +1068,11 @@ def text_patch(more=(), region=None, button=True):
     return ('<?xml version="1.0" encoding="utf-16"?>\n<xmsbt>\n' + entries + "</xmsbt>\n").encode("utf-16")
 
 
-def text_files(more=(), regions=(), button=True):
+def text_files(more=(), regions=(), button=True, text=TEXT):
     """[(data.arc path, text_patch)]: one for each of `regions`, none beside them for all (ARCropolis has no order between a
-    region's patch and a general one); without regions the one for a game with a single text."""
-    stem, ext = os.path.splitext(TEXT)
-    return [(f"{stem}+{r}{ext}", text_patch(more, r, button)) for r in regions] or [(TEXT, text_patch(more, None, button))]
+    region's patch and a general one); without regions the one for a game with a single text. text: the patch's own path, for another of the game's text files."""
+    stem, ext = os.path.splitext(text)
+    return [(f"{stem}+{r}{ext}", text_patch(more, r, button)) for r in regions] or [(text, text_patch(more, None, button))]
 
 
 def write_mod(folder, layout, level=False, more=None, regions=()):

@@ -356,7 +356,7 @@ public sealed partial class MainWindow
                 Surface.InvalidateVisual();
                 try
                 {
-                    c.Account = await DiscordAccount.SignIn(root, _discordCancel.Token);
+                    c.Account = await DiscordAccount.SignIn(root, _discordCancel.Token); AccountAndGame();
                     await DiscordLoadExtras(root);
                     if (c.Shown) await DiscordAccount.SetShown(root, c.Account, true, CancellationToken.None);
                     _ = CommunityRefresh();   // (their own row in the top 10)
@@ -382,7 +382,7 @@ public sealed partial class MainWindow
                 if (c.Shown) _ = DiscordAccount.SetShown(root, c.Account, false, CancellationToken.None);
                 c.Shown = false;
                 DiscordAccount.SignOut(root);
-                c.Account = null; c.Avatar = null; c.Rank = 0; c.FighterRanks = new(); c.Records = new(); c.Error = "";
+                c.Account = null; c.Avatar = null; c.Rank = 0; c.FighterRanks = new(); c.Records = new(); c.Error = ""; AccountAndGame();
                 break;
         }
         Surface.InvalidateVisual();

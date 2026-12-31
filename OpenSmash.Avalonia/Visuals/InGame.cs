@@ -31,7 +31,7 @@ public sealed partial class ClassicSurface
         if (_scenes.Count > 0) DropPictures();   // (made for pages under the top bar, which begin elsewhere)
         (_shutBefore, _behindGame, _startOn, _startAt) = (_behindGame, false, false, -9);
         DropMenuPads(); _gamePads = pads; _keysHeld.Clear();
-        ReloadSettingsIfChanged();
+        ReloadSettingsIfChanged(); AccountWants();
         // The main menu's button opens the menu of these pages, and a button of the game's own row the page itself. Esc opens what was open
         // last, and the first time Settings.
         _fromRow = false; int entry = RowEntry(by);
@@ -55,7 +55,7 @@ public sealed partial class ClassicSurface
         InvalidateMeasure(); InvalidateVisual();
     }
     /// <summary>a new game</summary>
-    internal void GameBegins() { _escOpens = "settings"; GameWants.Clear(); }
+    internal void GameBegins() { _escOpens = "settings"; GameWants.Clear(); _accountWaits = false; }
 
     /// <summary>Settings > Game > Open straight into the game (config/launcher.ini in_game): off until it is switched on</summary>
     internal bool InGameChosen
@@ -193,6 +193,12 @@ public sealed partial class ClassicSurface
         "keyboard_player", "background", "menu_sounds", "reports", "setup_reports", "telemetry", "in_game", "room_server", "room_nickname", "room_format", "room_password"];
     void GameNeeds(string key) { if (InGame && !LiveSettings.Contains(key)) GameWants.Add(key); }
 
+    // Signing in or out on Profile is known to the launcher at once, but not always to the game (MainWindow.Account.cs AccountAndGame). It can
+    // also come after the pages were closed, as the browser takes its time: then the next way back to the game asks.
+    bool _accountWaits;
+    internal void AccountNeedsGame(bool wants) { _accountWaits = wants && GameRunning; AccountWants(); }
+    void AccountWants() { if (!InGame) return; if (_accountWaits) GameWants.Add("account"); else GameWants.Remove("account"); }
+
     // Back out of the pages: from the menu that leads to them all (Hub.cs). On every other page back leads there, or to the game where
     // its own row of buttons opened the page: that row is the menu then (Navigate).
     bool GameLeft(Key key)
@@ -208,6 +214,6 @@ public sealed partial class ClassicSurface
         if (GameWants.Count == 0) { ActionRequested?.Invoke(to); return; }
         _keys = true;   // (in the game the question comes by a key or the pad: an answer is marked from the start)
         Choose("Restart the game?", "Some of your changes need a restart.", "Restart", "Later",
-            () => ActionRequested?.Invoke("game:again"), () => { GameWants.Clear(); ActionRequested?.Invoke(to); });
+            () => ActionRequested?.Invoke("game:again"), () => { GameWants.Clear(); _accountWaits = false; ActionRequested?.Invoke(to); });
     }
 }

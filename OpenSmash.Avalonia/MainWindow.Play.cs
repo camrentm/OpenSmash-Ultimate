@@ -68,6 +68,7 @@ public sealed partial class MainWindow
             string log = await Task.Run(() => GameLog(p));   // (a long game writes a long log, and this copies it)
             stop.Token.ThrowIfCancellationRequested();   // (Stop pressed while it was copied)
             var ticket = pass.IsCompletedSuccessfully ? pass.Result : AccountPassLater(p.Root);
+            _gameSignedIn = AccountMode ? ticket != null : Surface.Community.SignedIn;   // (MainWindow.Account.cs AccountAndGame)
             async Task KeepTicket() { await pass; if (Surface.GameRunning) AccountGameStarted(); }
             PresenceStop();   // (the game's own Rich Presence takes over; MainWindow.Discord.cs)
             int exit; int? pid = null;

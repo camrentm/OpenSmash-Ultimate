@@ -305,6 +305,23 @@ public sealed partial class ClassicSurface
             : _updatePrompt ? ["update_prompt:"] : _presetAsk != "" ? ["ps:ask:"] : _sharePrompt ? ["share_prompt:"] : _checkModsPrompt ? ["check_prompt:"] : HasPrompt ? [] : _view == "rooms" ? ["rooms:"] : _view == "settings" && _settingsOpen && !InColumn && _settingsTabs[_settingsTab].Name is "Update" or "DLC" or "Storage" ? ["update:", "dlc:", "storage:"] : _view == "profile" && !_fighterPickOpen ? ["comp:", "community:", "profile:"] : [];
         return _hits.Where(h => of.Any(h.Id.StartsWith) && !h.Id.EndsWith(":block")).ToList();
     }
+    // The button that a question came from is chosen again once the question is gone, however that was answered. Without this the closed
+    // box's own answer stayed the chosen one after Esc or B, so nothing on the page was marked, and after Cancel it was the page's first button.
+    bool _askedOver; string _asker = "";
+    void BackToAsker()
+    {
+        if (HasPrompt) { if (!_askedOver) (_askedOver, _asker) = (true, _view == "profile" ? "" : _hover); return; }   // (Profile keeps its own choice, _profSel: what was pointed at last would move it)
+        if (!_askedOver) return;
+        _askedOver = false;
+        if (_asker != "" && FocusItems().Any(i => i.Id == _asker)) _hover = _asker;
+        else { _asker = ""; if (_hover != "" && !_hits.Any(h => h.Id == _hover)) _hover = ""; }   // (a page of rows: its own row is marked again)
+    }
+    // The mouse lies where the box was, mostly on nothing: the button stays marked until it is on something else.
+    void StaysOnAsker()
+    {
+        if (_askedOver || _asker == "") return;
+        if (_hover != "" || !FocusItems().Any(i => i.Id == _asker)) _asker = ""; else _hover = _asker;
+    }
     // What is chosen first there, once the keys or a pad are used. (A box that could lose something starts on its way out; the others on their yellow answer.)
     void KeepFocus()
     {
@@ -335,9 +352,9 @@ public sealed partial class ClassicSurface
             return true;
         }
         bool shown = _keys; _keys = true;
-        if (at < 0 || !shown) { if (key is Key.Left or Key.Right && !HasPrompt) return false; _hover = ""; KeepFocus(); return true; }
+        if (at < 0 || !shown) { if (!HasPrompt && (key == Key.Left || key == Key.Right && !(_view == "settings" && SettingsSide))) return false; _hover = ""; KeepFocus(); return true; }   // (the categories lie at the left of Settings: Right can only mean its buttons)
         if (NextItem(items, at, key) is not { } to) { if (!HasPrompt && key is Key.Left or Key.Right) return false; Bump(key); return true; }   // (Feel.cs)
-        _hover = to; return true;
+        _hover = to; _asker = ""; return true;
     }
     // The item on that side (Moves.cs). Left and Right stay on their row; Up and Down go on to the nearest one in another
     // column where their own has nothing more.

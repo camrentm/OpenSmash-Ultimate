@@ -171,6 +171,7 @@ public sealed partial class MainWindow
                 }
                 finally { c.Busy = false; _discordCancel?.Dispose(); _discordCancel = null; }
                 if (!c.SignedIn && _account.SignedIn) c.Me = _account.Me;   // (the session kept from last time was taken up meanwhile)
+                if (c.SignedIn) AccountAndGame();
                 Surface.InvalidateVisual();
                 await AccountLoadGsp(root);
                 break;
@@ -204,7 +205,8 @@ public sealed partial class MainWindow
                 if (_account?.Service.AccountPage is { } page) Commands.OpenPath(page);
                 break;
             case "community:signout" when _account != null:
-                await AccountGone(root);
+                var gone = AccountGone(root); AccountAndGame();   // (not after the server's answer: the page can be left before it)
+                await gone;
                 _ = CommunityRefresh();
                 break;
         }
@@ -227,6 +229,12 @@ public sealed partial class MainWindow
     /// next one goes there</summary>
     IReadOnlyDictionary<string, string>? AccountPassLater(string root) => !AccountMode || _account is not { } a || !a.SignedIn && !a.HasSession ? null
         : new Dictionary<string, string> { ["SSBU_ONLINE_TICKET_FILE"] = new OnlinePass(a, root).File };
+
+    // The running game reads its ticket again by itself, but only from the file it was told of when it started, and it is told of one only when
+    // somebody is signed in then. So the first sign-in beside a game counts from the next start. A sign-out does too: the game goes on with
+    // the last ticket it read (runtime/net_relay.c ticket_refresh). Signed out and in again, the game has the new one within seconds.
+    bool _gameSignedIn;
+    void AccountAndGame() => Surface.AccountNeedsGame(Surface.Community.SignedIn != _gameSignedIn);
 
     /// <summary>signed in: the ticket written now and kept fresh while the launcher is open, so a game started without the
     /// launcher has one too (before this, only Play here wrote it: a player signed in here and starting Play SSBU had

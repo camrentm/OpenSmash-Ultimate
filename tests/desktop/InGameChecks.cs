@@ -20,7 +20,7 @@ static class InGameChecks
     {
         if (OperatingSystem.IsMacOS()) return;   // (not there yet)
         temporary = Path.Combine(temporary, "in-game"); Directory.CreateDirectory(temporary); Failed.Clear();
-        foreach (var part in new Action<string>[] { Pages, Menu, Row, Parts, Options, Replays, Cover, Restarts, Carried, Choices })
+        foreach (var part in new Action<string>[] { Pages, Menu, Row, Parts, Askers, SignIns, Options, Replays, Cover, Restarts, Carried, Choices })
             try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the pages in the game:\n" + string.Join("\n", Failed));
     }
@@ -283,6 +283,68 @@ static class InGameChecks
         Open(12); p.S.CloseInGame(); Open(4); Check(Tabs().SequenceEqual(all) && p.S.OptionsTitle == "Settings", "Settings from its own entry is whole", string.Join(",", Tabs())); p.S.CloseInGame(); Open(8); p.S.CloseInGame(); Open(12); Check(Tabs().SequenceEqual(manage), "after a page of Options too", string.Join(",", Tabs())); p.S.CloseInGame();
         p.S.GameRunning = false; p.S.Navigate("profile"); p.Frame(); Check(!Hits().Any(x => x.Id.StartsWith("profile:")), "the launcher's own Profile page is as it was");
         void Click(string id) { var r = Hits().Last(x => x.Id == id).R; double x = (r.X + r.Width / 2) / W, y = (r.Y + r.Height / 2) / H; p.S.MouseInGame(x, y, 0); Frame(); p.S.MouseInGame(x, y, 1); p.S.MouseInGame(x, y, 2); Frame(); }
+    }
+
+    // "Close the game?" asked by a button or a row of Manage install: turned down, that one is the chosen one again, whatever turned it down.
+    static void Askers(string temporary)
+    {
+        using var p = new Place(temporary, "askers"); var asks = typeof(MainWindow).GetMethod("ActionInGame", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        using var pages = GamePages.Create()!; using var memory = Memory(pages, out var held); using var _ = held; const int W = 1920, H = 1080, Enter = 13, Esc = 27, Up = 0x26, Right = 0x27, Down = 0x28;
+        p.S.ActionRequested += id => asks.Invoke(p.Window, [id]);   // (the window's own way, which a test's window has off)
+        void Frame() { p.S.FrozenTime += 1; p.Set("_ownFile", "made up"); p.Set("_saveReadAt", p.S.FrozenTime!); p.S.InvalidateVisual(); p.S.FrameInGame(W, H, pages); }
+        List<(string Id, System.Drawing.RectangleF R)> Hits() => (List<(string, System.Drawing.RectangleF)>)p.Get("_hits");
+        void Key(int code) { p.S.KeyInGame(code, true, 0); p.S.KeyInGame(code, false, 0); Frame(); }
+        void Mouse(string id, params int[] what) { var r = Hits().Last(x => x.Id == id).R; foreach (int w in what) p.S.MouseInGame((r.X + r.Width / 2) / W, (r.Y + r.Height / 2) / H, w); Frame(); }
+        int pad = GamePages.PadsAt; memory.WriteArray(pad, "Pad"u8.ToArray(), 0, 3); memory.WriteArray(pad + 96, "xbox360"u8.ToArray(), 0, 7); memory.Write(pad + 160, 1);
+        void Pad(int button) { memory.Write(pad + 164, 1u << button); Frame(); memory.Write(pad + 164, 0u); Frame(); }
+        void To(int page) { p.S.OpenInGame(W, H, 28, pages.PadSource); Frame(); Frame(); for (int i = 0; i < page; i++) Key(Down); Key(Right); }
+        string Chosen() => (string)p.Get("_hover");
+        p.S.GameRunning = true; p.S.GameBegins(); p.S.ShaderRebuildSupported = true; p.Set("_updateState", "available");
+        foreach (var (page, buttons) in new[] { (0, new[] { "update:build", "update:apply" }), (1, ["dlc:files", "dlc:folder"]), (2, ["storage:move", "storage:shaders", "storage:own_copy"]) })
+            foreach (string button in buttons)
+            {
+                To(page); Check(Hits().Any(h => h.Id == button), button + " is on its page", string.Join(",", Hits().Select(h => h.Id)));
+                foreach (var (how, ask, no) in new (string, Action, Action)[]
+                {
+                    ("Enter on Cancel", () => Key(Enter), () => Key(Enter)), ("Esc", () => Key(Enter), () => Key(Esc)), ("A on Cancel", () => Pad(0), () => Pad(0)), ("B", () => Pad(0), () => Pad(1)),
+                    ("a click on Cancel", () => Mouse(button, 0, 1, 2), () => Mouse("modal:no", 0, 1, 2)), ("the mouse's back button", () => Mouse(button, 0, 1, 2), () => Mouse("modal:no", 0, 3)),
+                })
+                {
+                    p.Set("_keys", true); p.Set("_hover", button); Frame(); ask(); bool asked = p.S.HasPrompt && Hits().Any(h => h.Id == "modal:yes"); no();
+                    Check(asked && !p.S.HasPrompt && !p.S.InColumn && Chosen() == button, $"{button}: chosen again after {how}", $"asked {asked}, chosen {Chosen()}, in the list {p.S.InColumn}");
+                }
+                if (button == "update:build") Shot(memory, "asker-chosen-again", W, H);
+                p.S.MouseInGame(.5, .16, 0); Frame(); Check(Chosen() == button, "a mouse moved over nothing leaves it", Chosen()); Key(Up); Key(Down); Check(Hits().Any(h => h.Id == Chosen()) && !p.S.InColumn, "and the arrows go on from it", Chosen());
+                p.S.CloseInGame();
+            }
+        // nothing chosen at all, as after a mouse that lies on nothing: Right shows where one is
+        To(0); p.Set("_hover", ""); p.S.KeyInGame(Right, true, 0); Check(Chosen().StartsWith("update:") && !p.S.InColumn, "Right with nothing chosen marks a button", Chosen()); p.S.CloseInGame();
+        // a row: it is marked by its place, for which no button may count as chosen
+        To(3); foreach (int no in new[] { Enter, Esc }) { Key(Enter); bool asked = p.S.HasPrompt; Key(no); Check(asked && !p.S.HasPrompt && Chosen() == "" && !p.S.InColumn, "Game files: its row is the chosen one again", $"asked {asked}, chosen {Chosen()}"); }
+        Shot(memory, "asker-row", W, H); p.S.CloseInGame(); p.S.GameRunning = false;
+    }
+
+    // Signing in or out on Profile in the game: asked about the restart on the way back when the game that runs would not learn of it.
+    static void SignIns(string temporary)
+    {
+        using var p = new Place(temporary, "signins"); var asked = new List<string>(); p.S.ActionRequested += id => { if (id.StartsWith("game:")) asked.Add(id); };
+        using var pages = GamePages.Create()!; using var memory = Memory(pages, out var held); using var _ = held; const int Esc = 27;
+        void Frame() { p.S.FrozenTime += 1; p.S.InvalidateVisual(); p.S.FrameInGame(1920, 1080, pages); }
+        void Key(int code) { p.S.KeyInGame(code, true, 0); p.S.KeyInGame(code, false, 0); Frame(); }
+        void Open() { asked.Clear(); p.S.OpenInGame(1920, 1080, 27, pages.PadSource); Frame(); Frame(); }
+        void Is(bool signedIn) { p.S.Community.Me = signedIn ? new OpenSmash.Core.Profile { Username = "Player", Tag = 7 } : null; typeof(MainWindow).GetMethod("AccountAndGame", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(p.Window, null); Frame(); }
+        p.S.Community.HasApp = p.S.Community.AccountMode = true;
+        foreach (bool before in new[] { false, true })
+        {
+            string what = before ? "signing out" : "signing in"; typeof(MainWindow).GetField("_gameSignedIn", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(p.Window, before);
+            p.S.Community.Me = before ? new OpenSmash.Core.Profile { Username = "Player", Tag = 7 } : null; p.S.GameRunning = true; p.S.GameBegins();
+            Open(); Key(Esc); Check(!p.S.HasPrompt && asked.SequenceEqual(["game:back"]), "nothing done on Profile, nothing asked", string.Join(",", asked)); p.S.CloseInGame();
+            Open(); Is(!before); Key(Esc); Check(p.S.HasPrompt && asked.Count == 0, $"after {what} the way back asks about the restart", string.Join(",", asked)); p.S.Activate("modal:yes"); Check(asked.SequenceEqual(["game:again"]), "and Restart restarts", string.Join(",", asked)); p.S.CloseInGame();
+            Open(); Key(Esc); p.S.Activate("modal:no"); Check(asked.SequenceEqual(["game:back"]), "Later goes back", string.Join(",", asked)); p.S.CloseInGame(); Open(); Key(Esc); Check(!p.S.HasPrompt, "and is not asked again"); p.S.CloseInGame();
+            Open(); Is(before); Is(!before); Is(before); Key(Esc); Check(!p.S.HasPrompt, "undone again there is nothing to ask"); p.S.CloseInGame();
+            Is(!before); Open(); Key(Esc); Check(p.S.HasPrompt, "done in the browser after the pages were closed: asked the next time"); p.S.Activate("modal:no"); p.S.CloseInGame();
+            p.S.GameRunning = false; Is(!before); p.S.GameRunning = true; p.S.GameBegins(); Open(); Key(Esc); Check(!p.S.HasPrompt, "with no game running it waits for nothing"); p.S.CloseInGame(); p.S.GameRunning = false;
+        }
     }
 
     // The pages behind Controls, Display and Online on the game's Options screen: each stands alone on its own rows, under "Options" and its name.

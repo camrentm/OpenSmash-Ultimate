@@ -5,7 +5,8 @@ layouts of the game's formats, no game data; names as long as their place allows
     stays is reached by the cursor, and nothing of the game's is changed;
   - the scripts, where lua5.3 and luac5.3 are installed: L and R change no tab, every other key and call is as it was; the languages left out can be
     neither picked nor taken nor seen, unless the game is in one of them; an error in ours leaves the game's;
-  - whole starts on both routes: each screen by itself, by the fonts that are there, and kept with the switch."""
+  - whole starts on both routes: each screen by itself, by the fonts that are there, and kept with the switch;
+  - what Sound's Reset asks: found by its English text or its name, in whichever text file, and without a mode in the languages there are words for."""
 import math
 import os
 import shutil
@@ -23,6 +24,7 @@ sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import menu_button as mb  # noqa: E402
 import menu_level as ml  # noqa: E402
 import mods  # noqa: E402
+import msbt  # noqa: E402
 import test_menu_button as tmb  # noqa: E402
 import test_menu_online as onl  # noqa: E402
 import test_menu_row as row  # noqa: E402
@@ -335,6 +337,32 @@ class Scripts(unittest.TestCase):
                 self.assertEqual(Path(d, 'out').read_bytes(), want(data))
 
 
+# What Reset asks, as the game may have it: the tab's name in the text, or a mark that stands for it (two numbers, a size in bytes, and as much more).
+NAMED, MARKED = 'Return TV Mode sound options\nto default?', 'Return \x0e\x01\x02\x04\x05\x06 sound options to default?'
+KEEPS = [r for r in mods.REGIONS if r not in mb.ENGLISH and r not in mb.LANGUAGE_OF]
+
+
+class Question(unittest.TestCase):
+    def test_found(self):
+        asks, tabs = ml.SOUND_ASKS, {ml.SOUND_ASKS + '_tv': 'TV Mode', 'mnu_other': 'Sound options', 'pop_other': 'Return all options to default?'}
+        self.assertEqual(ml.reset_labels([{asks: 'fragt', **tabs}, {asks: MARKED, **tabs}]), (asks,))
+        self.assertEqual(ml.reset_labels([{'a': NAMED, 'b': NAMED.replace('TV', 'Handheld'), **tabs}]), ('a', 'b'))
+        self.assertEqual(ml.reset_labels([{asks: 'in other words', **tabs}]), (asks,))   # (by the name the script has)
+        self.assertEqual((ml.reset_labels([tabs]), ml.reset_labels([])), ((), ()))
+
+    def test_the_words(self):
+        said = {r: msbt.read_xmsbt(mb.text_patch(((ml.SOUND_ASKS, mb.SOUND_RESET),), r, False)) for r in mods.REGIONS}
+        self.assertEqual({r for r, t in said.items() if not t}, set(KEEPS))   # (no words of ours: the game's stay)
+        self.assertEqual({said[r][0][1] for r in mb.ENGLISH}, {'Return sound options to default?'})
+        for region, language in mb.LANGUAGE_OF.items():
+            text = said[region][0][1]
+            self.assertIn(mb.catalog(language)[mb.RESET_LINE], text)
+            self.assertIn(text[-1], '?？', region)
+        self.assertEqual((said['us_es'][0][1][0], said['eu_fr'][0][1][-2:]), ('¿', ' ?'))
+        with mock.patch.object(mb, 'LOCALES', 'none'):   # (a copy of the tools alone: English in English only)
+            self.assertEqual(msbt.read_xmsbt(mb.text_patch(((ml.SOUND_ASKS, mb.SOUND_RESET),), 'eu_de', False)), [])
+
+
 @unittest.skipUnless(shutil.which('luac5.3'), 'luac5.3 is not installed')
 class Starts(tmb.StartsCase):
     files_ = None
@@ -389,6 +417,48 @@ class Starts(tmb.StartsCase):
                 self.assertEqual(any('Options > Sound and Options > Language: every item' in line for line in self.said), keep)
             self.start('apply', False, '1', keep=False)
             self.assert_nothing_left()
+
+    def game(self, files, regional={}):
+        (self.root / 'dump' / 'modules' / 'romfs.cfg').write_bytes(tmb.game_image(self.root / 'dump' / 'modules', self.game_files() | files | {p: tmb.GAME_TEXT for p in regional}, regional))
+
+    def test_the_question_in_the_menus_texts(self):
+        self.question(tmb.MSG)
+
+    def test_the_question_in_a_file_of_its_own(self):
+        self.question(ml.ASK_FILES[1].replace('.xmsbt', '.msbt'))
+
+    def question(self, where):
+        """For each region, on both routes; with the game's items kept it is the game's."""
+        asks = {r: tmb.a_msbt([('other', 'kept'), (ml.SOUND_ASKS, MARKED if r in mb.ENGLISH else 'words of ' + r)]) for r in mods.REGIONS}
+        self.game({}, {tmb.MSG: {r: tmb.a_msbt([('other', 'kept ' + r)]) for r in mods.REGIONS}} | {where: asks})
+        ours = {r: mb.say(mb.SOUND_RESET, mb.LANGUAGE_OF.get(r), mb.catalog(mb.LANGUAGE_OF.get(r, 'none'))) for r in mods.REGIONS if r not in KEEPS}
+        told = f"its Reset asks for no mode ({Path(where).stem}: {ml.SOUND_ASKS}; the game's own words in {', '.join(sorted(KEEPS))})"
+        for keep in (False, False, True, False):   # (the second: kept as made, and told again)
+            self.start('apply', True, '1', keep=keep)
+            for r in mods.REGIONS:
+                theirs = msbt.Msbt(asks[r]).text(ml.SOUND_ASKS)
+                self.assertEqual(msbt.Msbt(self.reads(where, r)).text(ml.SOUND_ASKS), theirs if keep else ours.get(r, theirs), r)
+            self.assertEqual(told in self.said_of('sound'), not keep, self.said)
+        self.arcropolis()
+        self.start('apply', True, '1', keep=False)
+        top = self.root / 'mods' / mods.MENU_BUTTON / 'ui' / 'message'
+        texts = {p.stem.split('+')[1]: dict(msbt.read_xmsbt(p.read_bytes())).get(ml.SOUND_ASKS) for p in top.glob(Path(where).stem + '+*.xmsbt')}
+        self.assertEqual({r: t for r, t in texts.items() if t}, ours)
+
+    def test_no_question_found(self):
+        """The tabs are gone all the same, and it is told that the question stayed."""
+        for _again in range(2):
+            self.start('apply', True, '1', keep=False)
+            self.assertIn('its Reset still names a mode (its text is not in msg_menu, ', self.said_of('sound'))
+            self.assert_given(False)
+
+    def test_the_tabs_that_stay_keep_the_question(self):
+        self.game({tmb.MSG: tmb.a_msbt([('other', 'kept'), (ml.SOUND_ASKS, NAMED)])})
+        for theirs, want in ((False, mb.SOUND_RESET), (True, NAMED)):
+            if theirs:
+                self.mod('Theirs', {ml.SOUND_SCRIPT: b'their own'})
+            self.start('apply', True, '1', keep=False)
+            self.assertEqual(msbt.Msbt(self.reads(tmb.MSG)).text(ml.SOUND_ASKS), want)
 
     def test_the_fonts_that_are_there(self):
         self.start('apply', True, '1', keep=False)

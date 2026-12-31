@@ -157,6 +157,7 @@ handheld's is grey, and the screen opens on the television's. The three and the 
 changes the tab in one place, where it asks its keys for L and R by is_pressed, which it uses for nothing else. It gets its keys from the global
 LayoutRootList, a name that is changed for one of ours as long. Ours gives it the game's own keys with one answer changed: is_pressed is
 always no. So the script goes the way it goes in each frame without a key, and its own part for the tabs stays as it is.
+Its Reset asks "Return TV Mode sound options to default?". Without tabs the message has no mode in it (reset_labels, in tools/mods.py).
 Language (less_language, join_language) has eleven buttons in the order of the save's numbers (runtime/language.h). Japanese, the two Chinese and
 Korean have no letters in the open fonts that stand in for the console's (third_party/fonts_open), so without a firmware's fonts
 their texts can't be read. In a picture of the screen these four are blank (that the fonts are why is a guess: a letter that is missing
@@ -249,6 +250,7 @@ import argparse
 import cmath
 import math
 import os
+import re
 import struct
 import sys
 
@@ -263,7 +265,7 @@ VAULT_SCRIPT = "ui/script/menu/main/main_menu_layer_replay.lc"
 VAULT_LAYOUT = "ui/layout/menu/colle_popup/colle_popup/layout.arc"
 LEVELS = ("control", "row", "text", "alone", "plate", "1")   # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
 ROWS = LEVELS[2:]                               # (those with a row of our own)
-VERSION = 19                                    # (tools/mods.py makes the files again when this changes)
+VERSION = 20                                    # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
 
 # OpenSmash's five tiles in the row, in their order: the button's name in the game's script (which slot it is), its pane there, the layout that
@@ -363,6 +365,11 @@ SOUND_SCRIPT = "ui/script/menu/option/option_sound_top.lc"
 SOUND_ROOT = "option_sound_top"                 # (the screen's name in the script's list of them)
 ROOTS, SOUND_ROOTS = "LayoutRootList", "OpenSmashSound"   # (a name of the script's changed for ours, as long)
 SOUND_TAB_CODE = ("is_selectable", "MODE_NUM", "last_selected_mode_")   # (what the function that changes the tab names)
+# What its Reset asks, "Return TV Mode sound options to default?": the script gives a box's message the name of the tab, and changes that message
+# while the box is open. The name of the message is seen there, that of the file it is in is not: the menu's own is looked in first, then these guesses.
+SOUND_ASKS = "pop_opt_sound_change"
+SOUND_ASKED = re.compile(r"return.{0,24}soundoptionstodefault\?")   # (the English text as bare_words gives it, with or without a tab's name)
+ASK_FILES = tuple(f"ui/message/msg_{name}.xmsbt" for name in ("menu", "popup", "common", "option", "system"))
 SOUND_NAMES = (ROOTS, SOUND_ROOT, "get_root_view", "get_virtual_input", "is_pressed", *SOUND_TAB_CODE)
 LANGUAGE_LAYOUT = "ui/layout/menu/option_language/option_language/layout.arc"
 LANGUAGE_SCRIPT = "ui/script/menu/option/option_language.lc"
@@ -3361,6 +3368,14 @@ def rooms_titles(texts):
     if not titles:
         raise Error(f"no title {TITLES}... has the words of {ROOMS_WAS} (with them: {' '.join(sorted(found)) or 'none'})")
     return tuple((label, ROOMS_TEXTS[0][1]) for label in titles)
+
+
+def reset_labels(texts):
+    """The labels under which Options > Sound asks whether to go back to the default. texts: [{label: text}] of one of the game's text files, one
+    for each region. They are known by the English text, as rooms_titles' are, or else by the name the script has. (): not in this file.
+    The text may hold the tab's name itself or a mark in its place: ours takes the place of all of it, so either is right."""
+    found = {label for by in texts for label, text in by.items() if SOUND_ASKED.fullmatch(bare_words(text))}
+    return tuple(sorted(found or {label for by in texts for label in by if label == SOUND_ASKS}))
 
 
 def add_rooms(arc):

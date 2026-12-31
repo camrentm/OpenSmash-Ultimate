@@ -374,7 +374,7 @@ public sealed partial class ClassicSurface : Control
             ReplayAway(g,StatusH,()=>PaintHelpBar(g,W,H));PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);if(!InGame&&!Covering)using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: GameStart.cs; ReplayAway: ReplayControls.cs)
         }
         PaintQuestions(g,W,H);   // (Questions.cs)
-        PaintFolders(g,W,H);PaintBoard(g,W,H);PaintSetupOpening(g,W,H);KeepFocus();   // (PadBoard.cs, PadMenu.cs)
+        PaintFolders(g,W,H);PaintBoard(g,W,H);PaintSetupOpening(g,W,H);BackToAsker();KeepFocus();   // (PadBoard.cs, PadMenu.cs)
         SelectionSound();   // (MenuSounds.cs)
         ButtonsSeen();   // (SettingsMenu.cs)
     }
@@ -417,7 +417,7 @@ public sealed partial class ClassicSurface : Control
     // (px, py: in the picture's own points. The game's mouse comes here too: InGame.cs)
     void PointedAt(Avalonia.Point p,float px,float py)
     {
-        _hover=HitAt(p);_pointerAt=new(px,py);if(_view is "play" or ModsHome or Hub&&!IsInstaller&&!HasPrompt)PlayPointed(_hover);   // (PlayArtwork.cs)
+        _hover=HitAt(p);_pointerAt=new(px,py);StaysOnAsker();if(_view is "play" or ModsHome or Hub&&!IsInstaller&&!HasPrompt)PlayPointed(_hover);   // (PlayArtwork.cs)
         if(_pressed is "modscroll" or "setscroll")ScrollDetailsTo(py);
         if(_pressed.StartsWith("vol:"))DragLevel(px);
         DragStickSlider(_pressed,px); // (a stick's sliders: StickArtwork.cs)
