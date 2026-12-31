@@ -165,6 +165,7 @@ public sealed partial class ClassicSurface
             case "act:open": return (T("Open folder"), button, null);
             case "comp:fighter": return (Community.BoardFighter is { } fighter ? Mastery.FighterName(fighter) : T("All fighters"), AutomationControlType.ComboBox, null);
             case "community:shown": return (T("Show me on leaderboards"), tick, Community.Shown);
+            case PlayInGame: return (T(PlayInGameName), tick, InGameChosen);
             case "storage:save_disk": return (T("Save disk space"), tick, SaveDiskOn);
             case "update_prompt:dont": return (T("Don't show this again"), tick, _updateDontShow);
             case "sticks:open": return (T("Sticks"), button, null);

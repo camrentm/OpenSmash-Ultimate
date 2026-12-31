@@ -274,7 +274,7 @@ public sealed partial class ClassicSurface
             case "ps" when _presets.Find(_presetEdit) is { } p:
                 return of[1] == "use" ? _presets.Default == p.Id : null;
         }
-        return id switch { "storage:save_disk" => SaveDiskOn, "community:shown" => Community.Shown, "update_prompt:dont" => _updateDontShow, _ => null };
+        return id switch { "storage:save_disk" => SaveDiskOn, "community:shown" => Community.Shown, PlayInGame => InGameChosen, "update_prompt:dont" => _updateDontShow, _ => null };
     }
     string ChoicePlace => SoundPage + ":" + (_boardTab == "" ? _profTab : _boardTab) + ":" + InColumn + (IsInstaller ? _setupTab + ":" + _logTab : "");
     static bool Inert(string id) => id.EndsWith(":block") || id.StartsWith("ps:mod:") || id is "modscroll" or "setscroll" or "comp:fighter:panel" or "replay:line" or "replay:bar" || id.StartsWith("comp:bar:");   // (the dark round a question, a bar that was dragged)

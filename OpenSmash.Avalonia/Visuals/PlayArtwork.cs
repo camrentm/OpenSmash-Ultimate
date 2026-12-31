@@ -53,7 +53,7 @@ public sealed partial class ClassicSurface
 
     // Every control the arrows reach, in reading order: the panels, or the open menu's choices.
     string[] PlayChoices => PlayMenus() is var menus && (_playOpen == "" ? null : MenuOf(_playOpen, menus)) is { } open
-        ? open.Items.Any(i => i.Id != "") ? open.Items.Where(i => i.Id != "").Select(i => i.Id).ToArray() : ["play:back"] : menus.Select(m => "play:open:" + m.Id).ToArray();
+        ? open.Items.Any(i => i.Id != "") ? open.Items.Where(i => i.Id != "").Select(i => i.Id).ToArray() : ["play:back"] : [.. menus.Select(m => "play:open:" + m.Id), .. InGame ? new[] { PlayInGame } : []];
 
     internal void OpenPlayMenu(string id)
     {
@@ -97,6 +97,7 @@ public sealed partial class ClassicSurface
         switch (id)
         {
             case "play:back": LeavePlayMenu(); return true;
+            case PlayInGame: ChangeSetting("in_game", InGameChosen ? "off" : "on"); return true;
             case "play:vanilla:pad": OpenFromPlay("vanilla", id, "settings", () => Navigate("remap")); return true;   // (PlayReturn.cs)
             case "play:arena:board": OpenFromPlay("arena", id, "profile", () => { Navigate("profile"); Activate("comp:tab:ranked"); }); return true;
             case "play:vanilla":
@@ -130,6 +131,7 @@ public sealed partial class ClassicSurface
 
     bool HandlePlayKey(Key key)
     {
+        if (_editRow == PlayInGame && HandleTwoWay(key) is { } held) return held;   // (SettingsEdit.cs)
         KeepChoice(PlayMenus());   // (the menu may have changed since it was painted)
         var choices = MenuChoices;
         int n = choices.Length, at = Math.Clamp(_sel, 0, n - 1);
@@ -150,6 +152,7 @@ public sealed partial class ClassicSurface
             case Key.Enter:
                 string taken = choices.Contains(_hover) ? _hover : choices[at];
                 if (JustChanged(taken)) break;
+                if (taken == PlayInGame) { StartTwoWay(taken); break; }   // (Off or On is chosen first)
                 if (taken == "play:back") { Bump(Key.Right); break; }   // (only something under way is shown: confirm is no way out)
                 if (_playOpen != "" && MenuOf(_playOpen, PlayMenus())?.Items.Any(i => i.Id == taken && !i.On) == true) Refuse(Key.Right);   // (not now: the help bar says why)
                 else Activate(taken);
@@ -217,7 +220,7 @@ public sealed partial class ClassicSurface
         float p = Clamp01(t / (into ? FlyIn : FlyOut)), e = p * p * (3 - 2 * p);
         if (menu == null || p >= 1 && !into)
         {
-            if (menu != null && _playOpen != "" && MenuOf(_playOpen, menus) is { } above) PaintPlayMenu(g, above, W, top, bottom, true, 1); else { PaintPlayPanels(g, menus, W, top, bottom, true); if (InGame) PaintPlayCorner(g, top); }
+            if (menu != null && _playOpen != "" && MenuOf(_playOpen, menus) is { } above) PaintPlayMenu(g, above, W, top, bottom, true, 1); else { PaintPlayPanels(g, menus, W, top, bottom, true); if (InGame) { PaintPlayRow(g, menus.Length, W, H, bottom, true); PaintPlayCorner(g, top); } }
             return;
         }
         if (p >= 1) { PaintPlayMenu(g, menu, W, top, bottom, true, Clamp01((t - FlyIn) / .16f)); CodeBoardComes(); return; }
@@ -243,11 +246,33 @@ public sealed partial class ClassicSurface
         PaintCorner(g, name, "play", top, PageColor(), Hov("nav:back", _hover == "nav:back")); AddHit("nav:back", 0, top, CornerWidth(name, true) - 14 * s, 46 * s);
     }
 
+    // Under the panels, only in the game: the launcher's own setting that says whether it goes on to the game by itself. In the launcher's
+    // window it is on Settings > Game, which a player who only sees the game would not think of. Drawn and changed as a row there.
+    const string PlayInGame = "play:in_game", PlayInGameName = "Open straight into the game";
+    float PanelsEnd(float bottom) => InGame ? bottom - 92 * _s : bottom;   // (room for the row and its frame)
+    bool OnPlayRow(int panels) => InGame && _playOpen == "" && _sel >= panels;
+    void PaintPlayRow(Graphics g, int panels, int W, int H, float bottom, bool live)
+    {
+        float s = _s, end = PanelsEnd(bottom), h = 56 * s, ph = 36 * s, w = Math.Min(W - 64 * s, 900 * s), x = (W - w) / 2, y = (end + bottom - h) / 2, ctl = Math.Min(300 * s, w * .4f), split = x + w - ctl - 60 * s;
+        bool on = live && OnPlayRow(panels);
+        if (live)
+        {   // (the panel one came from keeps its frame: in the shade it is not what is chosen)
+            float away = Glide("play:row", on ? 1 : 0, 34);
+            if (away > .01f) using (var b = new SolidBrush(ArtworkTheme.Fade(HeldDark, .6f * away))) g.FillRectangle(b, 0, HeaderH * s, W, end - HeaderH * s);
+            AddHit(PlayInGame, x, y, w, h); PlaySpot(PlayInGame, [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]);
+            if (on) { Selected(PlayInGame, true); _help = UiLocaleText("Changes apply the next time the game starts."); }
+            HeldShade(g, W, H, _editRow == PlayInGame);   // (SettingsEdit.cs)
+        }
+        var (names, px, _) = OptName(PlayInGameName, 23 * s, split - x - OptNameLeft(h, true) - 24 * s);
+        OptRow(g, x, y, w, h, split, RowMark("in_game"), names, px, on, OptSince(on ? PlayInGame : ""));
+        OptTwo(g, PlayInGame, "Off", "On", x + w - 22 * s - ctl, y + (h - ph) / 2, ctl, ph, 12 * s);
+    }
+
     void PaintFlight(Graphics g, PlayMenu[] menus, PlayMenu menu, int W, float top, float bottom, bool into, float p, float e)
     {
         // the way from the mark on the panel, or on the tile of the menu above, to the mark behind the menu, about the one point that stays where it is
         var above = MenuAbove(menu.Id) is { Length: > 0 } up ? MenuOf(up, menus) : null;
-        var from = above == null ? PanelMark(menus, Array.FindIndex(menus, m => m.Id == menu.Id), W, top, bottom) : TileMark(above, WayInto(menu.Id), W, top, bottom);
+        var from = above == null ? PanelMark(menus, Array.FindIndex(menus, m => m.Id == menu.Id), W, top, PanelsEnd(bottom)) : TileMark(above, WayInto(menu.Id), W, top, bottom);
         var way = from.Back.Then(MenuMark(menu.Id, W, top, bottom));
         float k = way.Scale, turn = MathF.Atan2(way.B, way.A), d = (1 - way.A) * (1 - way.A) + way.B * way.B;
         float fx = ((1 - way.A) * way.X - way.B * way.Y) / d, fy = ((1 - way.A) * way.Y + way.B * way.X) / d;
@@ -266,7 +291,7 @@ public sealed partial class ClassicSurface
         {
             if (over < 1) { g.MultiplyTransform(eye.Matrix); PaintMenuField(g, above.Id, PanelColor(above.Id), W, top, bottom); PaintPlayMenu(g, above, W, top, bottom, false, 1, WayInto(menu.Id)); }
         }
-        else if (over < 1 || !into) { g.MultiplyTransform(eye.Matrix); PaintPlayPanels(g, menus, W, top, bottom, !into, menu.Id, over >= 1); }   // (hidden: only where a click would land)
+        else if (over < 1 || !into) { g.MultiplyTransform(eye.Matrix); PaintPlayPanels(g, menus, W, top, bottom, !into, menu.Id, over >= 1); if (InGame && over < 1) PaintPlayRow(g, menus.Length, W, 0, bottom, false); }   // (hidden: only where a click would land)
         g.Restore(st);
         if (over > 0)
         {
@@ -386,11 +411,11 @@ public sealed partial class ClassicSurface
 
     void PaintPlayPanels(Graphics g, PlayMenu[] menus, int W, float top, float bottom, bool live, string? chosen = null, bool hidden = false)
     {
-        float s = _s, t = (float)(Now - Math.Max(_viewAt, 0)), k = 14 * s;
-        int n = menus.Length;
-        string at = chosen != null ? "play:open:" + chosen : _hover.StartsWith("play:open:") ? _hover : "play:open:" + menus[Math.Clamp(_sel, 0, n - 1)].Id;
+        float s = _s, t = (float)(Now - Math.Max(_viewAt, 0)), k = 14 * s, whole = bottom; bottom = PanelsEnd(bottom);   // (whole: the menus have the whole page)
+        int n = menus.Length; bool below = chosen == null && OnPlayRow(n);
+        string at = chosen != null ? "play:open:" + chosen : _hover.StartsWith("play:open:") ? _hover : "play:open:" + (below && menus.Any(m => m.Id == _playPanel) ? _playPanel : menus[Math.Clamp(_sel, 0, n - 1)].Id);
         int sel = Math.Max(0, Array.FindIndex(menus, m => "play:open:" + m.Id == at));
-        float since = Selected("play:open:" + menus[sel].Id, chosen == null); _playPanel = menus[sel].Id;
+        float since = below ? 9 : Selected("play:open:" + menus[sel].Id, chosen == null); _playPanel = menus[sel].Id;
         if (live) _help = UiLocaleText(menus[sel].Help);
         var (cx, cy) = DiscAt(n, W, top, bottom);
         float In(int i) => ArtworkTheme.Ease(Clamp01((t - .05f - i * .04f) / .34f));   // (the panels come in from the page's edges)
@@ -415,9 +440,9 @@ public sealed partial class ClassicSurface
                 {
                     var c = PanelColor(menus[i].Id); var box = PanelShape(i, n, W, top, bottom, s, _playRows);
                     yield return (menus[i].Id + "+", c, box[1].X - box[0].X - 2 * k, box[2].Y - box[0].Y - 2 * k, 40 + i * 13, LitShade(c));
-                    yield return ("menu:" + menus[i].Id, c, W, bottom - top, 91, MenuShade(menus[i].Id));
+                    yield return ("menu:" + menus[i].Id, c, W, whole - top, 91, MenuShade(menus[i].Id));
                 }
-                yield return ("menu:" + ModsHome, PanelColor(ModsHome), W, bottom - top, 91, MenuShade(ModsHome));   // (the Mods tab's: ModsMenu.cs)
+                yield return ("menu:" + ModsHome, PanelColor(ModsHome), W, whole - top, 91, MenuShade(ModsHome));   // (the Mods tab's: ModsMenu.cs)
             }
             FieldsEarly(Fields().ToArray(), W + "x" + bottom + ":" + n + _playRows);
         }
@@ -487,7 +512,7 @@ public sealed partial class ClassicSurface
             DrawWhole(g); PaintPanelBars(g, menus, W, top, bottom, _ => 0);
             if (live && !_playRows && Drift(since - .5f) is var drift && drift != 0) Pour(g, since, DiscR * s, PanelShape(sel, n, W, top, bottom, s, false), drift);
             if (live && !_playRows && !Plain) IdleLight(g, cx, cy, DiscR * s, (float)(Now - Math.Max(_playSelAt, _viewAt)));   // (Feel.cs)
-            if (live && chosen == null && since > (CardPictures.Ready ? .15f : .4f) && !WarmMenu(menus[sel], W, top, bottom)) WarmPlates();   // (one thing a frame)
+            if (live && chosen == null && since > (CardPictures.Ready ? .15f : .4f) && !WarmMenu(menus[sel], W, top, whole)) WarmPlates();   // (one thing a frame)
             return;
         }
         if (!come && live && Nudge == (0, 0) && Down(at))

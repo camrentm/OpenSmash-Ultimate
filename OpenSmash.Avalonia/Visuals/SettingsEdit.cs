@@ -65,9 +65,9 @@ public sealed partial class ClassicSurface
         return true;
     }
 
-    // The same for two answers outside of Settings' own rows: Storage's Save disk space, Setup's options, Profile's name on the leaderboards.
-    static bool IsTwoWay(string id) => id is "storage:save_disk" or "community:shown" || id.StartsWith("opt:") && id != "opt:jobs";
-    bool TwoWayOn(string id) => id switch { "storage:save_disk" => SaveDiskOn, "community:shown" => Community.Shown, _ => SetupOption(id) };
+    // The same for two answers outside of Settings' own rows: Storage's Save disk space, Setup's options, Profile's name on the leaderboards, and the row under Play's panels in the game.
+    static bool IsTwoWay(string id) => id is "storage:save_disk" or "community:shown" or PlayInGame || id.StartsWith("opt:") && id != "opt:jobs";
+    bool TwoWayOn(string id) => id switch { "storage:save_disk" => SaveDiskOn, "community:shown" => Community.Shown, PlayInGame => InGameChosen, _ => SetupOption(id) };
     void StartTwoWay(string id) => StartEdit(id, TwoWayOn(id) ? "on" : "off");
     bool? HandleTwoWay(Key key)
     {

@@ -374,7 +374,7 @@ With `vulkan` asked for, the game is drawn by Vulkan (menus, the select screen, 
 
 ### The launcher's pages in the game's window (SSBU_PAGES)
 
-Settings > Game > Open straight into the game (`launcher.ini` `in_game`, off by default; `OPENSMASH_IN_GAME=1` or `0` for one run) makes the
+Settings > Game > Open straight into the game (`launcher.ini` `in_game`, off by default, also under the ways to play in the game; `OPENSMASH_IN_GAME=1` or `0` for one run) makes the
 launcher and the game one program: the launcher starts the game as it opens and stays hidden behind it, and Esc or Home opens the
 launcher's own pages in the game's window. The launcher paints them on the processor into shared memory, and the game draws them as
 it draws its settings menu ([gpu_pages.h](../runtime/gpu_pages.h) has the layout and the messages); controllers, keys and the mouse go

@@ -20,7 +20,7 @@ static class InGameChecks
     {
         if (OperatingSystem.IsMacOS()) return;   // (not there yet)
         temporary = Path.Combine(temporary, "in-game"); Directory.CreateDirectory(temporary); Failed.Clear();
-        foreach (var part in new Action<string>[] { Pages, Menu, Row, Parts, Askers, SignIns, Options, Replays, Cover, Restarts, Carried, Choices })
+        foreach (var part in new Action<string>[] { Pages, Menu, Row, WayToPlay, Parts, Askers, SignIns, Options, Replays, Cover, Restarts, Carried, Choices })
             try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the pages in the game:\n" + string.Join("\n", Failed));
     }
@@ -219,6 +219,40 @@ static class InGameChecks
         Open(23); p.S.CloseInGame(); Open(0); Check(p.S.CurrentView == "news", "Esc opens the page that was open last", p.S.CurrentView); Key(27); Check(p.S.CurrentView == "hub" && asked.Count == 0, "and back leads to the menu there", p.S.CurrentView); p.S.CloseInGame();
         foreach (int by in new[] { 16, 29, 2, -1, int.MaxValue, int.MinValue }) { Open(0); p.S.Navigate("news"); p.S.CloseInGame(); Open(by); Check(p.S.CurrentView == "news", $"an opening of no known kind ({by}) is Esc's", p.S.CurrentView); p.S.CloseInGame(); }
         p.S.GameRunning = false;
+    }
+
+    // "Open straight into the game" under the ways to play: only in the game, reached with the pad, and changed only once it was chosen.
+    static void WayToPlay(string temporary)
+    {
+        using var p = new Place(temporary, "way"); bool left = false; p.S.ActionRequested += id => left |= id == "game:back"; using var pages = GamePages.Create()!; using var memory = Memory(pages, out var held); using var _ = held; const string Row = "play:in_game";
+        int W = 1920, H = 1080; void Frame() { p.S.FrozenTime += .3; p.S.InvalidateVisual(); p.S.FrameInGame(W, H, pages); }
+        List<(string Id, System.Drawing.RectangleF R)> Hits() => (List<(string, System.Drawing.RectangleF)>)p.Get("_hits");
+        string[] Choices() => (string[])typeof(OpenSmash.Visuals.ClassicSurface).GetProperty("PlayChoices", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(p.S)!;
+        string Chosen() => Choices()[(int)p.Get("_sel")]; string Held() => (string?)p.Get("_editRow") ?? "";
+        void Pad(int bit) { memory.Write(GamePages.PadsAt + 164, 0u); Frame(); memory.Write(GamePages.PadsAt + 164, 1u << bit); Frame(); memory.Write(GamePages.PadsAt + 164, 0u); Frame(); }
+        memory.WriteArray(GamePages.PadsAt, "Pad"u8.ToArray(), 0, 3); memory.WriteArray(GamePages.PadsAt + 96, "xbox360"u8.ToArray(), 0, 7); memory.Write(GamePages.PadsAt + 160, 1);
+        const int A = 0, B = 1, Up = 11, Down = 12, Left = 13, Right = 14; bool Says(string value) => p.Text("launcher.ini").Contains("in_game = " + value);
+        p.S.Navigate("play"); p.Frame(); Check(!Choices().Contains(Row) && Hits().All(h => h.Id != Row), "the launcher's own window has no such row on Play");
+        p.S.GameRunning = true; p.S.GameBegins();
+        foreach (var (w, h) in new[] { (1920, 1080), (1280, 720), (1280, 960) })
+        {
+            (W, H) = (w, h); p.S.OpenInGame(W, H, 22, pages.PadSource); for (int i = 0; i < 5; i++) Frame();
+            var row = Hits().Last(x => x.Id == Row).R; Check(row.X >= 0 && row.Right <= W && row.Bottom <= H - 48 && Hits().Where(x => x.Id.StartsWith("play:open:")).All(x => x.R.Bottom <= row.Top), $"the row lies under the panels, in the picture ({W}x{H})", row.ToString());
+            Pad(Down); for (int i = 0; i < 4 && Chosen() != Row; i++) Pad(Down); Check(Chosen() == Row, "Down leads to it from the panels", Chosen()); Frame(); Shot(memory, $"way-to-play-{W}", W, H);
+            string there = Chosen(); Pad(Down); Check(Chosen() == there, "and it is the last"); Pad(Left); Pad(Right); Check(Held() == "" && !p.S.InGameChosen, "Left and Right alone change nothing");
+            Pad(Up); Check(Chosen().StartsWith("play:open:"), "Up goes back to a panel", Chosen()); Pad(Down); Check(Chosen() == Row, "and Down to the row again", Chosen());
+            p.S.CloseInGame();
+        }
+        (W, H) = (1920, 1080); p.S.OpenInGame(W, H, 22, pages.PadSource); Frame(); Frame(); for (int i = 0; i < 4 && Chosen() != Row; i++) Pad(Down);
+        Pad(A); Check(Held() == Row && !p.S.InGameChosen, "A holds the row and changes nothing yet", Held()); Pad(Right); Check(Held() == Row && !p.S.InGameChosen, "Right chooses On, not written yet"); Frame(); Shot(memory, "way-to-play-held", W, H);
+        Pad(Up); Check(Chosen() == Row && Held() == Row, "held, Up leads nowhere");
+        Pad(B); Check(Held() == "" && !p.S.InGameChosen && !Says("1") && p.S.CurrentView == "play" && p.S.InGame, "B puts the old answer back and stays on the page", p.S.CurrentView);
+        Pad(A); Pad(Right); Pad(A); Check(Held() == "" && p.S.InGameChosen && Says("1"), "A keeps On: launcher.ini has it", p.Text("launcher.ini"));
+        Pad(A); Pad(Left); Pad(A); Check(!p.S.InGameChosen && Says("0"), "and Off the same way", p.Text("launcher.ini"));
+        Check(p.S.InGame && p.S.GameRunning && p.S.GameWants.Count == 0 && Hits().Any(h => h.Id == Row), "turned off, the pages stay in the running game, and nothing asks for a restart", string.Join(",", p.S.GameWants));
+        void Click(float at) { var r = Hits().Last(x => x.Id == Row).R; double x = (r.X + r.Width * at) / W, y = (r.Y + r.Height / 2) / H; foreach (int what in new[] { 0, 1, 2 }) p.S.MouseInGame(x, y, what); Frame(); }
+        Click(.93f); Check(p.S.InGameChosen, "a click on On turns it on"); Click(.93f); Check(p.S.InGameChosen, "and another one leaves it on"); Click(.75f); Check(!p.S.InGameChosen, "a click on Off turns it off");
+        p.S.KeyInGame(27, true, 0); p.S.KeyInGame(27, false, 0); Frame(); Check(left, "Esc leaves the page for the game as before", p.S.CurrentView); p.S.CloseInGame(); p.S.GameRunning = false;
     }
 
     // Profile and Manage install, the two tiles of the game's row that the menu of tiles does not have: their pages, what of Settings they hold, and back.
