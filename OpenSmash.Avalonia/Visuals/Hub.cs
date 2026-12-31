@@ -1,6 +1,7 @@
 // The menu behind the OpenSmash button on the game's main menu, and what stands above every page in the game's window, where there is no
 // top bar (InGame.cs). It is a PlayMenu, laid out and painted as those behind Play's panels are (PlayArtwork.cs), and a page of its own
-// like the Mods menu (ModsMenu.cs). Its tiles have the colours of the pages that they lead to.
+// like the Mods menu (ModsMenu.cs). Its tiles have the colours of the pages that they lead to, and there is no ground behind them: the
+// game's main menu, which it opens from, shows round them, darkened.
 using System.Drawing;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
@@ -26,10 +27,10 @@ public sealed partial class ClassicSurface
         _hubMenu = "";
         switch (id)
         {
-            case "home:replays": OpenFromPlay(Hub, id, "profile", () => { Navigate("profile"); Activate("comp:tab:replays"); }); break;   // (PlayReturn.cs)
+            case "home:replays": OpenFromPlay(Hub, id, "profile", () => { Navigate("profile"); Activate("comp:tab:replays"); _listFirstAt = _viewAt; }); break;   // (PlayReturn.cs)
             case "home:mods": OpenFromPlay(Hub, id, ModsHome, () => Navigate(ModsHome)); break;
             case "home:pad": OpenFromPlay(Hub, id, "settings", () => Navigate("remap")); break;
-            case "home:settings": Navigate("settings"); break;
+            case "home:settings": (_settingsTab, _settingsScroll) = (0, 0); Navigate("settings"); break;   // (from its first page on, whatever Controls or an earlier visit left open)
             case "home:online":   // (the room of the way that is played now, without the flight through Play's panels)
                 OpenPlayPage(); OpenRoomMenu(HdrLaunch ? "hdr" : LaunchMode); _hubMenu = _playOpen; _playOpenAt = Now - FlyIn; break;
             case "home:play": OpenPlayPage(); break;
@@ -57,12 +58,13 @@ public sealed partial class ClassicSurface
 
     void PaintHub(Graphics g, int W, int H) => PaintMenuPage(g, HubMenu(), W, H);
 
-    // Three rows on one block, turned a little as the Mods menu's is: the two that are wanted most are the largest.
+    // Three rows on one block in the middle of the picture, between the name's corner and the line at the bottom, turned a little as the Mods
+    // menu's is: the two that are wanted most are the largest.
     static MenuLook HubLook => new(_ =>
     {
-        (float X, float Y)[] Tile(float l, float t, float r, float b) => [HomeAt(l, t), HomeAt(r, t), HomeAt(r, b), HomeAt(l, b)];
-        const float x0 = 446, x1 = 1240, y0 = 58, y1 = 254, y2 = 272, y3 = 440, y4 = 458, y5 = 560, gap = 18;
-        IEnumerable<(float X, float Y)[]> Row(int n, float t, float b) { float w = (x1 - x0 - gap * (n - 1)) / n; for (int i = 0; i < n; i++) yield return Tile(x0 + i * (w + gap), t, x0 + i * (w + gap) + w, b); }
+        const float x0 = -440, x1 = 440, y0 = -234, y1 = -54, y2 = -36, y3 = 124, y4 = 142, y5 = 234, gap = 18, turn = 4 * MathF.PI / 180;
+        (float X, float Y) At(float x, float y) => (640 + x * MathF.Cos(turn) - y * MathF.Sin(turn), 328 + x * MathF.Sin(turn) + y * MathF.Cos(turn));
+        IEnumerable<(float X, float Y)[]> Row(int n, float t, float b) { float w = (x1 - x0 - gap * (n - 1)) / n; for (int i = 0; i < n; i++) { float l = x0 + i * (w + gap); yield return [At(l, t), At(l + w, t), At(l + w, b), At(l, b)]; } }
         return [.. Row(2, y0, y1), .. Row(3, y2, y3), .. Row(2, y4, y5)];
-    }, (36, 15), HomeAt(410, 168), (36, 47), HomeAt(410, 798), 0, new(0, 0, 470, 616), .42f, default, Shade: .3f, Pattern: "vanilla", Dark: .7f, Big: .62f, Behind: "mods:page");
+    }, default, default, default, default, 0, default, .5f, default, Pattern: "vanilla", Above: 2.6f, Floats: true);
 }

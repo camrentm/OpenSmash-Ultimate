@@ -774,10 +774,11 @@ public sealed partial class ClassicSurface
     // Big is how much of its room the picture's mark takes; a PicturePart of -1 is all of the mark. A tile up to Above times as wide as high has its mark above its name, a wider one beside it.
     // Narrow is its tiles in a narrow window (its width, from, to) where they are not simply one under the other.
     // Behind is the mark behind the menu where it is not just the panel's own; Sloped tiles have four corners and may curve between them.
+    // A menu that Floats has no page behind it, only its tiles (Hub.cs): brighter, and with black round them, as the game's own lie on black.
     // Each menu's own is in its file: PlayVanilla.cs, PlayModded.cs, PlayHdr.cs, PlayRanked.cs.
     sealed record MenuLook(Func<int, List<(float X, float Y)[]>> Tiles, (float X, float Y) Mark1, (float X, float Y) Page1, (float X, float Y) Mark2, (float X, float Y) Page2,
         int PicturePart, RectangleF Picture, float Middle, RectangleF Strip, float Shade = .5f, Color? Lit = null, string? Pattern = null, float Dark = .84f,
-        float Big = .86f, float Above = 1.75f, Func<float, float, float, List<(float X, float Y)[]>>? Narrow = null, string? Behind = null, bool Sloped = false);
+        float Big = .86f, float Above = 1.75f, Func<float, float, float, List<(float X, float Y)[]>>? Narrow = null, string? Behind = null, bool Sloped = false, bool Floats = false);
     MenuLook LookOf(string id) => MenuKind(id) switch { "room" => RoomLook, "join" => CodeLook, "vanilla" => VanillaLook, "mods" => ModdedLook(ClientSize.Width / Math.Max(1, _s) / 1280), "hdr" => HdrLook, ModsHome => ModsHomeLook, Hub => HubLook, _ => RankedLook };
 
     Turn MenuMark(string id, float W, float top, float bottom)
@@ -946,7 +947,7 @@ public sealed partial class ClassicSurface
         }
         void Whole(Graphics to) { to.DrawImage(Open(), page); if (sel >= 0) Lit(sel, to); }
         bool still = !live || !Moving(chosen);   // (Feel.cs)
-        float drift = live && shown >= 1 && !_playRows ? Drift((float)(Now - MenuShownAt) - FlyIn - .4f) : 0;
+        float drift = live && shown >= 1 && !_playRows && !look.Floats ? Drift((float)(Now - MenuShownAt) - FlyIn - .4f) : 0;
         void Opened()
         {   // (a card puts it together from what is there since the flight, and needs no picture of the whole page: 14 MB in a large window)
             if (WindowFrame.OnCard) OnGround(); else g.DrawImage(Open(), page, _alpha);
@@ -1037,6 +1038,7 @@ public sealed partial class ClassicSurface
     // The page behind a menu: the colour with its light and shade, the mark in white, and the picture in the mark's largest part.
     void PaintMenuField(Graphics g, string id, Color c, int W, float top, float bottom)
     {
+        if (LookOf(id).Floats) return;
         float s = _s, h = bottom - top;
         g.DrawImage(FieldImage("menu:" + PanelOf(id), c, W, h, 91, MenuShade(id)), new RectangleF(0, top, W, h), _alpha);
         if (_playRows) return;
@@ -1148,12 +1150,12 @@ public sealed partial class ClassicSurface
         string kind = ItemMark(item);
         var fills = MarkBox(job ? "note" : kind);   // (laid out by what is seen of a mark: a pad is wide and low, a bolt narrow and high)
         bool tall = !_playRows && w < h * look.Above;
-        var inner = Wider(shape, -Math.Min((item.Main ? 40 : 34) * s, h * .28f));
+        var inner = Wider(shape, -Math.Min((item.Main ? 40 : 34) * s, h * (look.Floats ? .16f : .28f)));
         if (item.Id == ModdedPresetId) { float mid = (l + r) / 2, arrow = 44 * s; inner = inner.Select(p => (p.X > mid ? p.X - arrow : p.X + arrow, p.Y)).ToArray(); }   // (room for its arrows: PaintMenuTile)
         float y0 = inner.Min(p => p.Y) + 1, y1 = inner.Max(p => p.Y) - 1;
         // (above one another: each in the middle of the tile at its own height, so that the group leans as the tile does)
         float Lean(float y) => !tall || at.Length != 4 ? 0 : ((at[0].X + at[1].X) * (1 - y / h) + (at[3].X + at[2].X) * (y / h) - l - r) / 2;
-        float full = tall ? Math.Min(h * .22f, (item.Main ? 68 : 46) * s) : Math.Min(h * (item.Main ? .5f : .36f), (item.Main ? 124 : 52) * s);
+        float full = look.Floats && tall ? Math.Min(h * .26f, 56 * s) : tall ? Math.Min(h * .22f, (item.Main ? 68 : 46) * s) : Math.Min(h * (item.Main ? .5f : .36f), (item.Main ? 124 : 52) * s);
 
         (TileText Text, bool Fits) Try(string[] lines, float px)
         {
@@ -1174,7 +1176,7 @@ public sealed partial class ClassicSurface
             }
             if (!job) Room(mx, mx + broad, my, my + deep);
             for (int i = 0; i < lines.Length; i++) { float half = NameWidth(lines[i], px) / 2; Room(names[i].X - half, names[i].X + half, names[i].Y - px * .37f, names[i].Y + px * .37f); }
-            float x = from > to ? (from + to) / 2 : Math.Clamp((w / 2 + (from + to) / 2) / 2, from, to);   // (between the tile's middle and that of its room)
+            float x = from > to ? (from + to) / 2 : look.Floats ? w / 2 : Math.Clamp((w / 2 + (from + to) / 2) / 2, from, to);   // (between the tile's middle and that of its room)
             return (new(on, tall, kind, z, x + mx - fills.X * z / 48, my - fills.Y * z / 48, lines, names.Select(p => (p.X + x, p.Y)).ToArray(), px), from <= to);
         }
         TileText Best(string[] lines, float px)
@@ -1205,10 +1207,11 @@ public sealed partial class ClassicSurface
         Color bright = look.Lit ?? Vivid(c), above = ArtworkTheme.Mix(bright, Color.Black, .1f);   // (the selected tile runs from this down to bright)
         if (item.Tint is { } tint) { c = tint; if (item.Main) above = Vivid(tint); else { bright = Vivid(tint); above = ArtworkTheme.Mix(bright, Color.Black, .1f); } }
         bool lit = on && item.On, job = item.Id == "", value = item.Id is ModdedPresetId or DownloadsId;   // (it says how something stands, and is no large way to go: PlayModded.cs, DownloadsArtwork.cs)
-        Color dark = ArtworkTheme.Mix(c, Color.Black, item.Tint == null ? look.Dark : .66f), pale = ArtworkTheme.Mix(c, Color.White, .84f);
+        Color dark = ArtworkTheme.Mix(c, Color.Black, item.Tint == null ? look.Dark : look.Floats ? .54f : .66f), pale = ArtworkTheme.Mix(c, Color.White, .84f);
         if (value) (dark, pale) = (ArtworkTheme.Mix(c, Color.White, .88f), ArtworkTheme.Mix(c, Color.Black, .62f));   // (pale, its words dark)
         void Fill((float X, float Y)[] shape, Color k) { using var p = PolyPath(shape); using var b = new SolidBrush(A(k)); g.FillPath(b, p); }
         var inside = at;
+        if (look.Floats && ground && !on) Fill(Wider(at, 10.5f * s), Color.Black);
         if (lit)
         {   // the frame: a dark halo, gold, yellow, black. It closes in on the tile when the tile is selected.
             float o = (1 - ArtworkTheme.Ease(Clamp01(since / .18f))) * 12 * s;

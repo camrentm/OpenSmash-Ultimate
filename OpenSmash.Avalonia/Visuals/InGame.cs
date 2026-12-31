@@ -23,7 +23,6 @@ public sealed partial class ClassicSurface
     internal void OpenInGame(int w, int h, bool button, Func<IPadSource> pads)
     {
         if (InGame || IsInstaller) return;
-        bool first = !_gameSeen; _gameSeen = true;
         // (its pictures lie on a card that draws nothing for a hidden window: here the processor paints them)
         _cardBefore = WindowFrame.OnCard; if (_cardBefore) WindowFrame.UseCard(false);
         InGame = true; (_gameW, _gameH) = GamePages.Fits(w, h); _gamePainted = -9; _keyTaken = false;
@@ -31,13 +30,13 @@ public sealed partial class ClassicSurface
         (_shutBefore, _behindGame, _startOn, _startAt) = (_behindGame, false, false, -9);
         DropMenuPads(); _gamePads = pads; _keysHeld.Clear();
         ReloadSettingsIfChanged();
-        // (from the main menu's button the menu of these pages, from Esc what was open last; the first time the settings, which Esc always had)
-        if (button || _hubLast && !first) OpenHub(); else if (first) Navigate("settings");
+        // The main menu's button opens the menu of these pages. Esc opens what was open last, and the first time Settings.
+        if (button || _escOpens == Hub) OpenHub(); else if (_escOpens != "") Navigate(_escOpens);
         _leaving?.Dispose(); _leaving = null;   // (what the launcher's window showed last has no place here)
         _keys = true; _hover = ""; _pressed = ""; _pointerAt = null;
         SizeForGame(); InvalidateVisual();
     }
-    bool _gameSeen, _hubLast;
+    string _escOpens = "settings";   // (empty: the page that is still there)
 
     /// <summary>closed, by the player or because a match begins</summary>
     internal void CloseInGame()
@@ -48,11 +47,11 @@ public sealed partial class ClassicSurface
         (_behindGame, _startOn, _startAt) = (_shutBefore, _shutBefore, -9);
         if (_cardBefore) WindowFrame.UseCard(true); if (_scenes.Count > 0) DropPictures();
         _frame?.Dispose(); _frame = null;
-        if (_hubLast = _view == Hub) Navigate("play");   // (the launcher's window has the top bar in its place)
+        if ((_escOpens = _view == Hub ? Hub : "") == Hub) Navigate("play");   // (the launcher's window has the top bar in its place)
         InvalidateMeasure(); InvalidateVisual();
     }
-    /// <summary>a new game: Esc opens the settings the first time</summary>
-    internal void GameBegins() { _gameSeen = false; GameWants.Clear(); }
+    /// <summary>a new game</summary>
+    internal void GameBegins() { _escOpens = "settings"; GameWants.Clear(); }
 
     /// <summary>Settings > Game > Open straight into the game (config/launcher.ini in_game): off until it is switched on</summary>
     internal bool InGameChosen
@@ -66,8 +65,14 @@ public sealed partial class ClassicSurface
     }
     internal string PresetInUse => _presets.Default ?? "";
 
-    /// <summary>the starting screen, shut: this window takes the place of a game that ends to start again</summary>
-    internal void CoverGame() { _behindGame = false; StartingGame = true; (_startOn, _startAt) = (true, -9); _startColor = PanelColor(HdrLaunch ? "hdr" : LaunchMode == "vanilla" ? "vanilla" : "mods"); }
+    /// <summary>the starting screen, shut: this window takes the place of a game that ends to start again.
+    /// Without the top bar, as the game has none, until this window is hidden behind the next one or the start is over</summary>
+    internal void CoverGame() { _behindGame = false; Covers = true; StartingGame = true; (_startOn, _startAt) = (true, -9); _startColor = PanelColor(HdrLaunch ? "hdr" : LaunchMode == "vanilla" ? "vanilla" : "mods"); }
+
+    internal bool Covers;
+    bool Covering => Covers && (StartingGame || _behindGame);
+    bool _coverWas;
+    void CoverSeen() { if (_coverWas == Covering) return; _coverWas = Covering; if (_scenes.Count > 0) DropPictures(); }   // (made for pages that begin elsewhere)
 
     // ---- painting
 

@@ -136,7 +136,7 @@ public sealed partial class ClassicSurface
     // What the arrows and the pointer both move: one thing on the page is selected, wears the frame and is told about along
     // the bottom. It stays selected when the pointer leaves.
     string _profSel = "", _profHover = "", _profTab = "";   // (_profTab: the open tab, one that is there)
-    double _profSelAt, _profViewAt = -1;
+    double _profSelAt, _profViewAt = -1, _listFirstAt = -1;   // (_listFirstAt: the visit that begins on the list of matches, Hub.cs)
     bool _profNarrow;
     List<string> _profIds = [];
 
@@ -162,6 +162,12 @@ public sealed partial class ClassicSurface
         _profIds = ids;
         if (_profViewAt != _viewAt) { _profViewAt = _viewAt; _profSel = ""; _profHover = _hover; }
         if (_hover != _profHover) { _profHover = _hover; if (!_fighterPickOpen && ids.Contains(_hover)) SelectProfile(_hover); }
+        if (_listFirstAt == _viewAt && tab != "")
+        {   // (Replays in the game's menu: on the newest match, once the folder is read, unless the arrows were quicker)
+            if (_profSel == "") SelectProfile("comp:tab:" + tab);
+            if (_profSel != "comp:tab:replays") _listFirstAt = -1;
+            else if (!_replaysLooking && _replays != null) { _listFirstAt = -1; if (_replayList.Count > 0) ReplayTo(0); SelectProfile(ReplayIds().OrderBy(i => i == "comp:replay:0" ? 0 : 1).FirstOrDefault() ?? _profSel); }
+        }
         if (_profSel == "" && ids.Contains(_replayBack)) SelectProfile(_replayBack);   // (back from a replay: on its row)
         if (ids.Contains(_profSel)) return;
         if (_profSel.StartsWith("community:retry:") && _profSel != "community:retry:account" && tab != "") { SelectProfile("comp:tab:" + tab); return; }   // (asking again: its board's tab)

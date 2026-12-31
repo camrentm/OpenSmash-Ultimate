@@ -42,18 +42,19 @@ public sealed partial class ClassicSurface
     }
 
     void PaintModsHome(Graphics g, int W, int H) => PaintMenuPage(g, ModsHomeMenu(), W, H);
-    // A menu that is a page of its own: this one, and the one in the game (Hub.cs).
+    // A menu that is a page of its own: this one, and the one in the game (Hub.cs), whose tiles only settle: the game fades the whole picture in
+    // already, and a second sweep over that would be one too many.
     void PaintMenuPage(Graphics g, PlayMenu menu, int W, int H)
     {
         float s = _s, top = HeaderH * s, bottom = H - StatusH * s, t = (float)(Now - _viewAt);
         _playRows = W < 1050 * s; _playSpots.Clear();
-        float comes = ArtworkTheme.Ease(Clamp01(t / .3f));
+        bool floats = LookOf(menu.Id).Floats; float comes = ArtworkTheme.Ease(Clamp01(t / (floats ? .18f : .3f)));
         if (comes >= 1) { PaintPlayMenu(g, menu, W, top, bottom, true, 1); return; }
         // (coming in: the buttons from the right, then the picture)
         PaintMenuField(g, menu.Id, PanelColor(menu.Id), W, top, bottom);
         float seen = Clamp01((t - .1f) / .2f);
         PaintMenuPicture(g, menu.Id, PanelColor(menu.Id), W, top, bottom, seen);
-        var st = g.Save(); g.SetClip(new RectangleF(0, top, W, bottom - top)); g.TranslateTransform(MathF.Round((1 - comes) * W * .6f), 0);
+        var st = g.Save(); g.SetClip(new RectangleF(0, top, W, bottom - top)); g.TranslateTransform(MathF.Round((1 - comes) * (floats ? 18 * s : W * .6f)), 0);
         PaintPlayMenu(g, menu, W, top, bottom, false, 0); g.Restore(st);
         PaintMenuName(g, menu, top, 1, 0);
     }

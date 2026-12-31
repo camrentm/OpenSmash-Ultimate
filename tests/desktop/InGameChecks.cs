@@ -20,7 +20,7 @@ static class InGameChecks
     {
         if (OperatingSystem.IsMacOS()) return;   // (not there yet)
         temporary = Path.Combine(temporary, "in-game"); Directory.CreateDirectory(temporary); Failed.Clear();
-        foreach (var part in new Action<string>[] { Pages, Menu, Replays, Carried, Choices })
+        foreach (var part in new Action<string>[] { Pages, Menu, Replays, Cover, Carried, Choices })
             try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the pages in the game:\n" + string.Join("\n", Failed));
     }
@@ -31,6 +31,9 @@ static class InGameChecks
         var file = OperatingSystem.IsWindows() ? MemoryMappedFile.OpenExisting(name) : MemoryMappedFile.CreateFromFile(name, FileMode.Open);
         held = file; return file.CreateViewAccessor(0, GamePages.PicturesAt + 3L * GamePages.MostWide * GamePages.MostHigh * 4);
     }
+
+    // (how solid the picture finished last is at a point)
+    static int Solid(MemoryMappedViewAccessor memory, int w, float x, float y) => memory.ReadByte(GamePages.PicturesAt + (long)(memory.ReadInt32(8) & 3) * GamePages.MostWide * GamePages.MostHigh * 4 + ((long)y * w + (long)x) * 4 + 3);
 
     static void Pages(string temporary)
     {
@@ -80,6 +83,11 @@ static class InGameChecks
         string[] tiles = ["home:replays", "home:mods", "home:pad", "home:settings", "home:online", "home:play", "home:news"];
         void NoBar(string page)
         {
+            if (p.S.CurrentView != "hub")
+            {
+                var seen = new List<string>(); for (int y = 0; y < 36; y++) for (int x = 0; x < 64; x++) if (Solid(memory, W, Math.Min(W - 1, x * W / 63f), Math.Min(H - 1, y * H / 35f)) is < 255 and var a) seen.Add($"{x},{y}:{a}");
+                Check(seen.Count == 0, $"{page}: solid all over ({W}x{H})", string.Join(" ", seen.Take(8)));
+            }
             var bar = Hits().Where(h => h.Id is "close" or "min" or "max" or "brand" or "game:leave" || h.Id.StartsWith("nav:") && h.Id != "nav:back").Select(h => h.Id).ToArray();
             var outside = Hits().Where(h => h.R.X < -1 || h.R.Y < -1 || h.R.Right > W + 1 || h.R.Bottom > H + 1).Select(h => h.Id + h.R).ToArray();
             Check(bar.Length == 0 && outside.Length == 0, $"{page}: no top bar, and all of it in the picture ({W}x{H})", string.Join(",", bar.Concat(outside)));
@@ -91,6 +99,12 @@ static class InGameChecks
             Check(p.S.CurrentView == "hub" && choices().SequenceEqual(tiles) && (w != 1920 || Chosen() == tiles[0]), $"the button opens the menu ({W}x{H})", p.S.CurrentView + Chosen());
             NoBar("the menu"); var at = Hits().Where(h => tiles.Contains(h.Id)).ToArray(); var before = Hits().Where(h => h.Id == "nav:back").ToArray();
             Check(tiles.All(t => at.Any(h => h.Id == t)) && before.Length == 1 && at.All(a => at.Concat(before).All(b => a.Id == b.Id || a.R.Right <= b.R.X + .5f || b.R.Right <= a.R.X + .5f || a.R.Bottom <= b.R.Y + .5f || b.R.Bottom <= a.R.Y + .5f)), "its tiles do not overlap");
+            // (the tiles lie on the game: nothing between them and the picture's edges, nothing see-through in them)
+            float left = at.Min(h => h.R.X), right = at.Max(h => h.R.Right), high = at.Min(h => h.R.Y), low = at.Max(h => h.R.Bottom), bar = H - 48 * H / 720f;
+            var clear = new (float X, float Y)[] { (W - 1, 0), (0, bar - 2), (W - 1, bar - 2), (left / 2, H / 2f), ((right + W) / 2, H / 2f), (W / 2f, 2), (W * .75f, high / 2), (W * .1f, (low + bar) / 2) };
+            Check(clear.All(c => Solid(memory, W, c.X, c.Y) == 0), $"the game shows round the menu's tiles ({W}x{H})", string.Join(" ", clear.Select(c => Solid(memory, W, c.X, c.Y))));
+            Check(Math.Abs(left + right - W) < 4 && high > 46 * H / 720f && low < bar, "they are in the middle, clear of the name and the help line", $"{left} {right} {high} {low}");
+            Check(at.All(h => Enumerable.Range(0, 81).All(i => Solid(memory, W, h.R.X + h.R.Width * (.2f + .075f * (i % 9)), h.R.Y + h.R.Height * (.25f + .0625f * (i / 9))) == 255)) && Solid(memory, W, 30 * H / 720f, 6) == 255 && Solid(memory, W, 0, H - 1) == 255 && Solid(memory, W, W - 1, H - 1) == 255, "the tiles, the name and the help line are solid");
             Shot(memory, $"hub-{W}x{H}", W, H);
             foreach (var (tile, view, inner) in new[] { ("home:replays", "profile", "comp:tab:replays"), ("home:mods", "mods_home", "hub:mods"), ("home:pad", "settings", "tab:"), ("home:settings", "settings", "tab:"), ("home:online", "play", "play:room:host"), ("home:play", "play", "play:open:"), ("home:news", "news", "nav:back") })
             {
@@ -104,6 +118,10 @@ static class InGameChecks
                 for (int i = 0; i < 3 && p.S.CurrentView != "hub"; i++) { Check(Hits().Any(h => h.Id is "nav:back" or "play:back"), $"{tile} has a way back for the mouse"); Click(Hits().LastOrDefault(h => h.Id is "nav:back" or "play:back").Id ?? "nav:back"); }
                 Check(p.S.CurrentView == "hub" && Chosen() == tile, $"which leads to {tile}", p.S.CurrentView);
             }
+            // Settings begins at its first page, whatever was open there; Controls at Controls
+            string Page() => ((Array)p.Get("_settingsTabs")).GetValue((int)p.Get("_settingsTab")) is { } tab ? (string)tab.GetType().GetField("Name")!.GetValue(tab)! : "";
+            p.S.Activate("home:pad"); Frame(); string pads = Page(); Key(27); p.S.Activate("home:settings"); Frame(); string first = Page(); Key(27); Check(pads == "Controls" && first == "Game" && Chosen() == "home:settings", "Settings opens at Game after Controls was used", pads + " " + first + " " + Chosen());
+            p.S.Activate("home:replays"); Frame(); Check((string)p.Get("_profSel") == "comp:tab:replays", "without a match Replays begins on its own tab, not on signing in", (string)p.Get("_profSel")); Key(27);
             // the arrows reach every tile
             var seen = new HashSet<string> { Chosen() }; for (int round = 0; round < 3; round++) foreach (int code in new[] { 0x26, 0x26, 0x25, 0x25, 0x25, 0x27, 0x27, 0x28, 0x25, 0x25, 0x27, 0x27, 0x28, 0x25, 0x27, 0x26, 0x26 }) { Key(code); seen.Add(Chosen()); }
             Check(seen.SetEquals(tiles) && p.S.CurrentView == "hub", "the arrows reach every tile", string.Join(",", tiles.Except(seen)));
@@ -142,7 +160,9 @@ static class InGameChecks
             using var pages = GamePages.Create()!; using var memory = Memory(pages, out var held); using var _ = held;
             void Wait(Func<Task> work) { for (int i = 0; i < 1000 && !work().IsCompleted; i++) { Thread.Sleep(10); Dispatcher.UIThread.RunJobs(); } Dispatcher.UIThread.RunJobs(); }
             void Frame(double after) { p.S.FrozenTime += after; p.S.InvalidateVisual(); p.S.FrameInGame(1920, 1080, pages); }
-            p.S.GameRunning = true; p.S.GameBegins(); p.S.OpenInGame(1920, 1080, false, pages.PadSource); p.S.Navigate("profile"); Frame(1); p.S.Activate("comp:tab:replays"); Wait(() => p.S.ReplayWork); Frame(1);
+            p.S.GameRunning = true; p.S.GameBegins(); p.S.OpenInGame(1920, 1080, true, pages.PadSource); Frame(1); p.S.Activate("home:replays"); Frame(1); Wait(() => p.S.ReplayWork); Frame(1);
+            Check(p.S.CurrentView == "profile" && (string)p.Get("_profSel") == "comp:replay:0", "Replays begins on the first match", (string)p.Get("_profSel")); Shot(memory, "replays-list", 1920, 1080);
+            p.S.KeyInGame(0x28, true, 0); Frame(1); Check((string)p.Get("_profSel") == "comp:replay:1", "and the arrows go on from there", (string)p.Get("_profSel"));
             p.S.Activate("comp:replay:0"); Wait(() => p.S.ReplayWork); Wait(() => p.S.ReplayModelWork); Frame(.5);
             Check(p.S.CurrentView == "replay" && (bool)p.Get("_replayPlays"), "a match opens from Profile and plays", p.S.CurrentView); Shot(memory, "replay", 1920, 1080);
             double from = (double)p.Get("_replayPos"); int shown = memory.ReadInt32(8); Frame(.05);
@@ -153,6 +173,24 @@ static class InGameChecks
             p.S.KeyInGame(27, true, 0); Frame(.1); Check(p.S.InGame && p.S.CurrentView == "profile", "Esc goes back to the list", p.S.CurrentView);
         }
         finally { ClassicSurface.ReplayGameHere = here; }
+    }
+
+    // From the end of one game to the next this window stands in for the game: its starting screen, without the launcher's top bar.
+    static void Cover(string temporary)
+    {
+        using var p = new Place(temporary, "cover");
+        bool Bar() { p.Frame(); return ((List<(string Id, System.Drawing.RectangleF R)>)p.Get("_hits")).Any(h => h.Id is "close" or "min" or "max" or "brand" || h.Id.StartsWith("nav:")); }
+        Check(Bar(), "the launcher's window has its top bar"); p.S.StartingGame = true; Check(Bar(), "and keeps it when the game is started from there"); p.S.StartingGame = false;
+        p.S.CoverGame(); Check(!Bar() && p.S.StartingGame, "in the game's place it has none"); p.Shot("cover");
+        p.S.StartingGame = false; Check(Bar(), "and has it again when the start fails");
+        p.S.StartingGame = true; Check(Bar(), "also at the next start from there"); p.S.StartingGame = false;
+        p.S.CoverGame(); p.S.GameRunning = true; p.S.GameOpened(); Check(!Bar(), "none until the next game's window is over it");
+        p.S.RestBehindGame(); p.S.GameRunning = false; Check(Bar(), "and it is back after that game");
+        // (what the start asks for can't be had here: there is no game in this folder)
+        p.S.CoverGame(); var goes = (Task)typeof(MainWindow).GetMethod("GoOnAfterGame", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(p.Window, ["play"])!;
+        for (int i = 0; i < 1000 && !goes.IsCompleted; i++) { Thread.Sleep(10); Dispatcher.UIThread.RunJobs(); }
+        bool over = goes.IsCompleted && !p.S.StartingGame; if (p.S.HasPrompt) p.S.Activate("modal:no");
+        Check(over && Bar(), "a restart that comes to nothing gives the window its bar back");
     }
 
     // (the picture that was finished last)

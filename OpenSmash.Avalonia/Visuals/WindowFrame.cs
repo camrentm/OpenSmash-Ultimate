@@ -72,21 +72,23 @@ sealed class WindowFrame(PixelSize size) : IDisposable
         return true;
     }
 
-    void ByHand(Action<Graphics> paint)
+    void ByHand(Action<Graphics> paint, bool clear = false)
     {
         int w = size.Width, h = size.Height;
         (_pixels, _before) = (_before, _pixels);
         _pixels ??= new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
         using var fb = _pixels.Lock();
         using var surface = SKSurface.Create(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul), fb.Address, fb.RowBytes);
+        if (clear) surface.Canvas.Clear(SKColors.Transparent);   // (the bitmap still holds the frame before the last one)
         using var g = Graphics.ForFrame(surface.Canvas, w, h, fb.Address, fb.RowBytes);
         paint(g); surface.Canvas.Flush();
     }
 
-    /// <summary>a frame for the game's window (InGame.cs), as RGBA: painted by the processor, as this window is hidden and has no card to draw with</summary>
+    /// <summary>a frame for the game's window (InGame.cs), as RGBA: painted by the processor, as this window is hidden and has no card to draw with.
+    /// Where the page paints nothing the game shows through (Hub.cs)</summary>
     public void PaintFor(nint picture, Action<Graphics> paint)
     {
-        _shot?.Release(); _shot = null; ByHand(paint);
+        _shot?.Release(); _shot = null; ByHand(paint, clear: true);
         using var from = _pixels!.Lock();
         using var pixels = new SKPixmap(new SKImageInfo(size.Width, size.Height, SKColorType.Bgra8888, SKAlphaType.Premul), from.Address, from.RowBytes);
         pixels.ReadPixels(new SKImageInfo(size.Width, size.Height, SKColorType.Rgba8888, SKAlphaType.Premul), picture, size.Width * 4);

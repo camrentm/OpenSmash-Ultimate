@@ -382,7 +382,7 @@ the other way. Nothing is painted while they are closed. The game's picture dark
 launcher's first picture, whenever it comes, fades and slides into its place over 180 ms (`PAGES_FADE_MS`, on the news window's curve);
 closing goes the same way back with the last picture, by the clock at any frame rate, and the game gets its input back in the frame
 in which it is gone, once nothing is held. A match that begins cuts it short. The pictures are premultiplied RGBA: where a page's alpha
-is below 255 the darkened game shows through, in both renderers. The OpenSmash button on the main menu opens a menu of its own (`Visuals/Hub.cs`), which leads to every page. The launcher's top bar is left out there, and back leads from a page to that menu and from it to the game. In and around a match, and without a launcher (`SSBU_PAGES` not set), the
+is below 255 the darkened game shows through, in both renderers. The OpenSmash button on the main menu opens a menu of its own (`Visuals/Hub.cs`), which leads to every page; only its tiles, its name and the help line are painted, and the darkened main menu stays to be seen round them. The launcher's top bar is left out there, and in the launcher's window while that covers the time from one game to the next, and back leads from a page to that menu and from it to the game. In and around a match, and without a launcher (`SSBU_PAGES` not set), the
 settings menu of `gpu_menu.c` opens as before. What needs the game closed, such as another way to play, adding mods or an update,
 asks, ends the game and goes on in the launcher's window in its place. Windows and Linux; on macOS the switch does nothing yet.
 

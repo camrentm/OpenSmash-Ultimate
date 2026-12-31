@@ -28,7 +28,7 @@ public sealed partial class ClassicSurface : Control
     public bool StartingGame
     {
         get=>_startingGame;
-        set{if(value&&!_startingGame)StartBegins();_startingGame=value;_loadOn=value||GameRunning||ModsRunning;_loadLabel=value?"Starting the game":OperationRunning?_operationLabel:GameRunning?"Game running":"Mod manager open";InvalidateVisual();}
+        set{if(value&&!_startingGame)StartBegins();if(!value&&!_behindGame)Covers=false;_startingGame=value;_loadOn=value||GameRunning||ModsRunning;_loadLabel=value?"Starting the game":OperationRunning?_operationLabel:GameRunning?"Game running":"Mod manager open";InvalidateVisual();}
     }
     public bool ModsRunning { get; set; }
     public bool OperationRunning { get; set; }
@@ -76,8 +76,8 @@ public sealed partial class ClassicSurface : Control
     // The room left and right of a page, in 1/720 of the height; less in a window narrower than the launcher's own 16:9.
     float Gutter=>Math.Clamp(96-(1000-ClientSize.Width/_s)*.18f,28,96);
     const float StatusH=48;
-    // (the top bar. In the game there is none, and every page begins at the picture's upper edge: InGame.cs)
-    float HeaderH=>InGame&&!IsInstaller?0:64;float ContentTop=>HeaderH+100;
+    // (the top bar. In the game, and while this window stands in for it, there is none, and every page begins at the upper edge: InGame.cs)
+    float HeaderH=>(InGame||Covering)&&!IsInstaller?0:64;float ContentTop=>HeaderH+100;
     readonly List<ModInfo> _mods=[];
     readonly Dictionary<(int,int),Font> _fontCache=new();
     readonly Dictionary<(string,int),GraphicsPath> _pathCache=new();
@@ -359,7 +359,7 @@ public sealed partial class ClassicSurface : Control
     }
     void PaintWindow(Graphics g,int W,int H)
     {
-        g.GridFit=IsInstaller;_screen=g;HoldStill();   // (Calm.cs)
+        g.GridFit=IsInstaller;_screen=g;HoldStill();CoverSeen();   // (Calm.cs, InGame.cs)
         ArtworkTheme.Accent=PageColor();WarmSettings(g,W,H);_help="";_corner=null;StartPainted="";var whole=g.Save();ClipToComing(g,W,H);PaintBackdrop(g,W,H);   // (ClipToComing: PageWipe.cs)
         _hits.Clear();_cant.Clear();_tips.Clear();_hovOn.Clear();_drawing=0;
         if(IsInstaller)
@@ -370,7 +370,7 @@ public sealed partial class ClassicSurface : Control
         {
             PaintDetails(g,W,H);
             g.Restore(whole);PaintWipe(g,W,H);   // (PageWipe.cs)
-            ReplayAway(g,StatusH,()=>PaintHelpBar(g,W,H));PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);if(!InGame)using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: GameStart.cs; ReplayAway: ReplayControls.cs)
+            ReplayAway(g,StatusH,()=>PaintHelpBar(g,W,H));PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);if(!InGame&&!Covering)using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: GameStart.cs; ReplayAway: ReplayControls.cs)
         }
         PaintQuestions(g,W,H);   // (Questions.cs)
         PaintFolders(g,W,H);PaintBoard(g,W,H);PaintSetupOpening(g,W,H);KeepFocus();   // (PadBoard.cs, PadMenu.cs)

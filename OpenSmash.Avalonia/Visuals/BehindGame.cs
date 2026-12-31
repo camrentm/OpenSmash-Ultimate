@@ -23,7 +23,7 @@ public sealed partial class ClassicSurface
     /// <summary>the window is hidden: nothing is painted, no controller is read, and memory goes back to the system</summary>
     internal void RestBehindGame()
     {
-        _menuTimer?.Stop(); DropMenuPads(); CloseMarketplace(); DropPictures();   // (Marketplace.cs)
+        Covers = false; _menuTimer?.Stop(); DropMenuPads(); CloseMarketplace(); DropPictures();   // (Marketplace.cs)
         if (FrozenTime != null) return;
         Task.Run(() =>
         {

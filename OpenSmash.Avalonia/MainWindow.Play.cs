@@ -156,9 +156,9 @@ public sealed partial class MainWindow
     /// job's own strip, and comes back after it</summary>
     async Task InTheOpen(Func<Task> work)
     {
-        bool was = Surface.StartingGame; Surface.StartingGame = false;
+        bool was = Surface.StartingGame, covers = Surface.Covers; Surface.StartingGame = false;
         try { await work(); }
-        finally { Surface.StartingGame = was && !_closed && _startStop is not { IsCancellationRequested: true }; }
+        finally { Surface.StartingGame = was && !_closed && _startStop is not { IsCancellationRequested: true }; Surface.Covers = covers && Surface.StartingGame; }   // (Covers: InGame.cs)
     }
 
     /// <summary>what the game is made of is not there: said, true</summary>

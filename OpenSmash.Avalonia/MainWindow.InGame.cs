@@ -20,7 +20,7 @@ public sealed partial class MainWindow
     bool OneProgram => !OperatingSystem.IsMacOS() && (InGameAsked != "" ? InGameAsked != "0" : _project != null && Surface.InGameChosen);
 
     GamePages? _pages; int _frameDue, _frameW, _frameH;
-    string _afterGame = "", _playedAs = ""; bool _endAsked, _goingOn;   // (_goingOn: from the end of one game to the start of the next, the starting screen stays)
+    string _afterGame = "", _playedAs = ""; bool _endAsked, _goingOn; int _left;   // (_goingOn: from the end of one game to the start of the next, the starting screen stays. _left: how many games were left for something)
 
     /// <summary>the way the game is played: starting it the same way again is only going back to it</summary>
     string PlayedAs() => Surface.LaunchMode + "|" + (Surface.LaunchMode == "mods" ? Surface.PresetInUse : "") + "|" + Surface.HdrLaunch + "|" + (Surface.PrivatePlay != null);
@@ -102,7 +102,7 @@ public sealed partial class MainWindow
     void LeaveGameFor(string id)
     {
         if (_pages is not { } pages || _endAsked) return;
-        (_afterGame, _endAsked, _goingOn) = (id, true, StartsAgain(id));
+        (_afterGame, _endAsked, _goingOn) = (id, true, StartsAgain(id)); _left++;
         // (this window stands there before the game's goes: with its starting screen when it comes back at once)
         Surface.CloseInGame(); if (id != "close") { if (StartsAgain(id)) Surface.CoverGame(); else Surface.InFrontOfGame(); TakeGamePlace(); ShowAfterGame(); }
         pages.Send(GamePages.Order.Quit);
@@ -141,7 +141,9 @@ public sealed partial class MainWindow
     {
         if (_closed) return;
         if (next == "close") { Close(); return; }
-        try { await Action(next); } finally { _goingOn = false; }
+        // (this is there until the game that it started has ended. Where that one was left for the next in turn, the starting screen is the next one's)
+        int mine = _left; try { await Action(next); } finally { if (mine == _left) _goingOn = false; }
+        if (mine != _left) return;
         if (!_closed && _startStop == null && !_playPreflight && _playQueued == "" && !Surface.GameRunning) Surface.StartingGame = false;   // (it did not come to a start)
     }
 }

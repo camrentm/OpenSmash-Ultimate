@@ -70,7 +70,7 @@ public sealed partial class ClassicSurface
 
     void PaintStarting(Graphics g, int W, int H)
     {
-        if (_behindGame && !GameIsUp) _behindGame = false;
+        if (_behindGame && !GameIsUp) { _behindGame = false; if (!StartingGame) Covers = false; }
         bool on = (StartingGame || _behindGame) && !HasPrompt;
         if (on != _startOn) { (_startOn, _startAt) = (on, Now); if (on) Sound(MenuSound.Start); else _warmOnce.Clear(); /* (Memory.cs let go of the pictures for the game) */ if (on) _startColor = PanelColor(StartRanked ? "arena" : HdrLaunch ? "hdr" : LaunchMode == "vanilla" ? "vanilla" : "mods"); }
         float t = (float)(Now - _startAt), p = Lively ? Clamp01(t / (on ? .38f : .3f)) : 1;
