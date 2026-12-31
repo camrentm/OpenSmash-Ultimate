@@ -36,7 +36,8 @@ group (GROUPS: replays, option, online, sidebar, news, games; all: every group) 
 
 --find looks for a word (pallet, say: the side bar) in the names of every compiled script the data has, whatever its folder, and
 tells which functions have it, with those names and what they call; and in the names the game's program has (dump/exefs/main),
-with the places in its code that ask for each. So it shows whether a screen is run by a script or by the program itself.
+with the places in its code that ask for each and the functions of the program's own given beside the name (a script's call is given
+to the scripts that way: a name and a function, in code or in a table). So it shows whether a screen is run by a script or by the program itself.
 
 It only reads. No picture, text or instruction is printed: names, counts, places and sizes. The scripts have no debug
 names, so a call's name is followed through the registers: argN is a function's Nth argument, upN a local of an outer
@@ -882,15 +883,32 @@ def tell_found(arc, words, out):
     return unread
 
 
+def code_address(code, start, i):
+    """The address the word `i` of the code and an add up to 8 words on make (adrp and add). -> (address, the add's word) or None"""
+    w = code[i]
+    if w & 0x9F000000 != 0x90000000:
+        return None
+    by = (w >> 5 & 0x7FFFF) << 2 | w >> 29 & 3
+    page = (start + 4 * i >> 12) + by - (by >> 20 << 21)
+    for k in range(i + 1, min(i + 9, len(code))):   # (add xd, xn, #low, of the register the page went to)
+        if code[k] & 0xFFC00000 == 0x91000000 and code[k] >> 5 & 31 == w & 31:
+            return (page << 12) + (code[k] >> 10 & 0xFFF), k
+    return None
+
+
+NEAR = 12                                       # (instructions before and after the one that has a name: where its function may be given too)
+
+
 def tell_program(path, words, out):
-    """The names in the game's program with one of `words`, and where its code makes the address of each (adrp and add, close together)."""
+    """The names in the game's program with one of `words`, where its code makes the address of each (adrp and add, close together), and
+    the functions named beside it: those the same few instructions make the address of, and the one that follows the name in a table."""
     from array import array
     from nso import Module
     m, names = Module(path), {}
     text = bytes(m.image[m.rodata.mem:m.data.end])
     for found in re.finditer(rb"[A-Za-z_][\w./:%-]{3,99}(?=\0)", text):
         if any(w.encode() in found[0].lower() for w in words):
-            names[m.rodata.mem + found.start()] = (found[0].decode(), [])
+            names[m.rodata.mem + found.start()] = (found[0].decode(), [], [], [])   # (name, code, functions made near it, table places)
     code = array("I", bytes(m.image[m.text.mem:m.text.mem + m.text.size // 4 * 4]))
     if sys.byteorder == "big":
         code.byteswap()
@@ -899,18 +917,30 @@ def tell_program(path, words, out):
         if w & 0x9F000000 != 0x90000000:
             continue
         by = (w >> 5 & 0x7FFFF) << 2 | w >> 29 & 3
-        page = (m.text.mem + 4 * i >> 12) + by - (by >> 20 << 21)
-        if page not in pages:
+        if (m.text.mem + 4 * i >> 12) + by - (by >> 20 << 21) not in pages:
             continue
-        for k in range(i + 1, min(i + 9, len(code))):   # (add xd, xn, #low, of the register the page went to)
-            if code[k] & 0xFFC00000 == 0x91000000 and code[k] >> 5 & 31 == w & 31:
-                at = (page << 12) + (code[k] >> 10 & 0xFFF)
-                if at in names:
-                    names[at][1].append(m.text.mem + 4 * k)
-                break
-    out.section(f"the game's program: {len(names)} names with {', '.join(words)} (address, name: the code that asks for it)", 400)
-    for at, (name, users) in sorted(names.items()):
-        out.packed([f"{at:#x} {name}: " + (f"{users[0]:#x}" if users else "nowhere by itself (a table's, or part of a longer name)")] + [f"{u:#x}" for u in users[1:12]], "  ")
+        made = code_address(code, m.text.mem, i)
+        if made and made[0] in names:
+            names[made[0]][1].append(m.text.mem + 4 * made[1])
+            for k in range(max(0, i - NEAR), min(len(code), made[1] + NEAR)):
+                near = code_address(code, m.text.mem, k)
+                if near and near[0] in m.text and near[0] % 4 == 0 and near[0] not in names[made[0]][2]:
+                    names[made[0]][2].append(near[0])
+    pointers = {off: addend for off, kind, _sym, addend in m.relocs if kind == 1027}   # (RELATIVE: a table's addresses)
+    for off, addend in pointers.items():
+        if addend in names:
+            beside = pointers.get(off + 8)
+            names[addend][3].append((off, beside if beside is not None and beside in m.text else None))
+    out.section(f"the game's program: {len(names)} names with {', '.join(words)} (address, name: the code that asks for it; near: functions given "
+                "in the same few instructions; table: its place in one, and the function after it)", 400)
+    for at, (name, users, near, tables) in sorted(names.items()):
+        first = f"{users[0]:#x}" if users else "" if tables else "nowhere by itself (part of a longer name, say)"
+        out.packed([f"{at:#x} {name}: {first}".rstrip()] + [f"{u:#x}" for u in users[1:12]], "  ")
+        if near:
+            out.packed([f"near: {near[0]:#x}"] + [f"{a:#x}" for a in near[1:12]], "      ")
+        if tables:
+            told = [f"{off:#x}" + (f" -> {fn:#x}" if fn is not None else "") for off, fn in tables[:12]]
+            out.packed([f"table: {told[0]}"] + told[1:], "      ")
 
 
 def main(argv=None):

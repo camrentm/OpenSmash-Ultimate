@@ -422,6 +422,31 @@ class Tool(unittest.TestCase):
         # a mod's own file beside them is told as ever
         self.assertIn("'A sentence, not a name'", self.with_paths(files, self.file('mod.lc', script(says)), '--scene', 'colle_popup')[1])
 
+    def test_the_programs_names(self):
+        """Made-up program: a name whose code gives a function beside it, one in a table before its function, one nobody has."""
+        import nso
+        text, rodata, data = nso.Segment('text', 0, 0x1000), nso.Segment('rodata', 0x1000, 0x1000), nso.Segment('data', 0x2000, 0x1000)
+        image = bytearray(0x3000)
+
+        def adrp_add(at, reg, to):
+            by = (to >> 12) - (at >> 12)
+            struct.pack_into('<II', image, at, 0x90000000 | (by & 3) << 29 | (by >> 2 & 0x7FFFF) << 5 | reg, 0x91000000 | (to & 0xFFF) << 10 | reg << 5 | reg)
+        for at, name in ((0x1010, b'update_made_up'), (0x1030, b'get_made_up'), (0x1050, b'other_made_up'), (0x1070, b'not_asked_for')):
+            image[at:at + len(name)] = name
+        adrp_add(0x100, 1, 0x1010)
+        adrp_add(0x10C, 2, 0x400)
+        adrp_add(0x800, 3, 0x500)                # (far from the name: not told)
+        program = mock.Mock(image=image, text=text, rodata=rodata, data=data,
+                            relocs=[(0x2100, 1027, 0, 0x1030), (0x2108, 1027, 0, 0x600), (0x2200, 1027, 0, 0x1030), (0x2208, 1027, 0, 0x1070)])
+        with mock.patch.object(nso, 'Module', lambda path: program):
+            code, text = self.with_paths({'ui/script/made_up/other.lc': script(MAIN)}, '--find', 'MADE_UP', '--program', 'some_file')
+        self.assertEqual(code, 0)
+        self.assertIn('  0x1010 update_made_up: 0x104\n      near: 0x400\n', text)
+        self.assertIn('  0x1030 get_made_up:\n      table: 0x2100 -> 0x600, 0x2200\n', text)
+        self.assertIn('  0x1050 other_made_up: nowhere by itself', text)
+        self.assertNotIn('0x500', text)
+        self.assertNotIn('not_asked_for', text)
+
     def test_length(self):
         many = [(f'anim/menu_top_select_{k:03d}.bflan', flan([f'pane_{j}' for j in range(20)]), 16) for k in range(300)]
         big = dict(MAIN, functions=[DECIDE, PICK] + [DECIDE] * 300)
