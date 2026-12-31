@@ -427,7 +427,7 @@ public sealed partial class ClassicSurface : Control
     protected override void OnPointerExited(PointerEventArgs e) { if(_finger!=null){base.OnPointerExited(e);return;}_hover="";_pointerAt=null;_pointerWas=null;base.OnPointerExited(e);InvalidateVisual(); }
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
-        base.OnPointerPressed(e);var pointer=e.GetCurrentPoint(this).Properties;
+        Presses++;base.OnPointerPressed(e);var pointer=e.GetCurrentPoint(this).Properties;
         if(pointer.PointerUpdateKind==PointerUpdateKind.XButton1Pressed){MouseBack();e.Handled=true;return;}
         if(!pointer.IsLeftButtonPressed)return;
         if(ByFinger(e)){FingerDown(e);e.Handled=true;return;}   // (Touch.cs)
@@ -486,8 +486,11 @@ public sealed partial class ClassicSurface : Control
         else if(_view==DownloadsPage)DownloadsWheel(WheelWhole(by.Y));   // (DownloadsArtwork.cs)
         return false;
     }
+    /// <summary>keys and mouse buttons pressed so far: who waits for the player to leave things alone compares two of these (MainWindow.ShaderGate.cs)</summary>
+    internal int Presses;
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        Presses++;
         if(GameLeft(e.Key)){e.Handled=true;return;}   // (InGame.cs)
         if(LargeKey(e)){e.Handled=true;return;}   // (PcKeys.cs)
         if(SkipOpening()){e.Handled=true;return;}   // (InstallerArtwork.cs)

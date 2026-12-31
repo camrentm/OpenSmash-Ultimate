@@ -38,6 +38,19 @@ public sealed partial class MainWindow
         _gateTimer.Tick+=(_,_)=>GateTick();_gateTimer.Start();
     }
 
+    // One program (MainWindow.InGame.cs): a start that the shaders held up goes on by itself once they are prepared. Seen in the
+    // real game: after an update that prepared them again the launcher stayed on its Play page, and the player had to press Play.
+    // Not when the player has pressed anything since: then they are doing something here, and a game must not open over it.
+    int? _playWaits;
+    void PlayWaitsForShaders(){_playWaits=OneProgram?Surface.Presses:null;}
+    bool PlayGoesOn(ShaderGate gate,bool busy)
+    {
+        if(_playWaits is not { } pressed)return false;
+        if(pressed!=Surface.Presses||!OneProgram){_playWaits=null;return false;}
+        if(gate.Now!=ShaderGate.Phase.Ready||busy||_gateBuild||_gateAnew||_shaderCancel!=null||_gateAsk is {IsCompleted:false}||Surface.HasPrompt||Surface.StartingGame)return false;
+        _playWaits=null;return true;
+    }
+
     void GateTick()
     {
         if(_closed){_gateTimer?.Stop();return;}
@@ -46,6 +59,7 @@ public sealed partial class MainWindow
         bool busy=Surface.OperationRunning||Surface.ModsRunning||Surface.GameRunning,over=_gateBusy&&!busy;
         if(!(_gateLooks&&Surface.OperationRunning&&!Surface.ModsRunning&&!Surface.GameRunning))_gateBusy=busy;   // (one that only looks at the mods ends nothing to ask about)
         if(Surface.OperationRunning&&!_gateLooks||Surface.ModsRunning)_gateBuild=true;
+        if(PlayGoesOn(gate,busy)){_=Action("play");return;}
         if(_gateAnew&&!busy&&_shaderCancel==null&&_gateAsk is not {IsCompleted:false}){_gateAnew=_gateBuild=false;gate.Built();_=AskShaders();return;}
         if(_hoursSaid&&gate.Now==ShaderGate.Phase.Preparing&&!busy&&IsVisible&&!Surface.HasPrompt){_hoursSaid=false;SayHours();}
         if(_gateBuild&&!busy&&_gateAsk is not {IsCompleted:false}){_gateBuild=false;gate.Built();_=AskShaders();return;}   // (an answer still on its way is from before the change)

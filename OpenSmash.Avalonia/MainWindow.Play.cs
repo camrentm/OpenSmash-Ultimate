@@ -37,7 +37,8 @@ public sealed partial class MainWindow
             if (_ownModsBack is { IsCompleted: false } back) await back;   // (pressed right after a game with a preset: MainWindow.Presets.cs)
             if (stop.IsCancellationRequested || !await PrepareExternalChanges(forPlay: true)) return;
             if (stop.IsCancellationRequested || !Surface.ValidateSettingsForPlay()) return;
-            if (stop.IsCancellationRequested || !await ShadersLetPlay()) return;   // (MainWindow.ShaderGate.cs)
+            if (stop.IsCancellationRequested) return;
+            if (!await ShadersLetPlay()) { PlayWaitsForShaders(); return; }   // (MainWindow.ShaderGate.cs)
             if (stop.IsCancellationRequested || !await GameSourceReady(p)) return;   // (the game's own file, moved: MainWindow.GameSource.cs)
             if (!await SomethingToPlayWith(p) || stop.IsCancellationRequested) return;
             if (_closed || await CheckStaleGame(p)) return;   // (v0.5.5: a game not rebuilt after an update said first; Play again starts it as it is)

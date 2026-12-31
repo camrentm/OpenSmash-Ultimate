@@ -309,6 +309,16 @@ static class InGameChecks
         Check(p["in_game"] == "off" && one.GetValue(p.Window) is false, "a launcher and a game, unless it is switched on");
         p.S.ChangeSetting("in_game", "on"); Check(p.Text("launcher.ini").Contains("in_game = 1") && one.GetValue(p.Window) is true, "switched on it is remembered", p.Text("launcher.ini"));
         p.Open(); Check(p["in_game"] == "on", "and there the next time");
+        {   // (a start held up by the shaders goes on by itself when they are prepared, unless something was pressed meanwhile)
+            var any = BindingFlags.Instance | BindingFlags.NonPublic; var w = typeof(MainWindow); var gate = new OpenSmash.Core.ShaderGate(p.Root);
+            bool Goes() => (bool)w.GetMethod("PlayGoesOn", any)!.Invoke(p.Window, [gate, false])!; void Held() => w.GetMethod("PlayWaitsForShaders", any)!.Invoke(p.Window, null);
+            void Answer(string state) => gate.Answered(new(state, 1, 100, 300, "", "", "", 0, 1), DateTime.UtcNow);
+            Answer("ready"); Check(!Goes(), "no start by itself when none was held up");
+            Answer("running"); Held(); Check(!Goes(), "a start held up by the shaders waits while they are prepared");
+            Answer("ready"); Check(Goes(), "and goes on by itself once they are"); Check(!Goes(), "once");
+            Answer("running"); Held(); p.Press(PhysicalKey.ArrowDown); Answer("ready"); Check(!Goes(), "not when a key was pressed meanwhile");
+            Held(); p.S.ChangeSetting("in_game", "off"); Check(!Goes(), "nor with a launcher and a game"); p.S.ChangeSetting("in_game", "on");
+        }
         var beside = typeof(MainWindow).GetMethod("BesideGame", BindingFlags.Static | BindingFlags.NonPublic)!; bool Beside(string id) => (bool)beside.Invoke(null, [id])!;
         foreach (string id in new[] { "play", "hdr:play", "hdr:install", "room:host", "room:join", "act:add", "act:remove", "act:build", "act:refresh", "mods:update", "modvariant:x", "update:apply", "update:build", "storage:move", "storage:shaders", "dlc:files", "settings:game", "arena:play", "arena:install", "replay:game:x" })
             Check(!Beside(id), id + " is not done beside a game");
