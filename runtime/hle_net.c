@@ -41,22 +41,43 @@ enum { POLLIN_ = 0x1, POLLPRI_ = 0x2, POLLOUT_ = 0x4, POLLERR_ = 0x8, POLLHUP_ =
 /* ---- nn::nifm --------------------------------------------------------------------- */
 static int network_up(void) { return net_configured() && net_local_ip() != 0; }
 
+/* SSBU_NET_LOG=1: what the game asks when it wants to go online, and how the network stands. On a console some of these calls show the
+ * error themselves, and here they only answer: a press on Online can end in one of them without a word. The same line again within a
+ * second is left out, as the game may ask in every frame. */
+void net_ask_log(const char *what) {
+    static SRWLOCK lock = SRWLOCK_INIT;
+    static char last[160];
+    static u64 last_at;
+    if (!net_log()) return;
+    char why[300], line[160];
+    const char *now = !net_configured() ? "offline, no lobby is set" : net_local_ip() ? "connected" : net_too_old(why, sizeof why) ? "refused, this game is too old"
+                      : net_sign_in_first(why, sizeof why) ? "refused, not signed in" : net_unreachable() ? "no answer" : "not connected yet";
+    snprintf(line, sizeof line, "%s (%s)", what, now);
+    u64 t = rt_now_ns() / 1000000;
+    AcquireSRWLockExclusive(&lock);
+    int again = !strcmp(line, last) && t - last_at < 1000;
+    if (!again) { snprintf(last, sizeof last, "%s", line); last_at = t; }
+    ReleaseSRWLockExclusive(&lock);
+    if (!again) fprintf(stderr, "[net] the game asks: %s\n", line);
+}
+
 HLE(_ZN2nn4nifm10InitializeEv) { c->x[0] = 0; }
 HLE(_ZN2nn4nifm18IsNetworkAvailableEv) {
     c->x[0] = network_up();
     if (net_log() > 2) fprintf(stderr, "[net] nifm: network available: %llu\n", c->x[0]);
 }
 HLE(_ZN2nn4nifm22IsNetworkRequestOnHoldEv) { c->x[0] = 0; }
-HLE(_ZN2nn4nifm20SubmitNetworkRequestEv) { (void)c; }
+HLE(_ZN2nn4nifm20SubmitNetworkRequestEv) { net_ask_log("nifm, a connection"); (void)c; }
 HLE(_ZN2nn4nifm27SubmitNetworkRequestAndWaitEv) {
     /* (a request waits a little for the relay, as one waits for a connection - unless it has not
      * answered for a while: then the game is offline at once, not after a wait each time) */
     char why[8];   /* (nor once it has refused this game for its version or for want of a sign-in: waiting changes nothing) */
     for (int i = 0; i < 50 && net_configured() && !net_local_ip() && !net_unreachable() && !net_too_old(why, sizeof why) && !net_sign_in_first(why, sizeof why); i++) Sleep(100);
+    net_ask_log("nifm, a connection, and waited for it");
     (void)c;
 }
 HLE(_ZN2nn4nifm20CancelNetworkRequestEv) { (void)c; }
-HLE(_ZN2nn4nifm31HandleNetworkRequestErrorResultEv) { c->x[0] = network_up() ? 0 : R_UNAVAILABLE; }
+HLE(_ZN2nn4nifm31HandleNetworkRequestErrorResultEv) { net_ask_log("nifm, how the connection went"); c->x[0] = network_up() ? 0 : R_UNAVAILABLE; }
 HLE(_ZN2nn4nifm22GetCurrentIpConfigInfoEP7in_addrS2_S2_S2_S2_) {   /* address, mask, gateway, two DNS servers */
     if (!network_up()) { c->x[0] = R_UNAVAILABLE; return; }
     u32 v[5] = {net_local_ip(), NET_MASK, net_gateway_ip(), net_gateway_ip(), 0};

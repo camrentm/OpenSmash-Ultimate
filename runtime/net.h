@@ -47,6 +47,7 @@
 
 int net_configured(void);            /* netplay asked for (host or join) */
 int net_log(void);                   /* SSBU_NET_LOG */
+void net_ask_log(const char *what);  /* (hle_net.c) SSBU_NET_LOG=1: the game asks for the network, and how it stands */
 u32 net_local_ip(void);              /* this player's virtual address (host order), 0 until the relay gives one */
 /* The compatibility client exposes the room-assigned addresses to the game. */
 static inline u32 net_broadcast_ip(void) { return net_backend ? 0xffffffffu : NET_BROADCAST; }

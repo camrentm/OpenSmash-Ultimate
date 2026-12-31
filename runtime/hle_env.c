@@ -256,7 +256,7 @@ int account_nsa_hex(char out[17]) {
     return 1;
 }
 HLE(_ZN2nn7account32IsNetworkServiceAccountAvailableEPbRKNS0_10UserHandleE) { st8(c->x[0], net_configured() != 0); c->x[0] = 0; }
-HLE(_ZN2nn7account36EnsureNetworkServiceAccountAvailableERKNS0_10UserHandleE) { c->x[0] = net_configured() ? 0 : R_UNAVAILABLE; }
+HLE(_ZN2nn7account36EnsureNetworkServiceAccountAvailableERKNS0_10UserHandleE) { net_ask_log("account, a network account"); c->x[0] = net_configured() ? 0 : R_UNAVAILABLE; }
 HLE(_ZN2nn7account26GetNetworkServiceAccountIdEPNS0_23NetworkServiceAccountIdERKNS0_10UserHandleE) {
     if (!net_configured()) { c->x[0] = R_UNAVAILABLE; return; }
     st64(c->x[0], nsa_id());
@@ -284,7 +284,7 @@ HLE(_ZN2nn7account37LoadNetworkServiceAccountIdTokenCacheEPmPcmRKNS0_10UserHandl
     st64(c->x[0], (u64)n);
     c->x[0] = 0;
 }
-HLE(_ZN2nn7account44EnsureNetworkServiceAccountIdTokenCacheAsyncEPNS0_12AsyncContextERKNS0_10UserHandleE) { c->x[0] = net_configured() ? 0 : R_UNAVAILABLE; }
+HLE(_ZN2nn7account44EnsureNetworkServiceAccountIdTokenCacheAsyncEPNS0_12AsyncContextERKNS0_10UserHandleE) { net_ask_log("account, a token to log in with"); c->x[0] = net_configured() ? 0 : R_UNAVAILABLE; }
 /* An AsyncContext here never has an operation behind it: it is always finished - successfully
  * when netplay (and so the token cache above) is there. */
 HLE(_ZN2nn7account12AsyncContext7HasDoneEPb) { st8(c->x[1], 1); c->x[0] = 0; }
