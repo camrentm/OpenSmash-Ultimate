@@ -11,7 +11,8 @@
  * the wrong size, a button outside its card).
  *
  * The start popup comes when the main menu is first up. Tests: SSBU_NEWS_AT=<seconds> shows it that long after the start
- * instead (0.5 = at once), SSBU_NEWS=0 turns it off. */
+ * instead (0.5 = at once), SSBU_NEWS=0 turns it off. With it off, and in every scripted run (SSBU_INPUT, SSBU_SEQ,
+ * SSBU_BENCH), nothing here runs: the main menu has no NEWS tab either. tools/mods.py news_tab_comes knows the same. */
 #define _CRT_SECURE_NO_WARNINGS
 #include <math.h>
 #include <stdio.h>
@@ -573,7 +574,10 @@ void news_start(void) {
     const char *off = getenv("SSBU_NEWS"), *at = getenv("SSBU_NEWS_AT");
     if (off && !strcmp(off, "0")) return;
     const char *scripted = getenv("SSBU_INPUT");
-    if ((scripted && *scripted) || bench_on() || input_seq_on()) return;   /* (the popup takes the scripted input: tests stall at the main menu) */
+    if ((scripted && *scripted) || bench_on() || input_seq_on()) {   /* (the popup takes the scripted input: tests stall at the main menu) */
+        fprintf(stderr, "[news] a scripted run: no start popup, and no NEWS tab on the main menu (a player's start has both)\n");
+        return;
+    }
     DWORD ms = (DWORD)-1;
     if (at && *at) {
         double s = atof(at);

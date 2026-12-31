@@ -7,7 +7,10 @@ int menu_visible(void) { return 0; }
 int menu_tab_visible(void) { return 0; }
 int menu_blocks_input(void) { return 0; }
 void menu_draw(float w, float h) { (void)w; (void)h; }
-int game_fight_on(void) { return 0; }
+static int in_match;
+int game_fight_on(void) { return in_match; }
+int game_fight_stale(void) { return 0; }
+void net_status(char *out, size_t n) { snprintf(out, n, "Online: 1 player"); }
 int net_peer_quality(NetPeerQ *out, int max) { (void)out; (void)max; return 0; }
 static int ping_on = 1, ping_fight;   /* (the ping overlay: display.ini net_ping, an online rollback fight of 2 players) */
 int display_net_ping(void) { return ping_on; }
@@ -65,6 +68,16 @@ int main(void) {
     assert(lo > 1000 && hi < 1210 && top > 1000 && bottom < 1080);
     ping_on = 0;
     assert(overlay_quads(1920, 1080, 0, NULL, &ov) == 0);
+    /* the frame rate: outside a match a row at the bottom edge, in one the panel at the top left */
+    for (in_match = 0; in_match < 2; in_match++) {
+        nq = overlay_quads(1920, 1080, 1, "F2 details", &ov);
+        lo = 1e9f; hi = 0; top = 1e9f; bottom = 0;
+        for (unsigned i = 0; i < nq; i++) {
+            if (ov[i].x < lo) lo = ov[i].x; if (ov[i].x > hi) hi = ov[i].x;
+            if (ov[i].y < top) top = ov[i].y; if (ov[i].y > bottom) bottom = ov[i].y;
+        }
+        assert(nq > 0 && (in_match ? top < 20 && bottom < 260 : top >= 1056 && bottom <= 1082 && hi <= 1241));
+    }
     puts("Windows UTF-8 overlay atlas and quads passed");
     return 0;
 }

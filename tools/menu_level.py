@@ -189,6 +189,7 @@ player's own texts, as the program gives the first screen its title and no scrip
 The running text over the main menu goes through a list of labels that the script main_menu_information.lc keeps in self.data: what the
 program gives it, or three texts of the game's own, one of which says to connect for the latest news. Ours (join_line) puts another list there
 once it is made: the game's blank text and the names of our newest posts, as messages of our own; without a post the blank one alone.
+The blank one alone too where the runtime shows its NEWS tab, which lies on that line (tools/mods.py news_tab_comes).
 
 A setting of ours as a row of the game's (SSBU_MENU_ROWS=1, a trial, off by default, beside the places of SSBU_MENU_LEVEL=1): "Show FPS" with
 Off, FPS and Details, the sixth row of Options > Smash (option_melee_top), a copy of its Radar row (add_fps_row, join_fps_row). A row with

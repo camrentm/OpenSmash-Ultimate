@@ -319,7 +319,7 @@ static void message_draw(float w, float h) {
 }
 
 /* ---- the frame ---------------------------------------------------------------------- */
-static void hud(const char *detail);
+static void hud(const char *detail, float w, float h);
 int game_fight_on(void);   /* (hle_fight_test.c) */
 
 /* The other players' ping in a room, top right, outside fights (on the character select, the stage vote, the
@@ -477,7 +477,7 @@ void overlay_present(ID3D11Device *dev, ID3D11DeviceContext *ctx, ID3D11RenderTa
     nverts = 0;
     img.n = img.under = 0;
     img.page = -1;
-    if (show && !menu_blocks_input()) hud(detail);   /* (an open menu instead of the overlay) */
+    if (show && !menu_blocks_input()) hud(detail, (float)w, (float)h);   /* (an open menu instead of the overlay) */
     if (ping) badge((float)w);
     if (fping) fight_ping((float)w, (float)h);
     if (menu || tab) menu_draw((float)w, (float)h);
@@ -506,7 +506,7 @@ unsigned overlay_quads(unsigned w, unsigned h, int show, const char *detail, con
     img.n = img.under = 0;   /* (before the early return: the card is drawn without quads, so a closed one must not linger) */
     if (!show && !menu && !tab && !ping && !fping && !msg) return 0;
     nverts = 0;
-    if (show && !menu_blocks_input()) hud(detail);
+    if (show && !menu_blocks_input()) hud(detail, (float)w, (float)h);
     if (ping) badge((float)w);
     if (fping) fight_ping((float)w, (float)h);
     if (menu || tab) menu_draw((float)w, (float)h);
@@ -521,8 +521,10 @@ const unsigned char *overlay_coverage(unsigned *w, unsigned *h) {
     return make_coverage() ? coverage : NULL;
 }
 
-/* The overlay: the last second's frame rate and a graph of the last 240 frames' times. */
-static void hud(const char *detail) {
+#include "overlay_row.h"
+
+/* The overlay: the last second's frame rate and a graph of the last 240 frames' times; outside a match one row (overlay_row.h). */
+static void hud(const char *detail, float w, float h) {
     /* the last second: frames, slowest and fastest */
     double total = 0, worst = 0, best = 1e9;
     unsigned frames = 0;
@@ -533,13 +535,14 @@ static void hud(const char *detail) {
         if (ms < best) best = ms;
     }
     double fps = total > 0 ? frames * 1000.0 / total : 0, last_ms = filled ? history[(head + HISTORY - 1) % HISTORY] : 0;
+    unsigned fps_color = fps >= 57 ? RGBA(120, 255, 120, 255) : fps >= 45 ? RGBA(255, 230, 90, 255) : RGBA(255, 100, 90, 255);
+    if (!hud_in_match()) { hud_row(detail, fps, last_ms, fps_color, w, h); return; }
     char line[256];
     float x = 16, y = 16, gw = 2.0f * HISTORY, gh = 100;   /* graph: 2 px a frame; 100 px = 50 ms */
     int detail_w = 0, detail_lines = detail ? lines_of(detail, &detail_w) : 0;
     float panel_w = gw + 16, panel_h = 2 * TEXT_H + 8 + gh + 12 + detail_lines * TEXT_H;
     if (detail_w * TEXT_W + 16 > panel_w) panel_w = (float)(detail_w * TEXT_W + 16);
     rect(x - 8, y - 6, panel_w, panel_h, RGBA(0, 0, 0, 150));
-    unsigned fps_color = fps >= 57 ? RGBA(120, 255, 120, 255) : fps >= 45 ? RGBA(255, 230, 90, 255) : RGBA(255, 100, 90, 255);
     snprintf(line, sizeof line, "%5.1f FPS  %5.1f ms", fps, last_ms);
     y = text(x, y, fps_color, line);
     snprintf(line, sizeof line, "last second: %.1f-%.1f ms", frames ? best : 0, worst);

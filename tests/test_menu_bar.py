@@ -5,6 +5,7 @@ game's formats, no game data; names as long as their place allows (test_menu_row
     open, both gone when an animation is played backwards; everything else as it was; what is not as known is said;
   - Rooms: Local Wireless with another name and a picture of ours, nothing else of it changed, the game's picture neither, and no sign;
   - the script, where lua5.3 and luac5.3 are installed: our posts' names are what is shown, whatever the program gives; none: the blank text;
+  - the names are left out where the runtime's NEWS tab lies on that line (tools/mods.py news_tab_comes);
   - the names: how many, how long, no letters the game's texts can't have;
   - whole starts on both routes; each of the two alone when the other can't be made, or nothing else can; a mod's own bar and script.
 That A is taken only while both signs are drawn: test_menu_level.py test_the_runtime, test_game_pages.py test_the_menus_own_row."""
@@ -13,6 +14,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -283,6 +285,22 @@ class Rooms(unittest.TestCase):
         self.assertIn('mnu_pallet_local', str(e.exception))
 
 
+class Tab(unittest.TestCase):
+    def test_where_the_news_tab_comes(self):
+        for system, env, comes in (('nt', {}, True), ('posix', {}, False), ('nt', {'SSBU_NEWS': '0'}, False), ('nt', {'SSBU_NEWS': '1'}, True),
+                                   ('nt', {'SSBU_INPUT': '5:A'}, False), ('nt', {'SSBU_SEQ': 'A 5'}, False), ('nt', {'SSBU_BENCH': 'mario'}, False),
+                                   ('nt', {'SSBU_INPUT': '', 'SSBU_SEQ': ' '}, True)):
+            with self.subTest(system=system, env=env), mock.patch.object(mods, 'os', types.SimpleNamespace(environ={}, name=system)):
+                self.assertEqual(mods.news_tab_comes(env), comes)
+
+    def test_the_runtime_knows_the_same(self):
+        news = Path(mods.__file__).parent.parent.joinpath('runtime/gpu_news.c').read_text(encoding='utf-8')
+        start = news[news.index('void news_start(void) {'):]
+        start = start[:start.index('CreateThread')]
+        for word in ('getenv("SSBU_NEWS")', '!strcmp(off, "0")', 'getenv("SSBU_INPUT")', 'bench_on()', 'input_seq_on()'):
+            self.assertIn(word, start)
+
+
 class Names(unittest.TestCase):
     def test_the_posts(self):
         self.assertEqual(ml.line_texts([]), ())
@@ -381,6 +399,12 @@ class Line(unittest.TestCase):
 class Starts(tmb.StartsCase):
     files_ = None
 
+    def setUp(self):
+        super().setUp()
+        tab = mock.patch.object(mods, 'news_tab_comes', return_value=False)   # (the names are for where it does not come; Windows has it)
+        self.tab = tab.start()
+        self.addCleanup(tab.stop)
+
     def game_files(self):
         row.Scripts.setUpClass()
         if Starts.files_ is None:
@@ -453,6 +477,21 @@ class Starts(tmb.StartsCase):
                     self.assertEqual(self.gives(arcropolis, path), None if arcropolis else self.files_[path])
             self.start('vanilla', False, '1')
             self.assert_nothing_left()
+
+    def test_no_names_under_the_news_tab(self):
+        """Where the runtime shows its NEWS tab the line is left empty, on both routes, and made again when that changes."""
+        self.news('A new version')
+        for arcropolis in (False, True):
+            if arcropolis:
+                self.arcropolis()
+            for tab in (True, False, True):
+                self.tab.return_value = tab
+                for _ in range(2):                          # (the second: kept as made, and told again)
+                    self.start('apply', True, '1')
+                    said = self.one_line("the main menu's running text:")
+                    self.assertIn('empty, as our NEWS tab lies there' if tab else 'the names of our newest posts (1)', said)
+                    texts = () if tab else ml.line_texts(['A new version'])
+                    self.assertEqual(self.gives(arcropolis, ml.LINE_SCRIPT), ml.join_line(self.files_[ml.LINE_SCRIPT], texts))
 
     def test_the_title_of_the_room_screen(self):
         """It says Rooms where the bar does, on both routes and in files kept as they were made; without such a title that is told."""

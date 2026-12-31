@@ -5035,7 +5035,8 @@ static void news_draw(float w, float h, float s)
 }
 
 /* ---- the NEWS tab on the game's main menu ----------------------------------------------- */
-/* A dark tab hanging from the top left corner (over the game's tips line, which a black bar covers), its lower corners
+/* A dark tab hanging from the top left corner (over the game's tips line, which a black bar covers: where the tab comes
+ * tools/mods.py leaves our posts' names out of that line, but without its step the game's own text runs there), its lower corners
  * slanted (the launcher's look, after Rocket League's news tab), a red stripe on top, the button that opens the news (the
  * game's Y as the pad pressed last shows it), NEWS, and a red light blinking while a post is not read yet
  * (gpu_news.h news_unread). NEWS and the pad letters are the launcher's pictures (in the post's card's strip), else the

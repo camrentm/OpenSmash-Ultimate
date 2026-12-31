@@ -2820,6 +2820,13 @@ def our_news(tree):
     return [re.sub(r"\\(.)", lambda m: " " if m[1] == "n" else m[1], name) for name in names]
 
 
+def news_tab_comes(env=None):
+    """Whether the game will show our NEWS tab on the main menu, once there are posts: on Windows alone, and not in a test run that
+    turns it off or plays by a script (runtime/gpu_news.c news_start). The tab and its black bar lie on the game's running text."""
+    env = os.environ if env is None else env
+    return os.name == "nt" and env.get("SSBU_NEWS") != "0" and not any(env.get(v, "").strip() for v in ("SSBU_INPUT", "SSBU_SEQ", "SSBU_BENCH"))
+
+
 def menu_level_scripts(tree, on, table, level, log):
     """[(data.arc path, bytes)] of the main menu's scripts with ours joined to them (tools/menu_level.py), or none at all,
     said why: a mod's own script is left alone, and one the tool does not know stays as it is. The button then asks for the
@@ -2886,7 +2893,8 @@ def menu_button(tree, on, table, folder, log, wanted=None):
         except errors as e:
             no_screen = str(e) or type(e).__name__
     bar, line, no_bar, no_line = None, None, "", ""   # (the side bar's layout; the running text's joined script)
-    news = ml.line_texts(our_news(tree)) if everywhere else ()
+    tab = news_tab_comes()                      # (never both in one place: the names run only where the tab does not come)
+    news = ml.line_texts(our_news(tree)) if everywhere and not tab else ()
     if everywhere:
         try:
             bar, _own = menu_layout(tree, on, table, ml.BAR_LAYOUT)
@@ -3136,7 +3144,7 @@ def menu_button(tree, on, table, folder, log, wanted=None):
             f"the side bar: Local Wireless is \"Rooms\", with a picture of our own; what it opens is the game's, "
             + (f"and still says Local Wireless at its top ({no_title})" if no_title else "with \"Rooms\" at its top too") + f" (SSBU_MENU_LEVEL={level})")
         log(f"the main menu's running text: the game's own (SSBU_MENU_LEVEL: {no_line})" if no_line else
-            f"the main menu's running text: {f'the names of our newest posts ({len(news)})' if news else 'empty, as there are no posts of ours yet'} (SSBU_MENU_LEVEL={level})")
+            f"the main menu's running text: {f'the names of our newest posts ({len(news)})' if news else 'empty, as our NEWS tab lies there' if tab else 'empty, as there are no posts of ours yet'} (SSBU_MENU_LEVEL={level})")
     if rows_on:
         no_fps = no_fps or unmade_fps
         log(f"the game's Options > Smash: no row of OpenSmash's there, the screen stays as it is (SSBU_MENU_ROWS: {no_fps})" if no_fps else

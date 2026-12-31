@@ -167,7 +167,7 @@ static int lines_of(const char *s, int *widest) {
 }
 
 /* ---- the frame ---------------------------------------------------------------------- */
-static void hud(const char *detail);
+static void hud(const char *detail, float w, float h);
 static double history[HISTORY];   /* milliseconds per frame, newest at [head - 1] */
 static unsigned head, filled;
 
@@ -190,14 +190,14 @@ void overlay_present_metal(id<MTLDevice> dev, id<MTLRenderCommandEncoder> enc, M
     id<MTLRenderPipelineState> pso = pipeline(dev, format);
     if (!pso) return;
     nverts = 0;
-    if (show && !menu_blocks_input()) hud(detail);   /* (an open menu instead of the overlay) */
+    float k = menu ? 1.0f : display_overlay_scale();   /* (display.ini's overlay_scale: the overlay alone, from its corner; the menu full size) */
+    if (show && !menu_blocks_input()) hud(detail, (float)w / k, (float)h / k);   /* (an open menu instead of the overlay) */
     if (menu) menu_draw((float)w, (float)h);
     if (!nverts) return;
 
     /* draw it all */
     id<MTLBuffer> vbuf = vbufs[frame++ % FRAMES];
     memcpy(vbuf.contents, verts, nverts * sizeof *verts);
-    float k = menu ? 1.0f : display_overlay_scale();   /* (display.ini's overlay_scale: the overlay alone, from its corner; the menu full size) */
     float inv[2] = {k / (float)w, k / (float)h};
     [enc setRenderPipelineState:pso];
     [enc setDepthStencilState:no_depth];
@@ -210,8 +210,10 @@ void overlay_present_metal(id<MTLDevice> dev, id<MTLRenderCommandEncoder> enc, M
     [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:nverts];
 }
 
-/* The overlay: the last second's frame rate and a graph of the last 240 frames' times. */
-static void hud(const char *detail) {
+#include "../overlay_row.h"
+
+/* The overlay: the last second's frame rate and a graph of the last 240 frames' times; outside a match one row (overlay_row.h). */
+static void hud(const char *detail, float w, float h) {
     /* the last second: frames, slowest and fastest */
     double total = 0, worst = 0, best = 1e9;
     unsigned frames = 0;
@@ -222,13 +224,14 @@ static void hud(const char *detail) {
         if (ms < best) best = ms;
     }
     double fps = total > 0 ? frames * 1000.0 / total : 0, last_ms = filled ? history[(head + HISTORY - 1) % HISTORY] : 0;
+    unsigned fps_color = fps >= 57 ? RGBA(120, 255, 120, 255) : fps >= 45 ? RGBA(255, 230, 90, 255) : RGBA(255, 100, 90, 255);
+    if (!hud_in_match()) { hud_row(detail, fps, last_ms, fps_color, w, h); return; }
     char line[256];
     float x = 16, y = 16, gw = 2.0f * HISTORY, gh = 100;   /* graph: 2 px a frame; 100 px = 50 ms */
     int detail_w = 0, detail_lines = detail ? lines_of(detail, &detail_w) : 0;
     float panel_w = gw + 16, panel_h = 2 * TEXT_H + 8 + gh + 12 + detail_lines * TEXT_H;
     if (detail_w * TEXT_W + 16 > panel_w) panel_w = (float)(detail_w * TEXT_W + 16);
     rect(x - 8, y - 6, panel_w, panel_h, RGBA(0, 0, 0, 150));
-    unsigned fps_color = fps >= 57 ? RGBA(120, 255, 120, 255) : fps >= 45 ? RGBA(255, 230, 90, 255) : RGBA(255, 100, 90, 255);
     snprintf(line, sizeof line, "%5.1f FPS  %5.1f ms", fps, last_ms);
     y = text(x, y, fps_color, line);
     snprintf(line, sizeof line, "last second: %.1f-%.1f ms", frames ? best : 0, worst);
