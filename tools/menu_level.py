@@ -19,7 +19,7 @@ An experiment, only with SSBU_SHOP_MENU=1. SSBU_MENU_LEVEL is
   row       A on the OpenSmash button opens the game's own Games & More row, nothing in it changed;
   text      it opens OpenSmash's row, with the game's own pictures in it (no picture is added to the layout);
   1         OpenSmash's row, with its own pictures, and a button of ours in the game's Online > Smash and one in its
-            Vault > Replays, three in its Options, the letter in its side bar and its running text (below);
+            Vault > Replays, three in its Options, the letter and the rooms in its side bar and its running text (below);
   plate     as 1, but with a shortcut, X, in Options in the place of the three buttons;
   alone     the row as with 1, without those.
 
@@ -193,6 +193,8 @@ bar forgets what was picked as it closes is not known, so a second clear picture
 for the letter only while both are drawn, and opens the page of our News entry. While the second is drawn A is not taken for anything else of
 ours either: the picture of a button of our row may still be there beside the open bar. The two pictures come one frame after the
 animation that shows them has begun, so played backwards it ends without them.
+The button of Local Wireless says Rooms and has a picture of ours (add_rooms): on a PC it lists the rooms of the lobby, and no console is near.
+Nothing else of it changes. It has no sign, so A is the game's there and opens the screens it always did, whose own texts stay too.
 
 The running text over the main menu goes through a list of labels that the script main_menu_information.lc keeps in self.data: what the
 program gives it, or three texts of the game's own, one of which says to connect for the latest news. Ours (join_line) puts another list there
@@ -312,6 +314,9 @@ BAR_LAYOUT = "ui/layout/menu/pallet_menu/pallet_menu/layout.arc"
 BAR_SIGN, BAR_OPEN_SIGN, BAR_ENTRY = 22, 23, 7
 BAR_NAME = f"mnu_osm_{ENTRIES[BAR_ENTRY - 1][4]}"
 BAR_TEXTS = ((BAR_NAME, ENTRIES[BAR_ENTRY - 1][5]),)
+# (the name of Local Wireless there, in the place of mnu_pallet_local, no longer)
+ROOMS_NAME = "mnu_osm_rooms"
+ROOMS_TEXTS = ((ROOMS_NAME, "Rooms"),)
 
 # The running text: how many posts, and how long a name may be there (the game's own text to be shown there without news has about as many
 # letters; whether the pane has room for more is not known).
@@ -2620,6 +2625,9 @@ def add_options(arc, tell=lambda text: None):
 # ---- the side bar ----------------------------------------------------------------------------------------------------------
 BAR_SCREEN, BAR_BUTTON, BAR_PANE, BAR_INBOX = "pallet_menu", "pallet_menu_btn0_00", "set_parts_03", "mnu_pallet_inbox"
 BAR_OURS, BAR_PLAIN, BAR_MARK, BAR_OPEN = "osmash_btn_letter", "com_white16^s", "osmash_sign", "osmash_open"
+BAR_TITLE, BAR_ICON = "set_txt_title_00", "set_icn_00"
+ROOMS_PANE, ROOMS_WAS, ROOMS_PICTURE = "set_parts_02", "mnu_pallet_local", "osmash_icon_rooms^s"
+ROOMS_ICON = 0.8                                # (as large in its picture as the console is there, by a picture of the bar)
 
 
 def moves_for(anim, layout, pane):
@@ -2656,6 +2664,37 @@ def mark(f, layout, like, name, sign_name, shows, hides, own, before=None):
     return out
 
 
+def bar_title(part, pane, label, what):
+    """Where the button `pane` of the bar is given its name. Error: that is not `label`."""
+    title = given_to(part).get(BAR_TITLE)
+    if not title or not struct.unpack_from("<I", part, title + 0x80)[0] or cstr(part, title + struct.unpack_from("<I", part, title + 0x80)[0]) != label:
+        raise Error(f"the pane {pane} is not {what}")
+    return title
+
+
+def add_rooms(arc):
+    """The side bar's layout archive with Local Wireless as Rooms: its name, and its picture in a material of its own. All else stays as it is,
+    the game's picture too. Error: what is not as this knows it."""
+    f = Files(arc)
+    textures, screen = bytearray(f.get(mb.TEXTURES)), f.layout(BAR_SCREEN)
+    ours = screen.secs[screen.pane(ROOMS_PANE)[0]]
+    put_label(ours, bar_title(ours, ROOMS_PANE, ROOMS_WAS, "Local Wireless"), BAR_TITLE, ROOMS_NAME)
+    at, names, bodies = given_to(ours).get(BAR_ICON), screen.names(b"txl1"), screen.materials()
+    number = struct.unpack_from("<H", ours, at + MATERIAL)[0] if at and ours[at:at + 4] == b"pic1" else len(bodies)
+    place = picture_place(bodies[number], screen.version) if number < len(bodies) else None
+    if place is None:
+        raise Error(f"the pane {ROOMS_PANE} is not given the picture {BAR_ICON}")
+    was = names[struct.unpack_from("<H", bodies[number], place)[0]]
+    body = bytearray(bodies[number])            # (under the same name, as an animation finds it by that)
+    struct.pack_into("<H", body, place, len(names))
+    struct.pack_into("<H", ours, at + MATERIAL, len(bodies))
+    screen.set_names(b"txl1", names + [ROOMS_PICTURE])
+    screen.set_materials(bodies + [body])
+    f.put(f"blyt/{BAR_SCREEN}.bflyt", screen.write())
+    f.put(mb.TEXTURES, mb.add_pictures(textures, [(ROOMS_PICTURE, was, mb.picture_like(textures, was, mb.ROOMS, part=ROOMS_ICON))]))
+    return sarc_write(f.files)
+
+
 def add_bar(arc):
     """The side bar's layout archive with our News in the place of the game's inbox, and our two signs. Every picture of the game's stays as it
     is, and of its panes the letter's alone changes: which button's layout it uses, and its name. Error: what is not as this knows it."""
@@ -2674,10 +2713,7 @@ def add_bar(arc):
     f.list_copy(BAR_BUTTON, BAR_OURS, anims)
 
     ours = screen.secs[screen.pane(BAR_PANE)[0]]
-    title = given_to(ours).get("set_txt_title_00")
-    if not title or not struct.unpack_from("<I", ours, title + 0x80)[0] or cstr(ours, title + struct.unpack_from("<I", ours, title + 0x80)[0]) != BAR_INBOX:
-        raise Error(f"the pane {BAR_PANE} is not the inbox")
-    put_label(ours, title, "set_txt_title_00", BAR_NAME)
+    put_label(ours, bar_title(ours, BAR_PANE, BAR_INBOX, "the inbox"), BAR_TITLE, BAR_NAME)
     screen.set_part(BAR_PANE, BAR_BUTTON, BAR_OURS)
     for anim, body in mark(f, screen, "pic_00", BAR_OPEN, signs[BAR_OPEN_SIGN], "plt_on", "plt_off", BAR_SCREEN, "all_anim").items():
         f.put(f"anim/{BAR_SCREEN}_{anim}.bflan", body)
@@ -2712,7 +2748,7 @@ def main(argv=None):
     p.add_argument("script", metavar="layout")
     p.add_argument("out")
     p.add_argument("--plate", action="store_true", help="the shortcut there instead")
-    s = sub.add_parser("bar", help="our News in the side bar")
+    s = sub.add_parser("bar", help="our News and Rooms in the side bar")
     s.add_argument("script", metavar="layout")
     s.add_argument("out")
     args = ap.parse_args(argv)
@@ -2727,7 +2763,7 @@ def main(argv=None):
     elif args.cmd == "options":
         made = (add_options if args.plate else add_option_buttons)(data)
     elif args.cmd == "bar":
-        made = add_bar(data)
+        made = add_bar(add_rooms(data))
     elif os.path.basename(args.script) == os.path.basename(LINE_SCRIPT):
         made = join_line(data, line_texts(args.line))
     elif os.path.basename(args.script) == os.path.basename(OPTIONS_SCRIPT):

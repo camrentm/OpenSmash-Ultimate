@@ -1,8 +1,9 @@
-"""OpenSmash's News in the game's side bar and in the main menu's running text (SSBU_MENU_LEVEL=1): tools/menu_level.py add_bar and join_line,
+"""OpenSmash's News and Rooms in the game's side bar and in the main menu's running text (SSBU_MENU_LEVEL=1): tools/menu_level.py add_bar and join_line,
 the clear signs (tools/menu_button.py clear_sign, in_colour) and tools/mods.py's use of them. Made-up scripts, layouts and pictures of the
 game's formats, no game data; names as long as their place allows (test_menu_row.py LONG).
   - the bar's layout: the letter's button is a copy with our name and a sign seen only while it is picked, the bar has one seen only while it is
     open, both gone when an animation is played backwards; everything else as it was; what is not as known is said;
+  - Rooms: Local Wireless with another name and a picture of ours, nothing else of it changed, the game's picture neither, and no sign;
   - the script, where lua5.3 and luac5.3 are installed: our posts' names are what is shown, whatever the program gives; none: the blank text;
   - the names: how many, how long, no letters the game's texts can't have;
   - whole starts on both routes; each of the two alone when the other can't be made, or nothing else can; a mod's own bar and script.
@@ -201,11 +202,74 @@ class Bar(unittest.TestCase):
             a, b = Path(d, 'layout.arc'), Path(d, 'out.arc')
             a.write_bytes(self.game)
             ml.main(['bar', str(a), str(b)])
-            self.assertEqual(contents(b.read_bytes()), self.after)
+            self.assertEqual(contents(b.read_bytes()), contents(ml.add_bar(ml.add_rooms(self.game))))
 
     def test_the_name(self):
         self.assertLessEqual(len(ml.BAR_NAME), len('mnu_pallet_inbox'))
         self.assertIn(ml.BAR_TEXTS[0], ml.TEXTS)   # (the row's own, in every region's language)
+
+
+class Rooms(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.game = bar()
+        cls.before, cls.after = contents(cls.game), contents(ml.add_rooms(cls.game))
+
+    def test_the_name_and_the_picture_alone(self):
+        self.assertEqual({n for n in self.after if self.after[n] != self.before.get(n)}, {SCREEN, mb.TEXTURES})
+        a, b = (ml.Layout(f[SCREEN]) for f in (self.before, self.after))
+        ours, lists = b.pane('set_parts_02')[0], [b.one(k) for k in (b'txl1', b'mat1')]
+        self.assertEqual([i for i, (x, y) in enumerate(zip(a.secs, b.secs)) if x != y], sorted([*lists, ours]))
+        self.assertEqual(len(a.secs), len(b.secs))
+        self.assertEqual((b.names(b'txl1'), b.materials()[:-1]), ([*a.names(b'txl1'), 'osmash_icon_rooms^s'], a.materials()))
+        was, now = a.secs[ours], b.secs[ours]
+        icon = ml.given_to(now)['set_icn_00']
+        self.assertEqual(ml.given_to(now), ml.given_to(was))
+        self.assertEqual(struct.unpack_from('<H', now, icon + ml.MATERIAL)[0], len(a.materials()))
+        self.assertLessEqual({i for i, (x, y) in enumerate(zip(was, now)) if x != y},   # (the label's own bytes and the material's number)
+                             {icon + ml.MATERIAL, icon + ml.MATERIAL + 1, *range(was.index(b'mnu_pallet_local'), was.index(b'mnu_pallet_local') + 16)})
+        body, theirs = b.materials()[-1], a.materials()[struct.unpack_from('<H', was, icon + ml.MATERIAL)[0]]
+        self.assertEqual((len(body), body[:28], sum(x != y for x, y in zip(body, theirs))), (len(theirs), theirs[:28], 1))   # (its picture's number)
+        told = probe.read_layout(self.after[SCREEN], True)['told']
+        for name, word in zip(SLOTS, WORDS):
+            self.assertIn(f"{name} sets set_txt_title_00: text {'mnu_osm_rooms' if name == 'set_parts_02' else word}", told)
+            self.assertIn(f"{name} sets set_icn_00: = {'osmash_icon_rooms^s' if name == 'set_parts_02' else 'mark_0_mail_box^s'}", told)
+
+    def test_the_drawing(self):
+        old, new = (mb.textures(f[mb.TEXTURES]) for f in (self.before, self.after))
+        self.assertEqual(list(new), [*old, 'osmash_icon_rooms^s'])
+        for name, (*form, at, size) in old.items():
+            self.assertEqual((list(new[name][:5]), self.after[mb.TEXTURES][new[name][5]:][:size]), (form, self.before[mb.TEXTURES][at:at + size]))
+        for i, name in enumerate(new):
+            self.assertEqual(game_finds(self.after[mb.TEXTURES], name), i)
+        w, h, got = mb.read_picture(self.after[mb.TEXTURES], 'osmash_icon_rooms^s')
+        self.assertEqual((w, h), (128, 128))
+        self.assertLess(max(abs(p - q) for p, q in zip(got, mb.icon(mb.ROOMS, w, h, ml.ROOMS_ICON))), 40)
+        self.assertEqual([got[y * w + x] > 127 for x, y in ((64, 64), (37, 54), (37, 90), (91, 54), (20, 64), (4, 4))], [False, True, True, True, True, False])
+        self.assertEqual(mb.sign(0)[:8] in self.after[mb.TEXTURES], mb.sign(0)[:8] in self.before[mb.TEXTURES])   # (no sign: A stays the game's)
+
+    def test_beside_the_letter(self):
+        both = contents(ml.add_bar(ml.add_rooms(self.game)))
+        told, alone = (probe.read_layout(f[SCREEN], True) for f in (both, contents(ml.add_bar(self.game))))
+        self.assertIn('set_parts_02 sets set_txt_title_00: text mnu_osm_rooms', told['told'])
+        self.assertIn('set_parts_03 sets set_txt_title_00: text mnu_osm_news', told['told'])
+        self.assertEqual([p[:9] for p in told['panes']], [p[:9] for p in alone['panes']])
+
+    def test_refused(self):
+        for a, b, word in ((b'mnu_pallet_local\0', b'mnu_pallet_other\0', 'is not Local Wireless'), (b'set_parts_02', b'set_parts_22', 'no pane set_parts_02'),
+                           (b'set_icn_00\0', b'set_ico_00\0', 'is not given the picture set_icn_00')):
+            with self.subTest(word=word), self.assertRaises(ml.Error) as e:
+                ml.add_rooms(bar(lambda f: f.update({SCREEN: f[SCREEN].replace(a, b)})))
+            self.assertIn(word, str(e.exception))
+        with self.assertRaises(ml.Error) as e:
+            ml.add_rooms(bar(pictures=PICTURES[:1]))
+        self.assertIn('mark_0_mail_box^s', str(e.exception))
+
+    def test_the_words(self):
+        self.assertLessEqual(len(ml.ROOMS_NAME), len('mnu_pallet_local'))
+        got = {region: msbt.read_xmsbt(mb.text_patch(ml.ROOMS_TEXTS, region, False))[0][1] for region in ('us_en', *mb.LANGUAGE_OF)}
+        self.assertEqual(got, {'us_en': 'Rooms', 'jp_ja': 'ルーム', 'us_fr': 'Salons', 'eu_fr': 'Salons', 'us_es': 'Salas', 'eu_es': 'Salas', 'eu_de': 'Räume',
+                               'kr_ko': '방', 'zh_cn': '房间'})
 
 
 class Names(unittest.TestCase):
@@ -329,11 +393,13 @@ class Starts(tmb.StartsCase):
         self.assertEqual(len(said), 1, self.said)
         return said[0]
 
-    def assert_two(self, arcropolis, bar_=True, line=True, titles=(), screen=None, script=None):
+    def assert_two(self, arcropolis, bar_=True, line=True, titles=(), screen=None, script=None, rooms=None):
         """What the game gets of the bar and of the running text, and the one line of each that says it."""
         theirs, game, texts = screen or self.files_[ml.BAR_LAYOUT], script or self.files_[ml.LINE_SCRIPT], ml.line_texts(titles)
         got = self.gives(arcropolis, ml.BAR_LAYOUT)
-        self.assertEqual(got, ml.add_bar(theirs) if bar_ else None if arcropolis else theirs)
+        rooms = bar_ if rooms is None else rooms
+        want = ml.add_rooms(theirs) if rooms else theirs
+        self.assertEqual(got, ml.add_bar(want) if bar_ else want if rooms else None if arcropolis else theirs)
         self.assertEqual(self.gives(arcropolis, ml.LINE_SCRIPT), ml.join_line(game, texts) if line else None if arcropolis else game)
         if arcropolis:
             patch = self.gives(True, mb.TEXT)
@@ -341,12 +407,14 @@ class Starts(tmb.StartsCase):
             self.assertEqual({k: v for k, v in labels.items() if k.startswith('mnu_osm_line')}, dict(texts) if line else {})
             if bar_:
                 self.assertEqual(labels['mnu_osm_news'], 'News')
+            self.assertEqual(labels.get('mnu_osm_rooms'), 'Rooms' if rooms else None)
         else:
             for title in titles:
                 self.assertEqual(title.encode('utf-16-le') in self.reads(tmb.MSG), line)
-        a, b = self.one_line('the side bar:'), self.one_line("the main menu's running text:")
+        a, b = self.one_line('the side bar: the letter'), self.one_line("the main menu's running text:")
         self.assertIn('the letter is OpenSmash\'s "News"' if bar_ else "stays the game's inbox (SSBU_MENU_LEVEL: ", a)
         self.assertIn(("the names of our newest posts (%d)" % len(texts) if texts else 'empty, as') if line else "the game's own (SSBU_MENU_LEVEL: ", b)
+        self.assertIn('is "Rooms", with a picture of our own' if rooms else 'stays as it is (SSBU_MENU_LEVEL: ', self.one_line('the side bar: Local Wireless'))
         return a, b
 
     def others(self, arcropolis):
@@ -378,7 +446,9 @@ class Starts(tmb.StartsCase):
     def test_each_without_the_other(self):
         self.news('A post')
         odd = bar(lambda f: f.pop(BUTTON))
-        for files, bar_, line in (({ml.BAR_LAYOUT: odd}, False, True), ({ml.LINE_SCRIPT: b'a script of its own'}, True, False)):
+        no_rooms = bar(lambda f: f.update({SCREEN: f[SCREEN].replace(b'mnu_pallet_local\0', b'mnu_pallet_other\0')}))
+        for files, bar_, line in (({ml.BAR_LAYOUT: odd}, False, True), ({ml.BAR_LAYOUT: no_rooms}, True, True),
+                                   ({ml.LINE_SCRIPT: b'a script of its own'}, True, False)):
             row.shutil.rmtree(self.root / 'mods' / 'Theme', ignore_errors=True)
             self.mod('Theme', files)
             for arcropolis in (False, True):
@@ -386,8 +456,11 @@ class Starts(tmb.StartsCase):
                 self.arcropolis() if arcropolis else nro.unlink(missing_ok=True)
                 for _ in range(2):
                     self.start('apply', True, '1')
-                    said = self.assert_two(arcropolis, bar_, line, ('A post',), files.get(ml.BAR_LAYOUT), files.get(ml.LINE_SCRIPT))
-                    self.assertIn('no ' + BUTTON if line else 'Theme has a script of its own there', said[line is False])
+                    said = self.assert_two(arcropolis, bar_, line, ('A post',), files.get(ml.BAR_LAYOUT), files.get(ml.LINE_SCRIPT), files.get(ml.BAR_LAYOUT) is not no_rooms)
+                    if files.get(ml.BAR_LAYOUT) is no_rooms:
+                        self.assertIn('set_parts_02 is not Local Wireless', self.one_line('the side bar: Local Wireless'))
+                    else:
+                        self.assertIn('no ' + BUTTON if line else 'Theme has a script of its own there', said[line is False])
                     self.assertEqual(self.others(arcropolis), (True,) * 5)
 
     def test_without_all_the_others(self):
@@ -400,7 +473,8 @@ class Starts(tmb.StartsCase):
         self.mod('Theme', {ml.BAR_LAYOUT: b'nor this', ml.LINE_SCRIPT: b'nor that'})
         self.start('apply', True, '1')
         self.assertEqual(self.reads(tmb.MSG), tmb.GAME_TEXT)
-        self.assertIn("the game's inbox", self.one_line('the side bar:'))
+        self.assertIn("the game's inbox", self.one_line('the side bar: the letter'))
+        self.assertIn("stays as it is", self.one_line('the side bar: Local Wireless'))
         self.assertIn("the game's own", self.one_line("the main menu's running text:"))
 
     def test_a_game_without_them(self):

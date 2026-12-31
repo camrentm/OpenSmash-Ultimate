@@ -154,7 +154,7 @@ def _person(cx, top, size):
 
 
 # (each in a square of 100, as pieces for fill(): replays, mods, controls, settings, online, way to play, news; then what is in no row: display,
-# controllers, connection, by the numbers of their pages (menu_level.py OPTION_BUTTONS))
+# controllers, connection, by the numbers of their pages (menu_level.py OPTION_BUTTONS), and rooms, which opens none)
 ICONS = (
     [[_arc(50, 50, 45, -35, 265) + _arc(50, 50, 34, 265, -35)], [[(44, -3), (66, 10), (46, 24)]], [[(41, 33), (69, 50), (41, 67)]]],
     [[[(10, 32), (33, 32)] + _arc(42, 21, 13, 130, 410) + [(51, 32), (74, 32), (74, 54)] + _arc(83, 63, 12, 220, 500)
@@ -172,7 +172,11 @@ ICONS = (
     [[[(6, 20), (94, 20), (50, 54)]], [[(4, 28), (50, 64), (96, 28), (96, 80), (4, 80)]]],
     [[[(3, 13), (97, 13), (97, 73), (3, 73)], [(12, 22), (88, 22), (88, 64), (12, 64)]], [[(42, 73), (58, 73), (60, 81), (76, 81), (76, 89), (24, 89), (24, 81), (40, 81)]]],
 )
-ICONS += (ICONS[2], [[_arc(20, 71, 18, 0, 360)], [_arc(80, 29, 18, 0, 360)], [[(30, 57), (63, 34), (70, 43), (37, 66)]]])
+ICONS += (ICONS[2], [[_arc(20, 71, 18, 0, 360)], [_arc(80, 29, 18, 0, 360)], [[(30, 57), (63, 34), (70, 43), (37, 66)]]],
+          [piece for x in (24, 76) for piece in (
+              [[(x - 22, 8), (x + 22, 8), (x + 22, 94), (x + 14, 94), (x + 14, 16), (x - 14, 16), (x - 14, 94), (x - 22, 94)]],
+              [_arc(x, 41, 8, 0, 360)], [_arc(x, 65, 10, 180, 360) + [(x + 10, 94), (x - 10, 94)]])])
+ROOMS = len(ICONS)                              # (the side bar's: two doorways, someone in each)
 
 
 def _placed(pieces, cx, cy, size):
@@ -183,7 +187,7 @@ ICON_PART = 0.72                                # an icon's square, as a share o
 
 
 def icon(number, w, h, part=ICON_PART):
-    """Entry `number`'s icon (1..10; 0: OpenSmash's mark, for the row's header), `w` x `h` bytes, 0 clear .. 255 solid."""
+    """Entry `number`'s icon (1..11; 0: OpenSmash's mark, for the row's header), `w` x `h` bytes, 0 clear .. 255 solid."""
     if not number:
         got = cover(w, h, 0.9)
     else:
@@ -971,6 +975,7 @@ WORDS = {
         "ko": "비공개 방을 만들거나 참가합니다.", "zh-CN": "创建或加入私人房间。"},
     "Way to\nplay": {"es": "Forma\nde jugar", "fr": "Façon\nde jouer", "ko": "플레이\n방식"},
     "News": {"de": "News"},
+    "Rooms": {"de": "Räume", "es": "Salas", "fr": "Salons", "ja": "ルーム", "ko": "방"},
     "Private room": {"ja": "プライベート\nルーム"},
     # (in the game's replay window, beside its own replays: whose they are; on one line, and Spanish short enough for it)
     "OpenSmash replays": {
