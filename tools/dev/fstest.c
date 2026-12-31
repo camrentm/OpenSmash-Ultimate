@@ -90,7 +90,9 @@ void rt_fatal(const char *fmt, ...) {
     exit(3);
 }
 void account_save_id(u64 uid[2]) { (void)uid; }
-int save_language_wanted(const char **code) { if (code) *code = NULL; return -1; }   /* (hle_env.c: no language chosen) */
+static int wanted = -1, picked = -1, picks;   /* (game_language.h: no language chosen; tools/dev/langsavetest.c has its own code) */
+int save_language_wanted(const char **code) { if (code) *code = wanted < 0 ? NULL : "en-US"; return wanted; }
+void save_language_picked(int value) { picked = value; picks++; }
 int save_language_new(const char **code) { *code = "it"; return 5; }   /* (hle_env.c: the game is given Italian) */
 static const char *caller = "main+0x10";   /* (host.c: the module a call comes from) */
 const char *rt_describe(u64 at, char *buf, size_t n) { (void)at; snprintf(buf, n, "%s", caller); return buf; }
@@ -256,6 +258,53 @@ static void check_new_save_language(void) {
     CHECK(!t_delete(path) && !t_rmdir("save:/save_data") && !commit("save"), "cleaned up");
     unmount("save");
     caller = "main+0x10";
+}
+
+/* A language picked in the game's own Options > Language: told once, when the save that has it is committed. */
+static void language_save(int value, int last) {   /* the game writes its whole save, or the one byte; last: and commits */
+    static u8 all[LANGUAGE_SAVE_FILE_SIZE];
+    const char *path = "save:/save_data/system_data.bin";
+    u64 h = 0;
+    u32 option = 0;
+    if (t_type(path) == -1) CHECK(!t_mkdir("save:/save_data") && !t_create(path, sizeof all), "the system save made");
+    all[LANGUAGE_SAVE_OFFSET] = (u8)value;
+    CHECK(!t_open(path, OPEN_READ | OPEN_WRITE, &h), "the system save opened for writing");
+    CHECK(!call(hle__ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE, h, 0, G(all), sizeof all, G(&option)), "and written");
+    t_close(h);
+    if (last) CHECK(!commit("save"), "and committed");
+}
+static int language_read(void) {
+    u64 h = 0;
+    u8 b = 0xEE;
+    CHECK(!t_open("save:/save_data/system_data.bin", OPEN_READ, &h), "the system save opened");
+    CHECK(!call(hle__ZN2nn2fs8ReadFileENS0_10FileHandleElPvm, h, LANGUAGE_SAVE_OFFSET, G(&b), 1, 0), "its text language read");
+    t_close(h);
+    return b;
+}
+static void check_picked_language(void) {
+    CHECK(!mount_save(), "a new save mounted");
+    language_save(5, 1);
+    language_save(5, 1);
+    CHECK(!picks, "a new save, and the same again: nothing picked");
+    language_save(2, 1);
+    CHECK(picks == 1 && picked == 2, "picked at the first start of all (%d, %d)", picks, picked);
+    unmount("save");
+    language_had = -1;   /* (the next start, with en-US fixed in display.ini) */
+    wanted = 1;
+    CHECK(!mount_save() && language_read() == 1, "read as the chosen one");
+    language_save(1, 1);
+    CHECK(picks == 1, "the game writes back what it was given: nothing picked");
+    language_save(6, 0);
+    CHECK(picks == 1, "not before the commit");
+    unmount("save");
+    CHECK(!mount_save() && !commit("save") && picks == 1, "never committed: nothing picked");
+    language_save(6, 1);
+    CHECK(picks == 2 && picked == 6, "picked (%d, %d)", picks, picked);
+    language_save(6, 1);
+    CHECK(picks == 2, "told once");
+    CHECK(!t_delete("save:/save_data/system_data.bin") && !t_rmdir("save:/save_data") && !commit("save") && picks == 2, "cleaned up");
+    unmount("save");
+    wanted = language_had = -1;
 }
 
 /* A folder's listing, sorted: "a.bin:8 d1/ ..." */
@@ -425,6 +474,7 @@ static void checks_all(DWORD live_pid) {
     CHECK(t_type("rom:/hello.txt") == 1 && t_read("rom:/hello.txt") && is(t_read("rom:/hello.txt"), "hello"), "a RomFS file");
     check_arc();
     check_new_save_language();
+    check_picked_language();
     CHECK(t_open("rom:/hello.txt", OPEN_WRITE, &h) == R_UNSUPPORTED, "the RomFS opened for writing");
     CHECK(commit("rom") == 0, "Commit of the RomFS");
     {   /* rollback (SSBU_RB): a handle open at a savestate's mark and closed since is seen; one opened and closed after it is not */

@@ -31,64 +31,8 @@ HLE(_ZN2nn2oe10InitializeEv) {
 HLE(_ZN2nn2oe16GetOperationModeEv) { c->x[0] = 1; }                 /* docked: TV output */
 HLE(_ZN2nn2oe20GetCurrentFocusStateEv) { c->x[0] = 1; }             /* in focus */
 HLE(_ZN2nn2oe25TryPopNotificationMessageEPj) { c->x[0] = 0; }       /* no messages */
-/* The game's language: SSBU_LANGUAGE, else display.ini's language (the settings menu writes it;
- * auto or missing: the system's), else the system's display language - Windows' user interface
- * language (not its regional format), or LANG / LC_ALL elsewhere. Asked once; logged once. */
-static u64 desired_code;
-static const char *desired_name;      /* desired_code, as the text it is */
-static const char *chosen_language;   /* the pick when SSBU_LANGUAGE or display.ini named a language the game has */
-static BOOL CALLBACK find_language(PINIT_ONCE once, PVOID param, PVOID *ctx) {
-    (void)once; (void)param; (void)ctx;
-    char name[96] = "", from[32] = "SSBU_LANGUAGE";
-    const char *env = getenv("SSBU_LANGUAGE");
-    int chosen = 1;
-    if (env && *env && _stricmp(env, "auto")) snprintf(name, sizeof name, "%s", env);
-    else if (settings_ini_get(display_ini_path(), NULL, "language", name, sizeof name) && name[0] && _stricmp(name, "auto"))
-        snprintf(from, sizeof from, "display.ini");
-    else {
-        chosen = 0;
-        name[0] = 0;
-        snprintf(from, sizeof from, "the system");
-#ifdef _WIN32
-        wchar_t list[256];
-        ULONG count = 0, size = sizeof list / sizeof *list;
-        if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, list, &size) && count > 0)
-            WideCharToMultiByte(CP_UTF8, 0, list, -1, name, sizeof name, NULL, NULL);
-#else
-        const char *l = getenv("LC_ALL");
-        if (!l || !*l) l = getenv("LANG");
-        if (l) snprintf(name, sizeof name, "%s", l);
-#endif
-    }
-    const char *pick = language_pick(name);
-    u64 v = 0;
-    memcpy(&v, pick, strlen(pick));
-    fprintf(stderr, "[env] the game's language: %s (from %s, \"%s\")\n", pick, from, name);
-    if (chosen && language_known(name)) chosen_language = pick;   /* (a typo is not a choice: the save keeps its own) */
-    desired_code = v;
-    desired_name = pick;
-    return TRUE;
-}
-/* (asked by the game's thread and by the save's reader: worked out once, InitOnce) */
-static u64 desired_language(void) {
-    static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
-    InitOnceExecuteOnce(&once, find_language, NULL, NULL);
-    return desired_code;
-}
-/* (hle_fs.c) The text language the game's system save should hold: the one the player chose
- * (SSBU_LANGUAGE, or display.ini's language when it is not auto), as the save keeps it
- * (language.h); -1 when none was chosen, and the save's own stays (as on the console). */
-int save_language_wanted(const char **code) {
-    desired_language();
-    if (code) *code = chosen_language;
-    return chosen_language ? language_save_value(chosen_language) : -1;
-}
-/* (hle_fs.c) The text language a save the game makes now will hold: that of the language the game is given. */
-int save_language_new(const char **code) {
-    desired_language();
-    *code = desired_name;
-    return language_save_value(desired_name);
-}
+/* (the game's language, the one in its save, and one picked in its own Options > Language) */
+#include "game_language.h"
 HLE(_ZN2nn2oe18GetDesiredLanguageEv) { c->x[0] = desired_language(); }   /* a LanguageCode, by value */
 HLE(_ZN2nn2oe25GetProgramTotalActiveTimeEv) { c->x[0] = rt_now_ns(); }
 HLE(_ZN2nn2oe24GetExpectedVolumeBalanceEPfS1_) { *P(f32, c->x[0]) = 1.0f; *P(f32, c->x[1]) = 1.0f; }

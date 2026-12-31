@@ -2074,6 +2074,8 @@
     "{0} wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "{0} no se instaló: el launcher se cerró antes de terminar. Instálalo de nuevo desde Explorar mods.",
     "Some of your game files could not be confirmed, because an older update is merged into your game. A few fighters may look wrong, and online matches may go out of sync. Fix: use your own dump of the original version with the 13.0.5 update beside it, or a dump that already has 13.0.5.": "No se han podido confirmar algunos archivos de tu juego, porque lleva integrada una actualización anterior. Algunos personajes pueden verse mal y las partidas en línea pueden desincronizarse. Solución: usa tu propio volcado de la versión original con la actualización 13.0.5 al lado, o un volcado que ya incluya la 13.0.5.",
     "Sign in to OpenSmash in the launcher to play online.": "Inicia sesión en OpenSmash desde el lanzador para jugar en línea.",
+    "Sign in under OpenSmash > Profile to play online.": "Inicia sesión en OpenSmash > Perfil para jugar en línea.",
+    "Sign in under OpenSmash > Profile, then restart the game to play online.": "Inicia sesión en OpenSmash > Perfil y reinicia el juego para jugar en línea.",
     "Your OpenSmash is too old to play online. Close the game and update it in the launcher.": "Tu OpenSmash es demasiado antiguo para jugar en línea. Cierra el juego y actualízalo en el lanzador.",
     "You can play now. The rest is prepared in the background  {0:N0} / {1:N0}": "Ya puedes jugar. El resto se prepara en segundo plano  {0:N0} / {1:N0}",
     "Preparing the match": "Preparando el combate",

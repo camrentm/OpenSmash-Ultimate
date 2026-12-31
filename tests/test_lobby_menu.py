@@ -234,6 +234,7 @@ class AnsweringLobby:
     answers it by hand."""
     def __init__(self, flags=31, players=4, rooms=2, searching=3, code_players=9, refuses=None):
         self.refuses = refuses   # ((reason, words): every JOIN gets this REJECT)
+        self.wants = None        # (bytes: but one that has them in it is let in)
         self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.s.bind(('127.0.0.1', 0))
         self.s.settimeout(0.05)
@@ -255,7 +256,7 @@ class AnsweringLobby:
                 continue
             if p[3] == R.JOIN:
                 self.at, self.version = at, p[2]
-                if self.refuses:
+                if self.refuses and not (self.wants and self.wants in p):
                     self.s.sendto(b'SN' + bytes((p[2], R.REJECT)) + p[4:12] + bytes((self.refuses[0],)) + self.refuses[1].ljust(64, b'\0'), at)
                     continue
                 self.s.sendto(b'SN' + bytes((p[2], R.WELCOME)) + p[4:12] + struct.pack('>IQB', FAKE_IP, FAKE_COOKIE,

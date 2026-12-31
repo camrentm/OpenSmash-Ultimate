@@ -15,7 +15,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tests'))
-from test_lobby_menu import HAVE_CLANG, Menu, build  # noqa: E402
+from netproto import until  # noqa: E402
+from test_lobby_menu import HAVE_CLANG, AnsweringLobby, Menu, build  # noqa: E402
 
 HEADER = (ROOT / 'runtime' / 'gpu_pages.h').read_text(encoding='utf-8')
 W, H, PIXELS = 2560, 1440, 8192
@@ -110,6 +111,28 @@ class GamePages(unittest.TestCase):
         self.addCleanup(m.p.kill)
         m.ok('frame 0')
         return l, m
+
+    def test_where_to_sign_in(self):
+        """Not signed in, with the launcher's pages behind the game: the notice names the page. The sign-in's file is read again
+        while the game runs, so with its name signing in is enough; without it the game has to start again."""
+        words = b'sign in to OpenSmash (the launcher) to play online'
+        ticket = Path(self.top, 'online_pass.txt')
+        for file, language, says in ((ticket, 'en', 'Sign in under OpenSmash > Profile to play online.'),
+                                     ('', 'en', 'Sign in under OpenSmash > Profile, then restart the game to play online.'),
+                                     ('', 'de', 'Melde dich unter OpenSmash > Profil an und starte das Spiel neu, um online zu spielen.')):
+            with self.subTest(says):
+                lobby = AnsweringLobby(refuses=(7, words))
+                self.addCleanup(lobby.close)
+                _, m = self.start(SSBU_NET_RELAY=lobby.address, SSBU_OFFICIAL_LOBBY=lobby.address, SSBU_NET_PROTOCOL=3, SSBU_ONLINE_TICKET_FILE=file,
+                                  SSBU_UI_LANGUAGE=language)
+                m.ask('net 0.1')
+                self.assertTrue(until(lambda: m.ask('refused') == 'refused 1', 5), ''.join(m.log))
+                self.assertEqual(m.toast(), says)
+                if file:   # (signed in on that page: the launcher writes the file, and the lobby lets the game in)
+                    ticket.write_text('0123|Alpha|4102444800.sig')
+                    lobby.wants = b'0123|Alpha|4102444800.sig'
+                    self.assertTrue(until(lambda: m.ask('net 1').split()[-1] == '1', 12), ''.join(m.log))
+                    self.assertEqual(m.ask('refused'), 'refused 0')
 
     def pages(self, m, file=''):
         return tuple(map(int, m.ask(f'pages {file}').split()[1:]))

@@ -3154,7 +3154,8 @@ void net_status(char *out, size_t n) {
         return;
     }
     char share[192] = "", hosted[32] = "";
-    if (hosting) {
+    if (net_room_here()) snprintf(share, sizeof share, "  | this PC only");   /* (no router, no network and no code let anyone in there) */
+    else if (hosting) {
         LONG u = upnp_state;
         if (u == 0) snprintf(share, sizeof share, "  | opening port %u on the router...", port);
         else if (u == 1) snprintf(share, sizeof share, "  | friends join %s:%u", public_ip[0] ? public_ip : "(your public IP)", port);

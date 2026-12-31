@@ -59,6 +59,13 @@ static inline int language_save_value(const char *code) {
     return -1;
 }
 
+/* The code for a text language of the save, the plain one where a language has several (LANGUAGE_CODES has it first); NULL: none. */
+static inline const char *language_from_save(int value) {
+    for (int i = 0; value >= 0 && i < LANGUAGE_COUNT; i++)
+        if (language_save_value(LANGUAGE_CODES[i]) == value) return LANGUAGE_CODES[i];
+    return NULL;
+}
+
 /* Whether a call is ARCropolis' question for the save's text language: `from` is the caller as rt_describe writes it, `rest`
  * the path behind "save:". (A second copy of a plugin is loaded as <name>_.) */
 static inline int language_asked_by_arcropolis(const char *from, const char *rest) {

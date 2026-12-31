@@ -114,6 +114,19 @@ int menu_too_old(void)
     return 1;
 }
 
+/* Where to sign in: the launcher's pages have it behind the main menu's OpenSmash button, where they are here. The game reads the sign-in
+ * from the file its start named, again and again (net_relay.c ticket_refresh), so with that name signing in there is enough. The launcher names
+ * none for a player who was not signed in at the start (MainWindow.Account.cs AccountPassLater): that game has to be started again. */
+static const char *sign_in_where(void)
+{
+    const char *file = getenv("SSBU_ONLINE_TICKET_FILE"), *fixed = getenv("SSBU_ONLINE_TICKET");
+    if (!pages_here())
+        return ui_text("Sign in to OpenSmash in the launcher to play online.");
+    if (file && *file && !(fixed && *fixed))
+        return ui_text("Sign in under OpenSmash > Profile to play online.");
+    return ui_text("Sign in under OpenSmash > Profile, then restart the game to play online.");
+}
+
 int menu_lobby_refused(void)
 {
     char why[300], t[480];
@@ -123,7 +136,7 @@ int menu_lobby_refused(void)
         return 0;
     if (!ui_locale_initialized) ui_locale_load(display_ini_path());
     /* (the lobby's own words below, where they are not these) */
-    snprintf(t, sizeof t, "%s%s%s", ui_text("Sign in to OpenSmash in the launcher to play online."), strncmp(why, "sign in to OpenSmash", 20) ? "\n" : "",
+    snprintf(t, sizeof t, "%s%s%s", sign_in_where(), strncmp(why, "sign in to OpenSmash", 20) ? "\n" : "",
              strncmp(why, "sign in to OpenSmash", 20) ? why : "");
     toast_for(t, 12000);
     fprintf(stderr, "[net] said on screen: not signed in (%s)\n", why);

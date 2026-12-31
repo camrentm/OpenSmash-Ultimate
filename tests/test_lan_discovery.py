@@ -79,7 +79,7 @@ class LanDiscovery(unittest.TestCase):
     def test_found_and_joined(self):
         h = self.host()
         self.assertEqual(self.lan(h)[0], LAN_ANNOUNCING)
-        self.assertIn('announced on this network', h.status())
+        self.assertTrue(h.status().endswith('this PC only'), h.status())   # (the relay on loopback, SSBU_NET_UPNP=0: nothing of a router or a network)
         self.assertTrue(any('announcing room lanroom on this network' in line for line in h.log), ''.join(h.log))
         g = self.finder()
         version, ip, _, _, members = g.join(8)
@@ -136,7 +136,6 @@ class LanDiscovery(unittest.TestCase):
     def test_not_announced_without_direct_connections(self):
         h = self.host(SSBU_NET_DIRECT=0)
         self.assertEqual(self.lan(h)[0], LAN_QUIET)
-        self.assertNotIn('announced on this network', h.status())
         h2 = self.host(room='quiet2', SSBU_NET_LAN=0)
         self.assertEqual(self.lan(h2)[0], LAN_QUIET)
         g = self.finder()

@@ -1784,12 +1784,17 @@ static u32 arc_call(Cpu *c, u64 self, unsigned slot, u64 a1, u64 a2, u64 a3, u64
     return r;
 }
 
+/* Text languages of the save, -1 none yet: the one the game has (as it read it, or wrote it into a new save), and the one written since
+ * the last commit. A committed one that is not the game's was picked in its Options > Language. */
+static volatile LONG language_had = -1, language_put = -1;
+static void language_committed(void);   /* (with the reading, below) */
 HLE(_ZN2nn2fs7UnmountEPKc) {   /* uncommitted changes to a save are discarded, as on the console */
     ready();
     const char *name = P(char, c->x[0]);
     EnterCriticalSection(&jlock);
     struct Mount *m = mount_named(name);
     if (m && m->kind == M_SAVE) {
+        InterlockedExchange(&language_put, -1);
         if (journal_settle(m)) remove_tree(m->work);
         else fprintf(stderr, "[fs] %s: a save is not all applied yet; finished at the next start\n", m->root);
         tomb_clear(m);
@@ -1806,7 +1811,9 @@ HLE(_ZN2nn2fs6CommitEPKc) {
     EnterCriticalSection(&jlock);
     struct Mount *m = mount_named(P(char, c->x[0]));
     c->x[0] = !m ? R_NOT_MOUNTED : m->kind == M_SAVE ? journal_commit(m) : m->kind == M_ARC ? R_UNSUPPORTED : 0;
+    int saved = !c->x[0] && m->kind == M_SAVE;
     LeaveCriticalSection(&jlock);
+    if (saved) language_committed();
 }
 
 /* ---- queries --------------------------------------------------------------------- */
@@ -1873,10 +1880,10 @@ HLE(_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci) {
     } else if (m->kind == M_SAVE) {
         const char *leaf = rest;
         for (const char *s = rest; *s; s++) if (*s == '/' || *s == '\\' || *s == ':') leaf = s + 1;
-        h.system_save = !(mode & OPEN_WRITE) && !_stricmp(leaf, "system_data.bin");
+        h.system_save = !_stricmp(leaf, "system_data.bin");
         EnterCriticalSection(&jlock);   /* (held until the handle is in the table: Commit looks for writers there) */
         u32 r = save_open(m, rest, &h);
-        if (r == R_PATH_NOT_FOUND && !h.host && h.system_save) {   /* (not there: save_open did not come to opening it) */
+        if (r == R_PATH_NOT_FOUND && !h.host && h.system_save && !(mode & OPEN_WRITE)) {   /* (not there: save_open did not come to opening it) */
             h.new_save_language = new_save_language(c, rest) + 1;
             h.size = LANGUAGE_SAVE_FILE_SIZE;
             if (h.new_save_language) r = 0;
@@ -1917,14 +1924,17 @@ static u64 file_size(Handle *h) {
 /* The game keeps its text language in its system save, written once when the save is made
  * (language.h), and shows its text in that one whatever language it is given: a save made in
  * another language (a downloaded one) kept the game in that language (#362). When the player
- * chose a language, the save is read with that one; the game writes it back at its next save. */
-int save_language_wanted(const char **code);   /* (hle_env.c) */
+ * chose a language, the save is read with that one; the game writes it back at its next save.
+ * A language picked later in the game's own Options > Language is seen as it is written: language_committed. */
+int save_language_wanted(const char **code);   /* (game_language.h) */
+void save_language_picked(int value);
 static void system_save_language(u64 total, i64 offset, u8 *buf, u64 size) {
     if (total != LANGUAGE_SAVE_FILE_SIZE || (u64)offset > LANGUAGE_SAVE_OFFSET || LANGUAGE_SAVE_OFFSET - (u64)offset >= size) return;
     const char *code = NULL;
     int want = save_language_wanted(&code);
     u8 *at = buf + (LANGUAGE_SAVE_OFFSET - (u64)offset);
     static volatile LONG logged;
+    InterlockedExchange(&language_had, want < 0 ? *at : want);
     if (want < 0 || *at == (u8)want) {
         if (!InterlockedExchange(&logged, 1))
             fprintf(stderr, "[fs] the save's text language: %u%s\n", *at, want < 0 ? " (no language chosen: the save's stays)" : ", the chosen one");
@@ -1933,6 +1943,16 @@ static void system_save_language(u64 total, i64 offset, u8 *buf, u64 size) {
     if (!InterlockedExchange(&logged, 1))
         fprintf(stderr, "[fs] the save's text language: %u; read as %d, the chosen language's (%s)\n", *at, want, code);
     *at = (u8)want;
+}
+
+static void system_save_written(Handle *h, u64 offset, const u8 *data, u64 size) {
+    if (offset > LANGUAGE_SAVE_OFFSET || LANGUAGE_SAVE_OFFSET - offset >= size || file_size(h) != LANGUAGE_SAVE_FILE_SIZE) return;
+    InterlockedExchange(&language_put, data[LANGUAGE_SAVE_OFFSET - offset]);
+}
+/* (at the commit, not at the write: what is written and never committed is dropped, and display.ini must not say it) */
+static void language_committed(void) {
+    LONG put = InterlockedExchange(&language_put, -1), had = put < 0 ? put : InterlockedExchange(&language_had, put);
+    if (had >= 0 && put != had) save_language_picked((int)put);
 }
 
 /* Read up to `size` bytes at `offset`; returns the count, or ~0 on a host error. */
@@ -1949,7 +1969,7 @@ static u64 read_at(Handle *h, i64 offset, void *buf, u64 size) {
         return size;
     }
     int ok = h->host ? pread_all(h->host, (u64)offset, buf, size) : rom_read(h->offset + (u64)offset, buf, size);
-    if (ok && h->system_save) system_save_language(total, offset, buf, size);
+    if (ok && h->system_save && !(h->mode & OPEN_WRITE)) system_save_language(total, offset, buf, size);
     /* Costume inference reads headers, not pixels: only a full load needs a snapshot. */
     if (ok && offset == 0 && size == total && h->texture_path[0]) mod_refresh_file_opened(h->texture_path);
     return ok ? size : ~0ull;
@@ -1988,6 +2008,7 @@ HLE(_ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE) {   /* (hand
     DWORD put = 0;
     WriteFile(h->host, P(void, c->x[2]), (DWORD)c->x[3], &put, &o);
     c->x[0] = put == (DWORD)c->x[3] ? 0 : R_OUT_OF_RANGE;
+    if (!c->x[0] && h->system_save) system_save_written(h, (u64)o.OffsetHigh << 32 | o.Offset, P(const u8, c->x[2]), put);
 }
 HLE(_ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE) {
     Handle *h = get_handle(c->x[1]);
