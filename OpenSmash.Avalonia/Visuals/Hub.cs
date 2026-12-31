@@ -56,10 +56,19 @@ public sealed partial class ClassicSurface
     /// <summary>from the game: on the tile that was chosen there last, whatever the launcher itself shows</summary>
     void OpenHub() { string was = _hubWas; Navigate(Hub); _hubWas = was; _sel = HubAt; }
 
-    // The game's main menu has a row of buttons of its own for these entries. A page opened from there is the tile's, but the menu is not
+    // The game's menus have buttons of their own for these entries, some in its OpenSmash row, others elsewhere. A page opened from there is the tile's, but the menu is not
     // seen: back leads to the game, whose row is still there. The game counts from 1 and says 16 more.
     const int RowFrom = 17;
     bool _fromRow;   // (for as long as the pages stay open)
+    // Two of its tiles have no counterpart in the menu above: Profile and Manage install. The numbers between belong to the game's Options (OptionsPages.cs).
+    const int RowProfile = 27, RowManage = 28;
+    bool OpenRowPage(int by)
+    {
+        if (by is not (RowProfile or RowManage)) return false;
+        bool was = _choosing; _choosing = true;   // (the game's button was heard)
+        try { if (by == RowProfile) { _profBack = ""; Navigate("profile"); } else OpenPart(ManageInstallGroup); } finally { _choosing = was; }
+        return _fromRow = true;
+    }
     int RowEntry(int by) => by >= RowFrom && by < RowFrom + HubMenu().Items.Length ? by - RowFrom : -1;
     void OpenEntry(int entry)
     {

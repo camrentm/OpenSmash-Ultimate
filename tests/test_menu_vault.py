@@ -306,7 +306,7 @@ class Words(unittest.TestCase):
 
     def test_the_label_fits_and_is_its_own(self):
         self.assertLessEqual(len(ml.VAULT_NAME), len(WORDS[2]))
-        self.assertIn(ml.VAULT_TEXTS[1], ml.TEXTS)
+        self.assertEqual({label for label, _t in ml.VAULT_TEXTS} & set(dict(ml.TEXTS)), set())
         self.assertNotIn(ml.VAULT_NAME, dict(ml.TEXTS + ml.ONLINE_TEXTS))
 
     def test_a_patch_without_the_button(self):

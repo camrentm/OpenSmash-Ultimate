@@ -63,8 +63,9 @@ the shop, as the game's own one did: the runtime takes A before it comes to that
 not, the pages open by that call.
 
 The layout (add_row). OpenSmash's row is not the game's with other texts: it is copies of its parts under other names
-(osmash_...), beside the untouched originals, with our labels, icons and pictures. The VR and the challenger's buttons and
-the captions are left out of the copy, so the cursor has nowhere else to go. Everything is made from the player's own
+(osmash_...), beside the untouched originals, with our labels, icons and pictures. It has five tiles (ENTRIES): the large one of the
+game's row over four of its smaller ones, which are larger and lie two in a line (five_places). Mob Smash's, amiibo's, the VR and the
+challenger's buttons and the captions are left out of the copy, so the cursor has nowhere else to go. Everything is made from the player's own
 layout (a mod's too), and one that is not put together as this knows it is refused, and why is said: the button then opens
 the pages as without this.
 
@@ -77,7 +78,7 @@ copy of it in a colour of our own (own_colour), and so are the tile's icon, its 
 frame, a picture that is orange in itself: ours is that picture in our hue. So the tile, the zoom and the row are one colour, and
 Online keeps its orange. Where that can't be made the shop's orange stays, and why is said.
 
-Online > Smash has our button "Private room" in the place of the game's Background Matchmaking; it opens the page of our Online entry
+Online > Smash has our button "Private room" in the place of the game's Background Matchmaking; it opens the launcher's Online page
 (ONLINE_ENTRY). It is a copy of that button's own layout (add_online), so it has its look and what it does when it is picked. The game has that
 button lower than the two at its left and its letters much smaller: ours is as high as they are and has their letters (as_beside).
 The game's pane stays, not seen. In the script (join_online) ours takes the game's entry itself, its number too:
@@ -241,22 +242,28 @@ VAULT_SCRIPT = "ui/script/menu/main/main_menu_layer_replay.lc"
 VAULT_LAYOUT = "ui/layout/menu/colle_popup/colle_popup/layout.arc"
 LEVELS = ("control", "row", "text", "alone", "plate", "1")   # (SSBU_MENU_LEVEL: runtime/hle_door.h knows the same)
 ROWS = LEVELS[2:]                               # (those with a row of our own)
-VERSION = 17                                    # (tools/mods.py makes the files again when this changes)
+VERSION = 18                                    # (tools/mods.py makes the files again when this changes)
 NAMES = ("initialize", "button_table", "button", "OTHER", "ESHOP", "parts", "state", "set_parts_btn_eshop")
 
-# OpenSmash's entries in the row, in their order: the button's name in the game's script (which slot it is), its pane there,
-# the layout that pane uses, the game's preview for that slot (put_signs' names), our label, text and help line. The
-# runtime counts them the same way, 1 to 7 (runtime/gpu_pages.h PAGES_AT_ENTRY).
+# OpenSmash's five tiles in the row, in their order: the button's name in the game's script (which slot it is), its pane there, the layout that
+# pane uses, the game's preview for that slot (put_signs' names), our label, text and help line, and the entry: which of the launcher's pages A
+# opens (runtime/gpu_pages.h PAGES_AT_ENTRY). A tile's sign says its place in this order, mb.ROW_SIGN + 1 to 5, and the runtime has the same
+# order (runtime/hle_door.h row_entries). The first lies in the slot the game's own row opens on, so the cursor begins there.
 ENTRIES = (
-    ("OTHER_STANDARD", "set_parts_btn_00", "other_top_btn3_00", "standard", "replays", "Replays", "Watch your matches again."),
-    ("OTHER_TRAINING", "set_parts_btn_01", "other_top_btn3_01", "training", "mods", "Mods", "Turn mods on and off, and find new ones."),
-    ("OTHER_KUMITE", "set_parts_btn_02", "other_top_btn3_02", "sparring", "controls", "Controls", "Set up controllers and the keyboard."),
-    ("OTHER_HOMERUN", "set_parts_btn_08", "p5_other_top_btn3_07", "homerun", "settings", "Settings", "Display, sound, online and more."),
-    ("OTHER_CHARAMAKE", "set_parts_btn_03", "other_top_btn3_03", "make_miifighter", "online", "Online", "Host or join a private room."),
-    ("OTHER_AMIIBO", "set_parts_btn_04", "other_top_btn3_04", "amiibo", "way", "Way to\nplay", "Choose Vanilla, Modded or HDR."),
-    ("OTHER_STAGEMAKE", "set_parts_btn_06", "other_top_btn3_05", "edit_stage", "news", "News", "See what is new in OpenSmash."),
+    ("OTHER_STANDARD", "set_parts_btn_00", "other_top_btn3_00", "standard", "mods", "Mods", "Turn mods on and off, or find new ones.", 2),
+    ("OTHER_TRAINING", "set_parts_btn_01", "other_top_btn3_01", "training", "way", "Way to\nplay", "Choose Vanilla, Modded or HDR.", 6),
+    ("OTHER_HOMERUN", "set_parts_btn_08", "p5_other_top_btn3_07", "homerun", "profile", "Profile", "See your profile and sign in.", 11),
+    ("OTHER_CHARAMAKE", "set_parts_btn_03", "other_top_btn3_03", "make_miifighter", "manage", "Manage\nInstall", "Update or repair OpenSmash.", 12),
+    ("OTHER_STAGEMAKE", "set_parts_btn_06", "other_top_btn3_05", "edit_stage", "news", "News", "See what is new in OpenSmash.", 7),
 )
-NOT_OURS = ("set_parts_btn_05", "set_parts_btn_07")   # (the challenger's button, VR)
+# (Mob Smash, amiibo, the challenger's button, VR)
+NOT_OURS = ("set_parts_btn_02", "set_parts_btn_04", "set_parts_btn_05", "set_parts_btn_07")
+# Where the four smaller tiles lie and how large they are, as (x, y, scale) in the row's points (1920 x 1080, from the middle): in the game's row, and
+# in ours, which has two in each line where the game has three. The large one stays. They end above the help line, which begins at -379, and are
+# laid out so that each lies within 30 degrees of straight on from its neighbours: the cursor goes to nothing else (less_online). Only Profile and
+# Mods do not see each other that way: from one to the other it goes over Way to play.
+PLACES = {"set_parts_btn_01": ((-304, 6, 1), (-181, -20, 1.22)), "set_parts_btn_08": ((453, 6, 1), (354, -20, 1.22)),
+          "set_parts_btn_03": ((-332, -196, 1), (-121, -256, 1.16)), "set_parts_btn_06": ((386, -197, 1), (299, -256, 1.16))}
 TITLE = "mnu_osm_title"
 TEXTS = ((TITLE, "OpenSmash"),) + tuple(t for e in ENTRIES for t in ((f"mnu_osm_{e[4]}", e[5]), (f"mnu_osm_help_{e[4]}", e[6])))
 SWAPPED = ("in_anim", "out_anim", "header", "selector_parts", "button_table", "footer_table", "preview_table", "howto_table",
@@ -265,11 +272,11 @@ OTHER_NAMES = ("initialize", "update_state_in", "button", "layout_view", "get_pa
     + SWAPPED + tuple(e[0] for e in ENTRIES)
 
 # Our button in Online > Smash. Its name is that of the page behind it (OpenSmash.Avalonia/Visuals/PlayRoom.cs), its help line the
-# Online entry's. The sign is the runtime's too (runtime/hle_door.h door_places), which knows the entry by it. ONLINE_PLACES: whose place
+# Online page's own. The sign is the runtime's too (runtime/hle_door.h door_places), which knows the entry by it. ONLINE_PLACES: whose place
 # it takes, the first that can be made (Background Matchmaking's, or the event button's).
 ONLINE_SIGN, ONLINE_ENTRY = 18, 5
-ONLINE_NAME, ONLINE_HELP = "mnu_osm_private_room", f"mnu_osm_help_{ENTRIES[ONLINE_ENTRY - 1][4]}"
-ONLINE_TEXTS = ((ONLINE_NAME, "Private\nroom"), (ONLINE_HELP, ENTRIES[ONLINE_ENTRY - 1][6]))
+ONLINE_NAME, ONLINE_HELP = "mnu_osm_private_room", "mnu_osm_help_online"
+ONLINE_TEXTS = ((ONLINE_NAME, "Private\nroom"), (ONLINE_HELP, "Host or join a private room."))
 ONLINE_PANE, ONLINE_TAG, ONLINE_BUTTON_ID = "set_parts_btn_osmash", "select_osmash", "ONLINE_MELEE_OSMASH"
 ONLINE_PLACES = ("background", "event")
 BACKGROUND_PANE, BACKGROUND_ID = "set_parts_btn_02", "ONLINE_MELEE_PARALLEL"
@@ -282,10 +289,10 @@ ONLINE_NAMES = {"background": ONLINE_TABLES + (BACKGROUND_ID, BACKGROUND_PANE, "
                                           "play_animation", "show", "hide")}
 
 # Our button in Vault > Replays: "Replays" alone would be one more of the game's own there (Replay Data, Videos, Edit Video), so it says
-# whose they are. The help line is the Replays entry's. The label's name goes into the place of mnu_replay_movie_edit, no longer.
+# whose they are. The label's name goes into the place of mnu_replay_movie_edit, no longer.
 VAULT_SIGN, VAULT_ENTRY = 17, 1
-VAULT_NAME, VAULT_HELP = "mnu_osm_vault_replays", f"mnu_osm_help_{ENTRIES[VAULT_ENTRY - 1][4]}"
-VAULT_TEXTS = ((VAULT_NAME, "OpenSmash replays"), (VAULT_HELP, ENTRIES[VAULT_ENTRY - 1][6]))
+VAULT_NAME, VAULT_HELP = "mnu_osm_vault_replays", "mnu_osm_help_replays"
+VAULT_TEXTS = ((VAULT_NAME, "OpenSmash replays"), (VAULT_HELP, "Watch your matches again."))
 VAULT_PANE, VAULT_TAG, VAULT_BUTTON_ID, VAULT_ID = "set_parts_btn_osmash", "preview_os", "COLLECTION_REPLAY_OSMASH", 4
 VAULT_LAY, VAULT_OUR_LAY = "lay_01", "lay_os"   # (the window's arrangement of three, ours of four)
 VAULT_NAMES = ("initialize", "setup_selector", "button", "add_id", "COLLECTION_REPLAY", "button_table", "footer_table", "preview_table",
@@ -293,7 +300,7 @@ VAULT_NAMES = ("initialize", "setup_selector", "button", "add_id", "COLLECTION_R
 
 
 # The three of the game's tiles in Options that open a page of ours: the sign (runtime/hle_door.h door_places), the entry (of the launcher's
-# pages past the row's seven: runtime/gpu_pages.h PAGES_AT_ENTRY), the tile's pane, the layout of ours it uses, the game's name there, by which the
+# pages: runtime/gpu_pages.h PAGES_AT_ENTRY), the tile's pane, the layout of ours it uses, the game's name there, by which the
 # tile is known, and ours in its place, no longer (None: the game's stays). The runtime finds the way to the game's own screen by the sign.
 OPTIONS_LAYOUT = "ui/layout/menu/option_top/option_top/layout.arc"
 OPTION_NAME, OPTION_HELP = "mnu_osm_opt_video", "mnu_opt_top_help_video"   # (the second is the game's own: its script asks for it)
@@ -333,12 +340,12 @@ FPS_NAMES = FPS_IDS + FPS_CALLS + (SELECTOR_CLASS, FOOTER_CLASS, "set_footer_mes
 OPTIONS_SIGN, OPTIONS_NAME = 20, "mnu_osm_option_key"
 OPTIONS_TEXTS = ((OPTIONS_NAME, "OpenSmash settings"),)
 
-# The letter in the side bar: the sign while it is picked, the one while the bar is open, the row's entry. Its name is that entry's, in the
+# The letter in the side bar: the sign while it is picked, the one while the bar is open, the News entry. Its name is that of the row's News, in the
 # place of mnu_pallet_inbox, no longer.
 BAR_LAYOUT = "ui/layout/menu/pallet_menu/pallet_menu/layout.arc"
 BAR_SIGN, BAR_OPEN_SIGN, BAR_ENTRY = 22, 23, 7
-BAR_NAME = f"mnu_osm_{ENTRIES[BAR_ENTRY - 1][4]}"
-BAR_TEXTS = ((BAR_NAME, ENTRIES[BAR_ENTRY - 1][5]),)
+BAR_NAME = "mnu_osm_news"
+BAR_TEXTS = ((BAR_NAME, "News"),)
 # (the name of Local Wireless there, in the place of mnu_pallet_local, no longer)
 ROOMS_NAME = "mnu_osm_rooms"
 ROOMS_TEXTS = ((ROOMS_NAME, "Rooms"),)
@@ -642,7 +649,7 @@ def our_row(original, sizes):
         w(NEWTABLE, 6)
         if table == "preview_table":
             w(SETTABLE, 6, w.k("layout_view"), 3)
-        for n, (slot, pane, _part, _preview, label, _text, _help) in enumerate(ENTRIES, 1):
+        for n, (slot, pane, _part, _preview, label, *_more) in enumerate(ENTRIES, 1):
             w(GETTABLE, 7, 5, w.k(slot))
             w(NEWTABLE, 8)
             if table == "button_table":
@@ -1366,7 +1373,6 @@ MENU, ROW, PREVIEW, HEADER = "main_menu", "other_top", "other_top_preview", "mai
 OUR_ROW, OUR_PREVIEW, OUR_HEADER, OUR_BUTTON = "osm_row", "osmash_preview", "osmash_header", "osmash_btn_{}"
 INFO = "info/layout.info"
 HEADER_ICON, GROUND = "icon_main_menu_02_s^s", "osmash_preview_0^u"
-WORDLESS, WORDS = 6, 5                          # (amiibo's button has a logo in place of a text: it gets Mii Fighter's)
 
 
 def cstr(data, at):
@@ -2200,6 +2206,24 @@ def own_place(menu, opening, closing, coming):
     return (place.real, place.imag, z - tile_z, math.degrees(cmath.phase(turned)), abs(turned)), {0: to.real / end[0], 1: to.imag / end[1], 5: 0.0}, c
 
 
+def five_places(f, row, tell):
+    """The row's four smaller tiles where PLACES says, larger than the game's, as two of its buttons are gone from between them. Where the
+    game's are not as this knows them (a mod's layout) they stay where they are, with gaps, and why is told."""
+    try:
+        still_panes(f, ROW, PLACES)
+        secs = {pane: row.secs[row.pane(pane)[0]] for pane in PLACES}
+        for pane, ((x, y, scale), _ours) in PLACES.items():
+            was = struct.unpack_from("<2f", secs[pane], 44) + struct.unpack_from("<2f", secs[pane], 68)
+            if max(abs(a - b) for a, b in zip(was, (x, y))) > 1 or max(abs(v - scale) for v in was[2:]) > 0.01:
+                raise Error(f"the pane {pane} lies at ({was[0]:.0f}, {was[1]:.0f}) with the size {was[2]:.2f}, not at ({x}, {y})")
+    except NOT_KNOWN as e:
+        tell(f"its tiles stay in the places of the game's own, with gaps ({e})")
+        return
+    for pane, (_theirs, (x, y, scale)) in PLACES.items():
+        struct.pack_into("<2f", secs[pane], 44, x, y)
+        struct.pack_into("<2f", secs[pane], 68, scale, scale)
+
+
 def add_row(arc, pictures=True, tell=lambda text: None):
     """The main menu's layout archive with OpenSmash's row beside Games & More's. pictures: with ours, else the game's; tell:
     takes a line for the log on what differs from one layout to another."""
@@ -2207,9 +2231,9 @@ def add_row(arc, pictures=True, tell=lambda text: None):
     new = []                                    # (mb.add_pictures': name, the one it is made after, its bytes)
     textures = bytearray(f.get(mb.TEXTURES)) if pictures else None
 
-    def picture(name, like, number, large=False):
+    def picture(name, like, number, large=False, place=0):
         if pictures:
-            new.append((name, like, mb.picture_like(textures, like, number, large)))
+            new.append((name, like, mb.picture_like(textures, like, number, large, place=place)))
         return name if pictures else like
 
     # the buttons
@@ -2219,8 +2243,8 @@ def add_row(arc, pictures=True, tell=lambda text: None):
         row.drop(pane)
     for pane in ("txt_play", "txt_edit"):
         row.hide(pane)
-    words, words_part = f.layout(ENTRIES[WORDS - 1][2]), ENTRIES[WORDS - 1][2]
-    for n, (_slot, pane, part, _preview, label, _text, _help) in enumerate(ENTRIES, 1):
+    five_places(f, row, tell)
+    for n, (_slot, pane, part, _preview, label, _text, _help, entry) in enumerate(ENTRIES, 1):
         ours = OUR_BUTTON.format(n)
         row.set_part(pane, part, ours)
         b = f.layout(part)
@@ -2228,21 +2252,15 @@ def add_row(arc, pictures=True, tell=lambda text: None):
         icons, names = {}, b.names(b"txl1")
         for name in names:
             if "_icon_o" in name:               # (.._icon_off^s and .._icon_on^u, whatever the layout's own number)
-                icons[name] = picture(f"osmash_icon_{n}_{name.partition('_icon_')[2]}", name, n)
+                icons[name] = picture(f"osmash_icon_{n}_{name.partition('_icon_')[2]}", name, entry)
         if len(icons) != 2:
             raise Error(f"the layout {part} does not have two icons")
         b.set_names(b"txl1", [icons.get(name, name) for name in names])
-        if n == WORDLESS:
-            if not {"BlinkOn", "BlinkOff"} <= set(f.anims(part)) & set(f.anims(words_part)):
-                raise Error(f"the layout {part} does not have the two looks of a button")
-            if not give_words(b, words):
-                tell(f"the text of {words_part} has no shadow: the black outline of entry {n} may stay when it is not picked")
         panes = {pane_name(s) for s in b.secs}
         shown = [p for p in ("txt", "txt_other") if p in panes]
         if len(shown) != 1:
             raise Error(f"the layout {part} does not have one text")
-        for p in shown + ["txt_off"] * (n == WORDLESS):
-            b.set_label(p, f"mnu_osm_{label}")
+        b.set_label(shown[0], f"mnu_osm_{label}")
         if "nul_txt_jp" in panes:               # (the text for Japan and the one for elsewhere: ours has the second alone)
             b.hide("nul_txt_jp")
             other = b.secs[b.pane("nul_txt_other")[0]]
@@ -2252,12 +2270,7 @@ def add_row(arc, pictures=True, tell=lambda text: None):
             b.hide("set_pats_btn_key_help")
         f.put(f"blyt/{ours}.bflyt", b.write())
         for anim in f.anims(part):
-            body = f.anim(part, anim)
-            if n == WORDLESS and anim in f.anims(words_part):
-                theirs, picked = f.anim(words_part, anim), anim == "BlinkOn"
-                looks = [shown_as("txt_other", 255.0 * picked), shown_as("txt_off", 255.0 * (not picked))] if anim.startswith("Blink") else []
-                body = anim_with(body, anim_contents(theirs, "txt_other") + anim_contents(theirs, "txt_other", "txt_off") + looks)
-            f.put(f"anim/{ours}_{anim}.bflan", body)
+            f.put(f"anim/{ours}_{anim}.bflan", f.anim(part, anim))
         f.list_copy(part, ours, f.anims(part))
     f.put(f"blyt/{OUR_ROW}.bflyt", row.write())
     f.list_copy(ROW, OUR_ROW, f.anims(ROW))
@@ -2270,7 +2283,7 @@ def add_row(arc, pictures=True, tell=lambda text: None):
     ground, shown = (struct.unpack_from("<H", p.secs[p.pane(n)[0]], 0x54 + 16)[0] for n in ("bg_00", "preview"))
     if ground == shown or max(ground, shown) >= len(bodies) or None in (picture_place(bodies[ground], p.version), picture_place(bodies[shown], p.version)):
         raise Error("the preview's two pictures are not two")
-    first = picture("osmash_preview_1^u", game.format(ENTRIES[0][3]), 1, True)
+    first = picture("osmash_preview_1^u", game.format(ENTRIES[0][3]), ENTRIES[0][7], True, 1)
     for material, name in ((ground, picture(GROUND, game.format(ENTRIES[0][3]), 0, True)), (shown, first)):
         if name not in names:
             names.append(name)
@@ -2279,9 +2292,9 @@ def add_row(arc, pictures=True, tell=lambda text: None):
     p.set_materials(bodies)
     f.put(f"blyt/{OUR_PREVIEW}.bflyt", p.write())
     f.put(f"anim/{OUR_PREVIEW}_anim_in.bflan", f.anim(PREVIEW, "anim_in"))
-    for n, (*_e, preview, _label, _text, _help) in enumerate(ENTRIES, 1):
+    for n, (_slot, _pane, _part, preview, _label, _text, _help, entry) in enumerate(ENTRIES, 1):
         like = game.format(preview)
-        name = first if n == 1 else picture(f"osmash_preview_{n}^u", like, n, True)
+        name = first if n == 1 else picture(f"osmash_preview_{n}^u", like, entry, True, n)
         anim = anim_named(f.anim(PREVIEW, f"select_{preview}"), f"select_{preview}", f"select_{n}")
         f.put(f"anim/{OUR_PREVIEW}_select_{n}.bflan", anim_picture(anim, {like: name}) if name != like else anim)
     f.list_copy(PREVIEW, OUR_PREVIEW, ["anim_in"] + [f"select_{n}" for n in range(1, len(ENTRIES) + 1)])
@@ -2330,47 +2343,6 @@ def add_row(arc, pictures=True, tell=lambda text: None):
     if pictures:
         f.put(mb.TEXTURES, mb.add_pictures(textures, new))
     return sarc_write(f.files)
-
-
-SHADOW_ON, BORDER_HIDDEN, BORDER_TWICE = 1, 4, 8   # (a text pane's flags at 0x5E: public layout editors' documentation)
-
-
-def give_words(b, words):
-    """The button layout `b` with the text pane of `words` in the place of its logo, beside its icon: two of it, txt_other as
-    it is while the button is picked and txt_off as it is while it is not, without the shadow, which is the black outline.
-    In the button this comes from the animation fades the shadow's colour out. Here that did not happen in the real game,
-    though the letters' colour did change by the same animation (why is not known: the text, its material and what is done to
-    them are the same bytes), so the two looks do not hang on it. False: the text has no shadow to take off."""
-    a, end = words.pane("txt_other")
-    more = [bytearray(s) for s in words.secs[a:end]]
-    material, font = struct.unpack_from("<HH", more[0], 0x58)
-    body = words.materials()[material]
-    if any(s[:4] == b"pas1" for s in more) or picture_place(body, words.version) is not None or words.version != b.version:
-        raise Error("the text for the button without one is not as this knows it")
-    fonts, bodies, name = b.names(b"fnl1") if any(s[:4] == b"fnl1" for s in b.secs) else None, b.materials(), words.names(b"fnl1")[font]
-    if fonts is None:                           # (a layout without a text has no list of fonts: after its pictures')
-        b.secs.insert(b.one(b"txl1") + 1, bytearray(b"fnl1" + bytes(8)))
-        fonts = []
-    if name not in fonts:
-        fonts.append(name)
-        b.set_names(b"fnl1", fonts)
-    struct.pack_into("<HH", more[0], 0x58, len(bodies), fonts.index(name))
-    struct.pack_into("<2f", more[0], 44, 58.0, 6.0)   # (between the icon and the button's right end)
-    off, off_body = [bytearray(s) for s in more], bytearray(body)
-    put_fixed(off[0], 12, "txt_off", 24, "a pane")
-    put_fixed(off_body, 0, "txt_off", 28, "a material")   # (a material of its own: an animation finds it by its name)
-    struct.pack_into("<H", off[0], 0x58, len(bodies) + 1)
-    shadow = off[0][0x5E] & SHADOW_ON
-    # (Without the shadow a thin black line stayed around the letters in the real game: the font's own border, drawn twice by
-    # flag 8. The game's own texts for a button that is not picked carry 4 alone, the border not drawn: so does this one.)
-    off[0][0x5E] = off[0][0x5E] & ~(SHADOW_ON | BORDER_TWICE) | BORDER_HIDDEN
-    more[0][10] = 0                             # (not picked until the menu says so)
-    b.set_materials(bodies + [body, off_body])
-    b.hide("nul_logo")
-    at = b.pane("nul_logo")[1]
-    b.secs[at:at] = more + off
-    b.regroup(lambda names: names + ["txt_other", "txt_off"] if "icon_on" in names else names)
-    return bool(shadow)
 
 
 # ---- the button in Online > Smash ------------------------------------------------------------------------------------------------

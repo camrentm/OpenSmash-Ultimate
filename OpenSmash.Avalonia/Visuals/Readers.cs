@@ -250,7 +250,7 @@ public sealed partial class ClassicSurface
             "play" => T("Play"),
             "news" when NewsPost is { } post && _newsOpen => Sentences([post.Title, post.Subtitle, post.Text]),
             "news" => T("News"),
-            "settings" when _settingsOpen => Joined(T(_options != "" ? "Options" : "Settings"), T(TabLabel(_settingsTab)), T(_settingsTabs[_settingsTab].Name switch { "Update" => _updateMessage, "Storage" => _storageText, _ => "" })),
+            "settings" when _settingsOpen => Joined(T(_options != "" ? "Options" : SettingsTitle), T(TabLabel(_settingsTab)), T(_settingsTabs[_settingsTab].Name switch { "Update" => _updateMessage, "Storage" => _storageText, _ => "" })),
             "settings" => T("Settings"),
             "rooms" => Sentences([T("Yuzu room"), T(_roomStatus)]),
             "replay" when _replay is { Frames.Count: > 0 } r => Sentences([T("Replay"), Joined([.. r.Players.Select((p, i) => Joined(ReplayName(r, i), FighterOf(p)))]), OpenSmash.Core.Arena.ReplayNames.Stage(r.Stage), _replayPlays ? "" : ReplayLength(ReplayFrameNow) + " / " + ReplayLength(r.Frames.Count)]),

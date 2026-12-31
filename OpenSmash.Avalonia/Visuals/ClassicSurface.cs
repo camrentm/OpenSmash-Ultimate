@@ -676,5 +676,5 @@ public sealed partial class ClassicSurface : Control
     void AddHit(string id,float x,float y,float w,float h)=>_hits.Add((id,new(x,y,w,h)));
     void Hit(string id,float x,float y,float w,float h)=>AddHit(id,x,y,w,h);
     /// <summary>where Back and Esc go from a page</summary>
-    string ParentView=>_view switch{"mods" or "mods_browser" or "setup_modding" or "presets" or DownloadsPage=>ModsHome,"rooms"=>"settings","replay"=>"profile",_=>InGame?Hub:"play"};
+    string ParentView=>_view switch{"mods" or "mods_browser" or "setup_modding" or "presets" or DownloadsPage=>ModsHome,"rooms"=>"settings","replay"=>"profile","settings" when _part==ProfilePart=>"profile",_=>InGame?Hub:"play"};
 }

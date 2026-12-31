@@ -272,9 +272,9 @@ class Layout(unittest.TestCase):
         for name in set(self.after) - set(self.before) | {'blyt/online_melee.bflyt'}:
             self.assertEqual(both[name], self.after[name], name)
         found = mb.textures(both[mb.TEXTURES])
-        self.assertEqual(len(found), len(pictures_with()) + 24 + 3)
+        self.assertEqual(len(found), len(pictures_with()) + 18 + 3)
         signs = {both[mb.TEXTURES][f[5]:f[5] + 16] for n, f in found.items() if n.startswith('osmash_preview')}
-        self.assertLessEqual({mb.sign(n) for n in (*range(10, 17), 18)}, signs)
+        self.assertLessEqual({mb.sign(n) for n in (*range(10, 15), 18)}, signs)
         self.assertEqual(set(contents(ml.add_row(ml.add_online(self.game, place='event')))), set(both))
 
     def test_refused(self):
@@ -470,11 +470,9 @@ class Words(unittest.TestCase):
     def test_named_after_the_launchers_page(self):
         with open(os.path.join(ROOT, 'OpenSmash.Avalonia', 'Visuals', 'PlayRoom.cs'), encoding='utf-8') as f:
             self.assertIn(f'return new(id, "{ml.ONLINE_TEXTS[0][1].replace(chr(10), " ")}"', f.read())
-        self.assertEqual(ml.ENTRIES[ml.ONLINE_ENTRY - 1][4], 'online')
 
-    def test_the_help_line_is_the_rows(self):
-        self.assertIn(ml.ONLINE_TEXTS[1], ml.TEXTS)
-        self.assertNotIn(ml.ONLINE_NAME, dict(ml.TEXTS))
+    def test_its_labels_are_its_own(self):
+        self.assertEqual({label for label, _t in ml.ONLINE_TEXTS} & set(dict(ml.TEXTS)), set())
 
 
 # ---- the script, run ----------------------------------------------------------------------------------------------------------
@@ -765,7 +763,7 @@ class Starts(tmb.StartsCase):
 
     def test_the_button_in_online_without_the_row(self):
         """A layout without a button of Games & More's, and a mod's own script for that row."""
-        layout = arc_with(lambda f: f.pop('blyt/other_top_btn3_02.bflyt'))
+        layout = arc_with(lambda f: f.pop('blyt/other_top_btn3_03.bflyt'))
         self.mod('Theme', {mb.LAYOUT: layout})
         for arcropolis in (False, True):
             if arcropolis:

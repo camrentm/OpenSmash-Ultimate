@@ -333,7 +333,7 @@ class GamePages(unittest.TestCase):
         """A on an entry of OpenSmash's row in the main menu, or on its buttons in the game's other screens, and X in Options (hle_door.h): kept from
         the game, every other button given to it, and the launcher is told which page, not from where."""
         l, m = self.start(SSBU_SHOP_MENU='1', SSBU_MENU_LEVEL='1')
-        for sign, n in [(9 + n, n) for n in range(1, 8)] + [(17, 1), (18, 5), (19, 9), (20, 4), (21, 8), (24, 10), ('22 23', 7)]:
+        for sign, n in [(10, 2), (11, 6), (12, 11), (13, 12), (14, 7)] + [(17, 1), (18, 5), (19, 9), (20, 4), (21, 8), (24, 10), ('22 23', 7)]:
             m.ok(f'sign {sign}')
             key = 'X' if sign == 20 else 'A'
             for other in 'ABXY'.replace(key, ''):
@@ -347,13 +347,13 @@ class GamePages(unittest.TestCase):
             l.order(CLOSE)
             self.assertTrue(self.fade(m, 0.1)[-1][2])
             self.assertEqual(self.fade(m, 0.3)[-1][1:5], (0, 0, 0, 0))   # (gone, and the game has its input again)
-        for sign in (0, 1, 9, '-', 22, 23, '12 23', '20 23', '24 23'):   # (the button, the game's own row, nothing, the side bar closed or on another button: the game's)
+        for sign in (0, 1, 9, 15, 16, '-', 22, 23, '12 23', '20 23', '24 23'):   # (the button, the game's own row, nothing, the side bar closed or on another button: the game's)
             m.ok(f'sign {sign}')
             self.assertEqual((m.ask('press A'), m.ask('press X')), ('press 1', 'press 1'))
             self.assertEqual(self.pages(m)[0], 0)
         m.ok('sign 12')   # (an A that came to the game all the same: its call for the shop opens the same page)
         m.ok('shop')
-        self.assertEqual(l.said()[-1][3], 16 + 3)
+        self.assertEqual(l.said()[-1][3], 16 + 11)
         l.order(CLOSE)
         self.fade(m, 0.4)
         m.ok('sign 18')

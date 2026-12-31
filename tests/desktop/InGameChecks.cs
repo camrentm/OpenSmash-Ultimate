@@ -20,7 +20,7 @@ static class InGameChecks
     {
         if (OperatingSystem.IsMacOS()) return;   // (not there yet)
         temporary = Path.Combine(temporary, "in-game"); Directory.CreateDirectory(temporary); Failed.Clear();
-        foreach (var part in new Action<string>[] { Pages, Menu, Row, Options, Replays, Cover, Restarts, Carried, Choices })
+        foreach (var part in new Action<string>[] { Pages, Menu, Row, Parts, Options, Replays, Cover, Restarts, Carried, Choices })
             try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the pages in the game:\n" + string.Join("\n", Failed));
     }
@@ -217,8 +217,72 @@ static class InGameChecks
         Open(22); p.S.OpenPlayMenu("vanilla"); Frame(); Key(27); Check(p.S.CurrentView == "play" && (string)p.Get("_playOpen") == "" && !asked.Contains("game:back"), "Vanilla goes back to the ways to play first", p.S.CurrentView + p.Get("_playOpen")); Key(27); Check(asked.Contains("game:back") && !hub, "and those to the game"); p.S.CloseInGame();
         // Esc afterwards: the page that was open, and back from it leads to the menu
         Open(23); p.S.CloseInGame(); Open(0); Check(p.S.CurrentView == "news", "Esc opens the page that was open last", p.S.CurrentView); Key(27); Check(p.S.CurrentView == "hub" && asked.Count == 0, "and back leads to the menu there", p.S.CurrentView); p.S.CloseInGame();
-        foreach (int by in new[] { 16, 27, 2, -1, int.MaxValue, int.MinValue }) { Open(0); p.S.Navigate("news"); p.S.CloseInGame(); Open(by); Check(p.S.CurrentView == "news", $"an opening of no known kind ({by}) is Esc's", p.S.CurrentView); p.S.CloseInGame(); }
+        foreach (int by in new[] { 16, 29, 2, -1, int.MaxValue, int.MinValue }) { Open(0); p.S.Navigate("news"); p.S.CloseInGame(); Open(by); Check(p.S.CurrentView == "news", $"an opening of no known kind ({by}) is Esc's", p.S.CurrentView); p.S.CloseInGame(); }
         p.S.GameRunning = false;
+    }
+
+    // Profile and Manage install, the two tiles of the game's row that the menu of tiles does not have: their pages, what of Settings they hold, and back.
+    static void Parts(string temporary)
+    {
+        using var p = new Place(temporary, "parts"); var asked = new List<string>(); p.S.ActionRequested += id => { if (id.StartsWith("game:") || id.StartsWith("settings:") || id.StartsWith("update:")) asked.Add(id); };
+        using var pages = GamePages.Create()!; using var memory = Memory(pages, out var held); using var _ = held; int W = 1920, H = 1080; bool hub = false;
+        void Frame() { p.S.FrozenTime += 1; p.S.InvalidateVisual(); p.S.FrameInGame(W, H, pages); hub |= p.S.CurrentView == "hub"; }
+        List<(string Id, System.Drawing.RectangleF R)> Hits() => (List<(string, System.Drawing.RectangleF)>)p.Get("_hits");
+        void Key(int code) { p.S.KeyInGame(code, true, 0); p.S.KeyInGame(code, false, 0); Frame(); }
+        void Open(int entry) { hub = false; asked.Clear(); p.S.OpenInGame(W, H, 16 + entry, pages.PadSource); Frame(); Frame(); }
+        T Of<T>(object of, string name) => (T)of.GetType().GetField(name)!.GetValue(of)!;
+        string[] Tabs() => [.. ((Array)p.Get("_settingsTabs")).Cast<object>().Select(t => Of<string>(t, "Name"))]; string Tab() => Tabs()[(int)p.Get("_settingsTab")];
+        string[] Rows() => [.. ((Array)p.Call("GetVisibleSettings")!).Cast<object>().Select(r => Of<string>(r, "Key"))]; string Chosen() => Rows()[(int)p.Get("_sel")];
+        const int Enter = 13, Esc = 27, Up = 0x26, Right = 0x27, Down = 0x28; string[] manage = ["Update", "DLC", "Storage", "Game files"], own = ["Save data", "Privacy"];
+        p.S.Community.HasApp = true; p.S.GameRunning = true; p.S.GameBegins(); p.S.Navigate("settings"); string[] all = Tabs(); p.S.Navigate("play");
+        foreach (var (w, h) in new[] { (1920, 1080), (1280, 720), (2560, 1440), (1024, 576) })
+        {
+            (W, H) = (w, h); string size = $"({W}x{H})", at = W == 1920 ? "" : $"-{W}x{H}";
+            bool Inside() => Hits().All(x => x.R.X >= -1 && x.R.Y >= -1 && x.R.Right <= W + 1 && x.R.Bottom <= H + 1) && !Hits().Any(x => x.Id is "close" or "min" or "max" or "brand" || x.Id.StartsWith("nav:") && x.Id != "nav:back");
+            Open(12); Check(p.S.CurrentView == "settings" && p.S.OptionsTitle == "Manage Install" && Tabs().SequenceEqual(manage) && Tab() == "Update" && p.S.InColumn && !hub, $"entry 12 opens Manage Install with its own pages alone {size}", p.S.CurrentView + p.S.OptionsTitle + string.Join(",", Tabs()));
+            foreach (string page in manage)
+            {
+                Check(Tab() == page && Inside() && Hits().Count(x => x.Id.StartsWith("tab:")) == 4, $"{page}: all of it in the picture, beside the list of four {size}", Tab()); Shot(memory, "manage-" + page.Replace(" ", "-").ToLowerInvariant() + at, W, H);
+                if (page != manage[^1]) Key(Down);
+            }
+            Check(Rows().SequenceEqual(["game_files"]), "Game files has its one row", string.Join(",", Rows()));
+            Key(Esc); Check(asked.SequenceEqual(["game:back"]) && !hub && !p.S.HasPrompt, $"and Esc leads to the game {size}", p.S.CurrentView + string.Join(",", asked)); p.S.CloseInGame(); Check(p.S.OptionsTitle == "Settings" && Tabs().SequenceEqual(all), "Settings has all its pages again", string.Join(",", Tabs()));
+
+            Open(11); Check(p.S.CurrentView == "profile" && !hub && Inside() && Hits().Any(x => x.Id == "community:signin"), $"entry 11 opens Profile, with signing in on its card {size}", p.S.CurrentView + string.Join(",", Hits().Select(x => x.Id)));
+            var tiles = new[] { "community:signin", "profile:save", "profile:privacy" }.Select(id => Hits().LastOrDefault(x => x.Id == id).R).ToArray();
+            Check(tiles.All(r => r.Width > 60 && r.Height > 30) && tiles[0].Bottom <= tiles[1].Y && tiles[1].Right <= tiles[2].X, "Save data and Privacy side by side under it", string.Join(" ", tiles)); Shot(memory, "profile" + at, W, H);
+            Key(Esc); Check(asked.SequenceEqual(["game:back"]) && !hub, "and Esc leads to the game", p.S.CurrentView + string.Join(",", asked)); p.S.CloseInGame();
+        }
+        (W, H) = (1920, 1080);
+
+        // signed in, the two lie under the account's own tiles
+        p.S.Community.AccountMode = true; p.S.Community.Me = new OpenSmash.Core.Profile { Username = "Player", Tag = 7 }; foreach (var (w, h) in new[] { (1280, 720), (1024, 576) })
+        {
+            (W, H) = (w, h); Open(11); var card = new[] { "community:shown", "community:signout", "profile:save", "profile:privacy" }.Select(id => Hits().LastOrDefault(x => x.Id == id).R).ToArray();
+            Check(card.All(r => r.Width > 60 && r.Height > 24 && r.Bottom < H) && card[0].Bottom <= card[1].Y && card[1].Bottom <= card[2].Y && card[2].Right <= card[3].X, $"signed in they lie under Sign out ({W}x{H})", string.Join(" ", card)); Shot(memory, $"profile-signed-in-{W}x{H}", W, H); p.S.CloseInGame();
+        }
+        (p.S.Community.AccountMode, p.S.Community.Me) = (false, null); (W, H) = (1920, 1080);
+
+        // the arrows on the card, into a part and back onto its tile
+        Open(11); Check((string)p.Get("_profSel") == "community:signin", "it begins on signing in", (string)p.Get("_profSel")); Key(Down); Check((string)p.Get("_profSel") is "profile:save" or "profile:privacy", "down from there are the two", (string)p.Get("_profSel"));
+        if ((string)p.Get("_profSel") != "profile:save") Key(0x25); Check((string)p.Get("_profSel") == "profile:save" && (string)p.Get("_help") == "Your save is backed up first.", "Save data, with its line", (string)p.Get("_profSel") + p.Get("_help"));
+        Key(Enter); Check(p.S.CurrentView == "settings" && p.S.OptionsTitle == "Profile" && Tabs().SequenceEqual(own) && Tab() == own[0] && !p.S.InColumn && Chosen() == "complete_save" && Rows().Take(2).SequenceEqual(["complete_save", "unlock_fighters"]), "A opens its rows", p.S.OptionsTitle + string.Join(",", Tabs().Concat(Rows()))); Shot(memory, "profile-save", W, H);
+        string saved = p["complete_save"]; Key(Enter); Key(saved == "on" ? 0x25 : Right); Key(Enter); Check(p["complete_save"] != saved && p.S.GameWants.Count == 1, "a choice there is Settings' own, and wants a restart", p["complete_save"] + saved + p.S.GameWants.Count);
+        Key(Esc); Check(p.S.InColumn && asked.All(a => a != "game:back"), "Esc goes to the list of the two first"); Key(Esc); Check(p.S.CurrentView == "profile" && (string)p.Get("_profSel") == "profile:save" && !asked.Contains("game:back"), "then to Profile, on the tile", p.S.CurrentView + p.Get("_profSel"));
+        Key(Esc); Check(p.S.HasPrompt && !asked.Contains("game:back"), "and on the way to the game it asks about the restart"); p.S.Activate("modal:yes"); Check(asked.Contains("game:again"), "and restarts", string.Join(",", asked)); p.S.CloseInGame();
+        Open(11); Click("profile:privacy"); Check(p.S.OptionsTitle == "Profile" && Tab() == "Privacy" && Chosen() == "reports" && !p.S.InColumn, "a click on Privacy opens that", Tab()); Shot(memory, "profile-privacy", W, H);
+        Click("nav:back"); if (p.S.CurrentView == "settings") Click("nav:back"); Check(p.S.CurrentView == "profile" && (string)p.Get("_profSel") == "profile:privacy", "the arrow in the corner leads back to it", p.S.CurrentView + p.Get("_profSel")); p.S.CloseInGame();
+        Open(11); Check((string)p.Get("_profSel") == "community:signin", "the next time it begins at the start", (string)p.Get("_profSel")); Click("profile:save"); p.S.CloseInGame(); Check(Tabs().SequenceEqual(all) && p.S.OptionsTitle == "Settings", "closed from there Settings is what it was", string.Join(",", Tabs()));
+
+        // what needs the game closed asks first, through the window's own way (MainWindow.InGame.cs)
+        Open(12); Key(Down); Key(Down); Key(Down); Key(Right); Check(Chosen() == "game_files" && !p.S.InColumn, "right goes to the row", p.S.InColumn.ToString()); Key(Enter); Check(asked.SequenceEqual(["settings:game"]), "which asks for what Settings asks for", string.Join(",", asked)); p.S.CloseInGame();
+        var leads = typeof(MainWindow).GetMethod("NeedsGameClosed", BindingFlags.Static | BindingFlags.NonPublic)!; var beside = typeof(MainWindow).GetMethod("BesideGame", BindingFlags.Static | BindingFlags.NonPublic)!;
+        foreach (var (id, closes) in new[] { ("settings:game", true), ("update:apply", true), ("update:build", true), ("storage:move", true), ("dlc:files", true), ("update:check", false), ("community:signin", false) })
+            Check((bool)leads.Invoke(null, [id])! && (bool)beside.Invoke(null, [id])! == !closes, $"{id} {(closes ? "asks to close the game" : "is done beside the game")}");
+        // the menus around it: Esc's opens Settings whole, and neither of the two is a tile there
+        Open(12); p.S.CloseInGame(); Open(4); Check(Tabs().SequenceEqual(all) && p.S.OptionsTitle == "Settings", "Settings from its own entry is whole", string.Join(",", Tabs())); p.S.CloseInGame(); Open(8); p.S.CloseInGame(); Open(12); Check(Tabs().SequenceEqual(manage), "after a page of Options too", string.Join(",", Tabs())); p.S.CloseInGame();
+        p.S.GameRunning = false; p.S.Navigate("profile"); p.Frame(); Check(!Hits().Any(x => x.Id.StartsWith("profile:")), "the launcher's own Profile page is as it was");
+        void Click(string id) { var r = Hits().Last(x => x.Id == id).R; double x = (r.X + r.Width / 2) / W, y = (r.Y + r.Height / 2) / H; p.S.MouseInGame(x, y, 0); Frame(); p.S.MouseInGame(x, y, 1); p.S.MouseInGame(x, y, 2); Frame(); }
     }
 
     // The pages behind Controls, Display and Online on the game's Options screen: each stands alone on its own rows, under "Options" and its name.

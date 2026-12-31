@@ -42,11 +42,11 @@ TEXTURES = "timg/__Combined.bntx"
 PICTURE, SHADOW = "icon_main_menu_eshop_normal^s", "icon_main_menu_eshop_glow^s"
 PREVIEW = "main_menu_lct_center_image_tutorial^u"
 NAME_LABEL, HELP_LABEL = "mnu_top_tip_eshop", "mnu_top_help_eshop"
-NAME, HELP = "OpenSmash", "Replays, mods, controls and more"
+NAME, HELP = "OpenSmash", "Mods, ways to play, news and more"
 BC4_UNORM = 0x1D01
 BC5_UNORM, BC7_SRGB = 0x1E01, 0x2006
 GLOW = 155                                      # the shadow's strongest value (the game's own reaches it)
-VERSION = 11                                    # (tools/mods.py makes the files again when this changes)
+VERSION = 12                                    # (tools/mods.py makes the files again when this changes)
 
 
 # ---- the picture -----------------------------------------------------------------------------------
@@ -168,8 +168,13 @@ DISPLAY = _of_128([_round(6, 16, 116, 96, 6), [(18, 46), (110, 46), (110, 100), 
                    [(30, 58), (56, 58), (56, 68), (40, 68), (40, 84), (30, 84)], [(98, 88), (72, 88), (72, 78), (88, 78), (88, 62), (98, 62)]])
 
 
-# (each in a square of 100, as pieces for fill(): replays, mods, controls, settings, online, way to play, news; then what is in no row: display,
-# by the number of its page (menu_level.py FPS_ENTRY), and rooms, which opens none)
+# A box with its lid and an arrow down into it, as the launcher's own mark of Manage Install (SettingsMarks.cs), but heavier.
+MANAGE = [[[(42, 4), (58, 4), (58, 34), (76, 34), (50, 62), (24, 34), (42, 34)]],
+          [[(6, 52), (20, 52), (20, 82), (80, 82), (80, 52), (94, 52), (94, 96), (6, 96)]]]
+
+
+# (each in a square of 100, as pieces for fill(), by the number of its page, runtime/gpu_pages.h PAGES_AT_ENTRY: replays, mods, controls, settings,
+# online, way to play, news, display; 9 and 10 are the game's Controls and Online in Options, which keep the game's icons; profile, manage install)
 ICONS = (
     [[_arc(50, 50, 45, -35, 265) + _arc(50, 50, 34, 265, -35)], [[(44, -3), (66, 10), (46, 24)]], [[(41, 33), (69, 50), (41, 67)]]],
     [[[(10, 32), (33, 32)] + _arc(42, 21, 13, 130, 410) + [(51, 32), (74, 32), (74, 54)] + _arc(83, 63, 12, 220, 500)
@@ -186,6 +191,9 @@ ICONS = (
     [[[(22, 10), (88, 50), (22, 90)]]],
     [[[(6, 20), (94, 20), (50, 54)]], [[(4, 28), (50, 64), (96, 28), (96, 80), (4, 80)]]],
     DISPLAY,
+    None, None,
+    _person(50, 9, 1.3),
+    MANAGE,
     [piece for x in (24, 76) for piece in (
         [[(x - 22, 8), (x + 22, 8), (x + 22, 94), (x + 14, 94), (x + 14, 16), (x - 14, 16), (x - 14, 94), (x - 22, 94)]],
         [_arc(x, 41, 8, 0, 360)], [_arc(x, 65, 10, 180, 360) + [(x + 10, 94), (x - 10, 94)]])],
@@ -201,7 +209,7 @@ ICON_PART = 0.72                                # an icon's square, as a share o
 
 
 def icon(number, w, h, part=ICON_PART):
-    """Entry `number`'s icon (1..9; 0: OpenSmash's mark, for the row's header), `w` x `h` bytes, 0 clear .. 255 solid. One so large that it
+    """The icon of page `number` (ICONS; 0: OpenSmash's mark, for the row's header), `w` x `h` bytes, 0 clear .. 255 solid. One so large that it
     would reach over the picture's upper or lower edge, as its drawing is not in the middle of its square, lies a pixel inside it."""
     if not number:
         got = cover(w, h, 0.9)
@@ -213,7 +221,7 @@ def icon(number, w, h, part=ICON_PART):
 
 
 def row_preview(number, w, h):
-    """The large picture at the left of the row while entry `number` is picked, `w` x `h` RGBA bytes: its icon as the mark
+    """The large picture at the left of the row while the tile of page `number` is picked, `w` x `h` RGBA bytes: its icon as the mark
     is in the button's round preview. 0: the ground alone, which lies under every one. The game's own of these are a
     circle cut off at the left edge, clear outside it: the menu draws no edge over them, so ours have the same shape."""
     r, size, fall = h * 0.4915, w * 0.6, w * 0.6 * FALL
@@ -596,7 +604,8 @@ SIGN = _mark_block()
 # other, so it says least about which button is picked. 3 is the challenger's: the menu's script shows that button only
 # while a beaten challenger waits for another fight, so the level's other eight are what a player sees as a rule:
 #   1 Classic Mode, 2 amiibo, 4 Stage Builder, 5 Home-Run Contest, 6 Mii Fighter, 7 Mob Smash, 8 Training, 9 VR.
-# OpenSmash's own row (tools/menu_level.py) has pictures of its own with ROW_SIGN + n, n = 1..7, which nothing else shows; its
+# OpenSmash's own row (tools/menu_level.py ENTRIES) has pictures of its own with ROW_SIGN + n for its five tiles, 10 Mods, 11 Way to play,
+# 12 Profile, 13 Manage install and 14 News, which nothing else shows; 15 and 16 are free. Its
 # button in Online > Smash has 18, the one in Vault > Replays 17, the game's three tiles in Options that are ours 21 (display), 19 (controls) and
 # 24 (online), the shortcut that is there without them 20, the letter in the side bar 22, and the open side bar itself 23 (menu_level.py ONLINE_SIGN, VAULT_SIGN, OPTION_TILES,
 # OPTIONS_SIGN, BAR_SIGN, BAR_OPEN_SIGN; runtime/hle_door.h). Our row in Options > Smash has 25, 26 and 27 for its three choices and
@@ -698,9 +707,9 @@ def recoloured(bntx, name, change):
     return to_block_linear(out, row, rows, bh)
 
 
-def picture_like(bntx, like, number, large=False, draw=None, rim=False, key=False, clear=False, part=ICON_PART):
-    """The bytes of a new picture of the size and format of the picture `like`: entry `number`'s icon, or (large) its
-    row_preview with its sign, or (draw: strip, card) that drawing with the sign `number`, which no entry has to do with, or (key) key_sign with
+def picture_like(bntx, like, number, large=False, draw=None, rim=False, key=False, clear=False, part=ICON_PART, place=0):
+    """The bytes of a new picture of the size and format of the picture `like`: the icon of page `number`, or (large) its
+    row_preview with the sign of the row's tile `place`, or (draw: strip, card) that drawing with the sign `number`, which no entry has to do with, or (key) key_sign with
     that sign, in BC5: the sign's block is clear there too, as its second half, the alpha's, is zeros but for a number no pixel picks; clear: such a
     one with nothing on it but the sign. An icon is
     white with the drawing as its alpha: a BC4 one is its alpha alone, a BC5 one white and alpha, as the menu's own icons of those
@@ -723,7 +732,7 @@ def picture_like(bntx, like, number, large=False, draw=None, rim=False, key=Fals
         blocks = sign(number) + bytes(row * rows - 16)
     elif large:
         blocks = bc7_encode(row_preview(number, w, h), w, h)
-        blocks = (sign(ROW_SIGN + number) if number else blocks[:16]) + blocks[16:]
+        blocks = (sign(ROW_SIGN + place) if place else blocks[:16]) + blocks[16:]
     elif rim and fmt == BC7_SRGB and min(w, h) > 4 * RIM:
         blocks = bc7_encode(rimmed_icon(number, w, h, part), w, h)
     else:
@@ -975,23 +984,20 @@ LOCALES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # names that would not fit their button as they are there: "\n" where a name goes on two lines, a shorter word for News.
 WORDS = {
     HELP: {
-        "de": "Replays, Mods, Steuerung und mehr", "es": "Repeticiones, mods, controles y más", "fr": "Replays, mods, commandes et plus",
-        "ja": "リプレイ、MOD、操作など", "ko": "리플레이, 모드, 조작 등", "zh-CN": "回放、模组、操作等"},
-    "Turn mods on and off, and find new ones.": {
-        "de": "Mods ein- und ausschalten und neue finden.", "es": "Activa o desactiva mods y busca otros nuevos.",
-        "fr": "Activer ou désactiver des mods, en trouver d'autres.", "ja": "MODのオンとオフを切り替え、新しいMODを探します。",
-        "ko": "모드를 켜고 끄고 새 모드를 찾습니다.", "zh-CN": "开启或关闭模组，寻找新模组。"},
-    "Set up controllers and the keyboard.": {
-        "de": "Controller und Tastatur einrichten.", "es": "Configura los mandos y el teclado.", "fr": "Régler les manettes et le clavier.",
-        "ja": "コントローラーとキーボードを設定します。", "ko": "컨트롤러와 키보드를 설정합니다.", "zh-CN": "设置手柄和键盘。"},
-    "Display, sound, online and more.": {
-        "de": "Anzeige, Ton, Online und mehr.", "es": "Pantalla, sonido, en línea y más.", "fr": "Affichage, son, en ligne et plus.",
-        "ja": "画面、サウンド、オンラインなど。", "ko": "화면, 소리, 온라인 등.", "zh-CN": "显示、声音、联机等。"},
+        "de": "Mods, Spielweise, News und mehr", "es": "Mods, forma de jugar, noticias y más", "fr": "Mods, façon de jouer, actualités et plus",
+        "ja": "MOD、遊び方、ニュースなど", "ko": "모드, 플레이 방식, 소식 등", "zh-CN": "模组、游玩方式、新闻等"},
+    "See your profile and sign in.": {
+        "de": "Profil ansehen und anmelden.", "es": "Mira tu perfil e inicia sesión.", "fr": "Voir le profil et se connecter.",
+        "ja": "プロフィールの確認とログイン。", "ko": "프로필을 보고 로그인합니다.", "zh-CN": "查看个人资料并登录。"},
+    "Update or repair OpenSmash.": {
+        "de": "OpenSmash aktualisieren oder reparieren.", "es": "Actualiza o repara OpenSmash.", "fr": "Mettre à jour ou réparer OpenSmash.",
+        "ja": "OpenSmashを更新、修復します。", "ko": "OpenSmash를 업데이트하거나 복구합니다.", "zh-CN": "更新或修复OpenSmash。"},
     "Host or join a private room.": {
         "de": "Einen privaten Raum eröffnen oder betreten.", "es": "Crea una sala privada o entra en una.",
         "fr": "Créer ou rejoindre un salon privé.", "ja": "プライベートルームを作るか、参加します。",
         "ko": "비공개 방을 만들거나 참가합니다.", "zh-CN": "创建或加入私人房间。"},
     "Way to\nplay": {"es": "Forma\nde jugar", "fr": "Façon\nde jouer", "ko": "플레이\n방식"},
+    "Manage\nInstall": {"de": "Installation\nverwalten", "es": "Gestionar\ninstalación", "fr": "Gérer\nl'installation", "ja": "インストール\nを管理", "ko": "설치\n관리", "zh-CN": "管理\n安装"},
     "News": {"de": "News"},
     "Rooms": {"de": "Räume", "es": "Salas", "fr": "Salons", "ja": "ルーム", "ko": "방"},
     # (on two lines, as the button beside it has its name; the Japanese one is shorter than the launcher's, which would not fit)

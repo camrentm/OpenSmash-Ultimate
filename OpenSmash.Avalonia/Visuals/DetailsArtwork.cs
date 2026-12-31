@@ -21,8 +21,8 @@ public sealed partial class ClassicSurface
             void Head()
             {
                 if (_options != "") { PaintOptionsBand(g, W); return; }   // (OptionsPages.cs)
-                if (side) { PaintSectionHead(g, "Settings"); return; }
-                (_bandPage, _bandEnd) = ("Settings", SettingsGroupMembers(tab).Length > 1 ? 54 : 40); PaintSectionHead(g, TabLabel(tab)); (_bandPage, _bandEnd) = ("", 40); PaintBack(g);
+                if (side) { PaintSectionHead(g, SettingsTitle); return; }
+                (_bandPage, _bandEnd) = (SettingsTitle, SettingsGroupMembers(tab).Length > 1 ? 54 : 40); PaintSectionHead(g, TabLabel(tab)); (_bandPage, _bandEnd) = ("", 40); PaintBack(g);
                 PaintSettingsTabs(g, W, tab);
             }
             // (the rows grow and shrink with the window: a resize keeps the list where it was, and its scroll bar with it)

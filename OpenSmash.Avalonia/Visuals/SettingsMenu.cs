@@ -126,6 +126,7 @@ public sealed partial class ClassicSurface
         "Update" => "Get the newest OpenSmash.",
         "DLC" => "See and add your DLC.",
         "Storage" => "Where the game's files are.",
+        SaveTab => "Your save is backed up first.", FilesTab => "Choose the folder with your game files",   // (SettingsParts.cs)
         ArenaTab => "Its version, settings and files.",
         _ => "",
     };
@@ -137,7 +138,7 @@ public sealed partial class ClassicSurface
     void PaintSettingsTiles(Graphics g, int W, int H)
     {
         float s = _s, wide = W / s;
-        PaintSectionHead(g, "Settings");
+        PaintSectionHead(g, SettingsTitle);
         var tiles = SettingsTiles();
         int n = tiles.Length, cols = _settingsTileCols = wide < 900 ? 1 : 2, rows = (n + cols - 1) / cols;
         float top = HeaderH + 84, bottom = 720 - StatusH, colGap = 46, rowGap = cols == 1 ? 20 : rows > 3 ? 22 : 31;

@@ -289,17 +289,29 @@ int main(void) {{
     texture_door_read(0x3000, -1);       /* (another picture where the fifth was) */
     texture_door_read(0x2000, 7);        /* (another sign where the first was) */
     frame((u64[]){{0x2000, 0x3000, 0}}, 0);
-    /* OpenSmash's row: A is ours there, while the button's own preview is gone, and says which entry */
+    /* OpenSmash's row: A is ours there, while the button's own preview is gone, and says whose page: tile 1 (sign 10) is Mods, 5 (14) News */
     texture_door_read(0x4000, 10); texture_door_read(0x5000, 14);
     assert(frame((u64[]){{0x1000, 0x4000, 0}}, 1) == 1 && !opened);      /* (it opens: the button's preview is still there) */
     frame((u64[]){{0x4000, 0}}, 1); assert(!opened);                     /* (the same press, held) */
     frame((u64[]){{0x4000, 0}}, 0);
-    assert(frame((u64[]){{0x4000, 0}}, 1) == 0 && opened == 1 && at == PAGES_AT_ENTRY + 1);
+    assert(frame((u64[]){{0x4000, 0}}, 1) == 0 && opened == 1 && at == PAGES_AT_ENTRY + 2);
     assert(frame((u64[]){{0x4000, 0}}, 3) == 2 && opened == 1);          /* (held on: not again, and the rest is the game's) */
     frame((u64[]){{0x5000, 0}}, 0);
     assert(frame((u64[]){{0x5000, 0}}, 2) == 2);
     texture_door_used(0x4000); gfx_stat_presented++;                     /* (from one entry to the next: the one drawn last) */
-    assert(frame((u64[]){{0x5000, 0}}, 1) == 0 && opened == 2 && at == PAGES_AT_ENTRY + 5 && door_asked() == PAGES_AT_ENTRY + 5);
+    assert(frame((u64[]){{0x5000, 0}}, 1) == 0 && opened == 2 && at == PAGES_AT_ENTRY + 7 && door_asked() == PAGES_AT_ENTRY + 7);
+    here = 0;                            /* (Profile and Manage install, whose entries lie behind the tiles' of Options: the row's all the same) */
+    static const int OPENS[] = {{2, 6, 11, 12, 7, 0, 0}};
+    for (int n = 10; n <= 16; n++) {{
+        texture_door_read(0x5000, n);
+        frame((u64[]){{0}}, 0);
+        gfx_stat_presented += 60;
+        opened = at = 0;
+        assert(frame((u64[]){{0x5000, 0}}, 1) == (u64)!OPENS[n - 10] && opened == (OPENS[n - 10] != 0));
+        assert(!opened || (at == PAGES_AT_ENTRY + OPENS[n - 10] && door_asked() == at));
+    }}
+    here = 1; opened = 2;
+    texture_door_read(0x4000, 10);
     frame((u64[]){{0x2000, 0}}, 0);
     assert(frame((u64[]){{0x2000, 0}}, 1) == 1 && opened == 2);          /* (the game's own row) */
     /* OpenSmash's button in Online > Smash: sign 18, the page of entry 5 */
@@ -368,8 +380,11 @@ int main(void) {{
                 said = done.stderr.splitlines()[1:]
                 self.assertEqual(said[:7], [f'[menu] sign {s}' for s in ('0 seen', '0 gone', '1 seen', '5 seen', '5 gone', '1 gone', '7 seen')])
                 self.assertEqual([line for line in said if ' sign ' not in line], [
-                    "[menu] OpenSmash's row is open: A opens the page of its picked entry", "[menu] A on entry 1 of OpenSmash's row: its page opens",
-                    "[menu] A on entry 5 of OpenSmash's row: its page opens", "[menu] OpenSmash's row is no longer open",
+                    "[menu] OpenSmash's row is open: A opens the page of its picked entry", "[menu] A on entry 2 of OpenSmash's row: its page opens",
+                    "[menu] A on entry 7 of OpenSmash's row: its page opens", "[menu] OpenSmash's row is no longer open",
+                    *(line for entry in (2, 6, 11, 12, 7) for line in (
+                        "[menu] OpenSmash's row is open: A opens the page of its picked entry", f"[menu] A on entry {entry} of OpenSmash's row: its page opens",
+                        "[menu] OpenSmash's row is no longer open")),
                     "[menu] OpenSmash's button in Online > Smash is the picked one: A opens the page of entry 5",
                     "[menu] A on OpenSmash's button in Online > Smash: the page of entry 5 opens",
                     "[menu] OpenSmash's button in Online > Smash is no longer the picked one",

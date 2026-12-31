@@ -8,8 +8,8 @@ data.
     address in the table, the old pictures byte for byte as they were; files that are not so are refused;
   - the row in a made-up layout archive: ours beside the originals, which stay as they were; what is missing is said;
   - names as long as their place allows, with no closing zero, in every kind of place there is (the game has such ones);
-  - the two looks of the button whose text is borrowed, and the row's own place and zoom in the menu, reckoned as the console
-    does it;
+  - the five tiles: their places, that none covers another and each is found by the cursor, and what is left where they can't be moved;
+  - the row's own place and zoom in the menu, reckoned as the console does it;
   - the row's own colour: our copy of the background and our tile alone, with its frame, its cursor's rim and its name, Online's and
     Games & More's as they were, the shop's where it can't be made, and how far the menu's buttons and the name stand out on it;
   - the texts in each region's language;
@@ -40,6 +40,12 @@ import test_menu_button as tmb  # noqa: E402
 from test_css_layout import content, section, tag, target  # noqa: E402
 
 BTN = [e[2] for e in ml.ENTRIES]
+# (the game's nine buttons: the pane's number, the layout it uses, its place and size)
+THEIRS = ((0, 'other_top_btn3_00', (-48, 268), 1), (1, 'other_top_btn3_01', (-304, 6), 1), (2, 'other_top_btn3_02', (80, 6), 1), (3, 'other_top_btn3_03', (-332, -196), 1),
+          (4, 'other_top_btn3_04', (-24, -197), 1), (5, 'other_top_btn3_06', (596, -284), 0.95), (6, 'other_top_btn3_05', (386, -197), 1),
+          (7, 'p3_other_top_btn3_07', (577, 439), 0.92), (8, 'p5_other_top_btn3_07', (453, 6), 1))
+LOGO = 'other_top_btn3_04'                      # (amiibo's: a logo in place of a text)
+THERE = BTN + ['other_top_btn3_02', LOGO]       # (the ones the made-up archive has whole)
 ANIMS = ('BlinkOff', 'BlinkOn', 'Decide', 'Disable', 'OnOff', 'SelectOff', 'SelectOn')
 PAGE = 0x1000
 
@@ -199,9 +205,9 @@ class NewPictures(unittest.TestCase):
     def test_what_is_drawn(self):
         data = picture_file(self.PICTURES)
         w, h = 44, 108
-        linear = mb.from_block_linear(mb.picture_like(data, 'large^u', 3, True), 11 * 16, 27, 2)
+        linear = mb.from_block_linear(mb.picture_like(data, 'large^u', 5, True, place=3), 11 * 16, 27, 2)
         self.assertEqual(linear[:16], mb.sign(mb.ROW_SIGN + 3))
-        got, want = mb.bc7_decode(linear, w, h), mb.row_preview(3, w, h)
+        got, want = mb.bc7_decode(linear, w, h), mb.row_preview(5, w, h)
         self.assertEqual((want[3], want[(h // 2 * w + 2) * 4 + 3], want[(3 * w - 1) * 4 + 3]), (0, 255, 0))   # (round, cut at the left)
         self.assertLess(sum(abs(a - b) for a, b in zip(got, want)) / len(want), 12)   # (small here: many edges a block)
         self.assertNotIn(mb.picture_like(data, 'large^u', 0, True)[:16], [mb.sign(n) for n in range(20)])   # (the ground says nothing)
@@ -289,8 +295,8 @@ def window(name, middle, corners, frames=()):
                 + struct.pack(f'<{len(frames)}I', *(table + 4 * k for k in range(len(frames)))) + b''.join(struct.pack('<HBB', m, 0, 0) for m in frames))
 
 
-def part(name, layout, props=0, alpha=255):
-    return pane(b'prt1', name, struct.pack('<Iff', props, 1, 1) + (LONG[24].encode() + bytes(16)) * props + ml.padded(layout), alpha)
+def part(name, layout, props=0, alpha=255, **place):
+    return pane(b'prt1', name, struct.pack('<Iff', props, 1, 1) + (LONG[24].encode() + bytes(16)) * props + ml.padded(layout), alpha, **place)
 
 
 def group(name, panes):
@@ -442,12 +448,11 @@ def menu_files():
                                          pane(b'pan1', 'echop_crs_square_01'), IN, window('blink_11', 2, [WHITE] * 4, [3]), window('light_11', 4, [WHITE] * 4, [4]), window('light_12', 5, [WHITE] * 4, [5]), OUT,
                                          with_colours(text('txt_eshop', 6, 'mnu_top_tip_eshop'), BROWN, BROWN), OUT))
     every = [f'set_parts_btn_0{k}' for k in range(9)]
-    uses = dict((e[1], e[2]) for e in ml.ENTRIES) | {'set_parts_btn_05': 'other_top_btn3_06', 'set_parts_btn_07': 'p3_other_top_btn3_07'}
     add('other_top', bflyt('other_top', lines(b'fnl1', ['menu_font']), materials([('txt_play', None), ('txt_edit', None)]), pane(b'pan1', 'RootPane'), IN,
-                           *(part(n, uses[n]) for n in every), text('txt_play', 0, 'mnu_oth_top_play'), text('txt_edit', 1, 'mnu_oth_top_edit'), OUT,
+                           *(part(f'set_parts_btn_0{k}', layout, at=(*at, 0), scale=scale) for k, layout, at, scale in THEIRS), text('txt_play', 0, 'mnu_oth_top_play'), text('txt_edit', 1, 'mnu_oth_top_edit'), OUT,
                            group('RootGroup', []), group('selector_0', every)))
-    for name in BTN:
-        words = [] if name == BTN[5] else [('txt_jp', LABELS[name]), ('txt_other', LABELS[name])] if name in LABELS else [('txt', 'mnu_oth_top_standard')]
+    for name in THERE:
+        words = [] if name == LOGO else [('txt_jp', LABELS[name]), ('txt_other', LABELS[name])] if name in LABELS else [('txt', 'mnu_oth_top_standard')]
         looks = [('icon_on', [tag(b'FLVC', [target(16, 2, 1.0)])])] + [(p, [tag(b'FLMC', [target(0, 2, 9.0)]), tag(b'FLFS', [])]) for p, _l in words]
         extra = [(a, bflan(a, ['language_grp'], [])) for a in ('view_jp', 'view_other')] if len(words) == 2 else []
         add(name, button(name, words), [(a, bflan(a, ['blink_grp'], looks if a.startswith('Blink') else [('enable', [])])) for a in ANIMS] + extra)
@@ -467,7 +472,7 @@ def menu_files():
 def menu_pictures():
     out = [(mb.SHADOW, mb.BC4_UNORM, 64, 64, 1, 2), (mb.PICTURE, mb.BC4_UNORM, 64, 64, 1, 2), tmb.PREVIEW, ('icon_main_menu_02_s^s', mb.BC4_UNORM, 32, 32, 1, 1),
            (FRAME, mb.BC7_SRGB, 40, 24, 1, 1)]
-    for name in BTN:
+    for name in THERE:
         number, on = ('p2_' + name if name == 'other_top_btn3_05' else name), name in ('p5_other_top_btn3_07', 'other_top_btn3_05')
         out += [(f'{number}_icon_off^s', mb.BC4_UNORM, 32, 24, 1, 0),
                 (f'{number}_icon_on^t', mb.BC5_UNORM, 32, 24, 1, 0) if on else (f'{number}_icon_on^u', mb.BC7_SRGB, 32, 24, 1, 0)]
@@ -499,7 +504,7 @@ class Row(unittest.TestCase):
             self.assertTrue(all('osmash' in n or 'osm_row' in n for n in set(after) - set(self.before)))
         self.assertEqual(self.plain[mb.TEXTURES], self.before[mb.TEXTURES])
         self.assertEqual({n for n in self.after if n.startswith('blyt/') and n not in self.before},
-                         {f'blyt/{n}.bflyt' for n in ('osm_row', 'osmash_bg', 'osmash_preview', 'osmash_header', *(f'osmash_btn_{k}' for k in range(1, 8)))})
+                         {f'blyt/{n}.bflyt' for n in ('osm_row', 'osmash_bg', 'osmash_preview', 'osmash_header', *(f'osmash_btn_{k}' for k in range(1, 6)))})
 
     def test_the_menu_has_ours_beside_its_own(self):
         before, after = self.told(self.before, 'main_menu'), self.told(self.after, 'main_menu')
@@ -563,7 +568,7 @@ class Row(unittest.TestCase):
 
     def test_names_that_fill_their_place(self):
         """A pane, a material, a part's own, a group, a group's pane and an animation's: each kept whole, one letter more refused."""
-        for name in ('main_menu', 'osmash_btn_1', 'osmash_btn_6'):
+        for name in ('main_menu', 'osmash_btn_1', 'osmash_btn_5'):
             lay = ml.Layout(self.after[f'blyt/{name}.bflyt'])
             self.assertIn(LONG[24], [ml.pane_name(s) for s in lay.secs])
             self.assertIn(LONG[28].encode(), [bytes(m[:28]) for m in lay.materials()])
@@ -596,8 +601,49 @@ class Row(unittest.TestCase):
             self.assertEqual([(p[2], p[10].split()[1]) for p in row['panes'] if p[1] == 'prt1'],
                              sorted((e[1], f'osmash_btn_{n}') for n, e in enumerate(ml.ENTRIES, 1)))
             self.assertIn('group selector_0: ' + ' '.join(sorted(e[1] for e in ml.ENTRIES)), row['told'])
+            self.assertEqual({p[2] for p in row['panes'] if p[1] == 'prt1'} & set(ml.NOT_OURS), set())
             self.assertEqual([p[9] for p in row['panes'] if p[1] == 'txt1'], [False, False])
             self.assertIn('txt text ' + ml.TITLE, self.told(files, 'osmash_header')['told'])
+
+    def places(self, files):
+        """{the tile's number: (x, y, size across, size up)}"""
+        lay = ml.Layout(files['blyt/osm_row.bflyt'])
+        secs = [lay.secs[lay.pane(e[1])[0]] for e in ml.ENTRIES]
+        return {n: struct.unpack_from('<2f', s, 44) + struct.unpack_from('<2f', s, 68) for n, s in enumerate(secs, 1)}
+
+    def test_the_tiles_places(self):
+        """What each tile fills, by its button's own ground in one player's files (its middle beside the pane's, and its size): none covers another,
+        all end above the help line and before the side bar, and from each the cursor finds the next within 30 degrees of the pressed direction."""
+        ground = {1: (0, 0, 1430, 304), 2: (0, 0, 444, 180), 3: (0, 0, 422, 180), 4: (-89, 0, 432, 172), 5: (0, 0, 458, 172)}
+        for files in (self.after, self.plain):
+            at = {n: (x + dx * sx, y + dy * sy, w * sx / 2, h * sy / 2) for n, (x, y, sx, sy) in self.places(files).items() for dx, dy, w, h in (ground[n],)}
+            for a in at:
+                x, y, w, h = at[a]
+                self.assertTrue(y - h > -379 and x + w < 694 and x - w > -960, a)
+                for b in range(a + 1, 6):
+                    self.assertTrue(abs(x - at[b][0]) >= w + at[b][2] or abs(y - at[b][1]) >= h + at[b][3], (a, b))
+
+            def found(a, b, way):
+                turn = cmath.phase(complex(at[b][0] - at[a][0], at[b][1] - at[a][1]) / way)
+                return abs(math.degrees(turn)) < 30
+            for a, b, way in ((1, 2, -1j), (2, 1, 1j), (2, 3, 1), (3, 2, -1), (2, 4, -1j), (4, 2, 1j), (3, 5, -1j), (5, 3, 1j), (4, 5, 1), (5, 4, -1)):
+                self.assertTrue(found(a, b, way), (a, b))
+        self.assertFalse(any('with gaps' in t for t in self.told_of))
+        self.assertEqual([self.places(self.after)[n][2:] for n in (2, 3)], [self.places(self.after)[2][2:]] * 2)   # (two medium ones, alike)
+
+    def test_tiles_that_cannot_be_moved(self):
+        """A button somewhere else, or one that an animation moves: the row is made, with the tiles where the layout has them."""
+        other, moved = menu_files(), menu_files()
+        lay = ml.Layout(other['blyt/other_top.bflyt'])
+        struct.pack_into('<f', lay.secs[lay.pane('set_parts_btn_08')[0]], 44, 500.0)
+        other['blyt/other_top.bflyt'] = lay.write()
+        moved['anim/other_top_in.bflan'] = bflan('in', ['selector_0'], [('set_parts_btn_03', [tag(b'FLPA', [moved_by(0, (0, 1.0, 0), (9, 2.0, 0))])])])
+        moved['info/layout.info'] += b'other_top\0in\0\0'
+        for files, x, why in ((other, 500.0, 'the pane set_parts_btn_08 lies at (500, 6)'), (moved, 453.0, 'the animation in of other_top moves set_parts_btn_03')):
+            said = []
+            after = contents(ml.add_row(menu_arc(files), False, said.append))
+            self.assertEqual([why in t for t in said if 'with gaps' in t], [True], said)
+            self.assertEqual([v[:3] for v in self.places(after).values()], [(-48, 268, 1), (-304, 6, 1), (x, 6, 1), (-332, -196, 1), (386, -197, 1)])
 
     def test_the_buttons(self):
         for files, own in ((self.after, True), (self.plain, False)):
@@ -607,53 +653,20 @@ class Row(unittest.TestCase):
                 panes = {p[2]: p for p in told['panes']}
                 was = self.told(self.before, e[2])
                 self.assertFalse(panes['set_pats_btn_key_help'][9])
-                self.assertIn(('txt_other' if n in (5, 6, 7) else 'txt') + f' text mnu_osm_{e[4]}', told['told'])
+                self.assertIn(('txt_other' if n in (4, 5) else 'txt') + f' text mnu_osm_{e[4]}', told['told'])
                 for icon in ('icon_on', 'icon_off'):
                     name = panes[icon][10][2:]
                     self.assertIn(name, found)
                     self.assertEqual(name.startswith(f'osmash_icon_{n}_o'), own)
-                if n in (5, 7):
+                if n in (4, 5):
                     self.assertEqual((panes['nul_txt_jp'][9], panes['nul_txt_other'][9]), (False, True))
-                if n != ml.WORDLESS:
-                    self.assertEqual([p[2] for p in told['panes']], [p[2] for p in was['panes']])
+                self.assertEqual([p[2] for p in told['panes']], [p[2] for p in was['panes']])
                 for a in ANIMS:
-                    if n != ml.WORDLESS:
-                        self.assertEqual(files[f'anim/osmash_btn_{n}_{a}.bflan'], self.before[f'anim/{e[2]}_{a}.bflan'])
+                    self.assertEqual(files[f'anim/osmash_btn_{n}_{a}.bflan'], self.before[f'anim/{e[2]}_{a}.bflan'])
 
-    def test_the_button_that_had_no_text(self):
-        lay, given = (ml.Layout(self.after[f'blyt/{n}.bflyt']) for n in ('osmash_btn_6', 'other_top_btn3_03'))
-        told = self.told(self.after, 'osmash_btn_6')
-        panes = [p[2] for p in told['panes']]
-        self.assertEqual((panes[panes.index('nul_logo') + 1:][:3], [p[9] for p in told['panes'] if p[2] == 'nul_logo']),
-                         (['pic_logo_on', 'txt_other', 'txt_off'], [False]))
-        self.assertIn('group blink_grp: icon_on icon_off txt_other txt_off', told['told'])
-        on, off = (lay.secs[lay.pane(n)[0]] for n in ('txt_other', 'txt_off'))
-        for sec, name, flags, alpha in ((on, 'txt_other', 0x11, 0), (off, 'txt_off', 0x14, 255)):   # (picked: with its shadow)
-            material, font = struct.unpack_from('<HH', sec, 0x58)
-            self.assertEqual((ml.cstr(lay.materials()[material], 0), lay.names(b'fnl1')[font]), (name, 'other_font'))
-            self.assertEqual(lay.materials()[material][28:], given.materials()[4][28:])
-            self.assertEqual((sec[0x5E], sec[10], ml.cstr(sec, 0x90)), (flags, alpha, 'mnu_osm_way'))
-        for a in ANIMS:
-            was, now, words = (probe.read_animation(f)[2] for f in (self.before[f'anim/{BTN[5]}_{a}.bflan'], self.after[f'anim/osmash_btn_6_{a}.bflan'],
-                                                                    self.before[f'anim/{BTN[4]}_{a}.bflan']))
-            theirs = [w for w in words if w[0] == 'txt_other']
-            looks = [(n, 'pane', ['VC']) for n in ('txt_other', 'txt_off')] if a.startswith('Blink') else []
-            self.assertEqual(now, was + theirs + [('txt_off', *w[1:]) for w in theirs] + looks)
-        for a, shown in (('BlinkOn', (255, 0)), ('BlinkOff', (0, 255))):
-            body = self.after[f'anim/osmash_btn_6_{a}.bflan']
-            self.assertEqual(struct.unpack_from('<I', body, 0x0C)[0], len(body))
-            keys, wanted = (probe.animation_keys(f)[0] for f in (body, self.before[f'anim/{BTN[4]}_{a}.bflan']))
-            for name, alpha in zip(('txt_other', 'txt_off'), shown):
-                self.assertEqual([k[1:] for k in keys if k[0] == name], [k[1:] for k in wanted if k[0] == 'txt_other'] + [('VC', 16, [(0.0, alpha)])])
-
-    def test_a_text_without_a_shadow_is_told(self):
-        files, said = menu_files(), []
-        name = f'blyt/{BTN[4]}.bflyt'
-        flags = struct.pack('<HB', 0, 0x11)
-        files[name] = files[name].replace(flags + b'\0' + bytes(0x20), struct.pack('<HB', 0, 0x10) + b'\0' + bytes(0x20))
-        ml.add_row(menu_arc(files), False, said.append)
-        self.assertTrue(any('no shadow' in t for t in said), said)
-        self.assertFalse(any('no shadow' in t for t in self.told_of))
+    def picture(self, name):
+        data, (_f, _w, _h, _l, _bh, at, size) = self.after[mb.TEXTURES], mb.textures(self.after[mb.TEXTURES])[name]
+        return bytes(data[at:at + size])
 
     def test_the_large_pictures(self):
         found = mb.textures(self.after[mb.TEXTURES])
@@ -666,7 +679,10 @@ class Row(unittest.TestCase):
             self.assertEqual(self.after[mb.TEXTURES][at:at + 16], mb.sign(9 + n))
             keys, _g, _p = probe.animation_keys(self.plain[f'anim/osmash_preview_select_{n}.bflan'])
             self.assertEqual([k[3] for k in keys], [[(0.0, f'other_top_preview_{e[3]}^u')]])
-        self.assertEqual(len(found), len(menu_pictures()) + 24)
+        self.assertEqual(len(found), len(menu_pictures()) + 18)
+        for n, (*_e, entry) in enumerate(ml.ENTRIES, 1):   # (the drawing is the page's, whatever place the tile has)
+            like = f'other_top_preview_{ml.ENTRIES[n - 1][3]}^u'
+            self.assertEqual(mb.picture_like(self.before[mb.TEXTURES], like, entry, True, place=n), self.picture(f'osmash_preview_{n}^u'))
         for i, name in enumerate(found):
             self.assertEqual(game_finds(self.after[mb.TEXTURES], name), i)
 
@@ -675,11 +691,11 @@ class Row(unittest.TestCase):
         was, now = (dict((r[0], r[1:]) for r in (run.split(b'\0') for run in f['info/layout.info'].split(b'\0\0')) if r[0])
                     for f in (self.before, self.after))
         self.assertEqual({n: r for n, r in now.items() if b'osm' not in n and n[:10] != b'main_menu.'}, {n: r for n, r in was.items() if n[:10] != b'main_menu.'})
-        self.assertEqual({n for n in now if b'osm' in n}, {b'osmash_bg', b'osmash_preview', b'osmash_header', *(b'osmash_btn_%d' % n for n in range(1, 8))})
+        self.assertEqual({n for n in now if b'osm' in n}, {b'osmash_bg', b'osmash_preview', b'osmash_header', *(b'osmash_btn_%d' % n for n in range(1, 6))})
         self.assertEqual(names[:7], [b'main_menu.bflyt', b'appear_other_top', b'appear_osmash', b'disappear_other_top', b'disappear_osmash', b'in', b''])
         at = names.index(b'osmash_btn_1')
         self.assertEqual(names[at - 1:at + 9], [b'', b'osmash_btn_1', *(a.encode() for a in sorted(ANIMS)), b''])
-        self.assertEqual(names[names.index(b'osmash_preview'):][:9], [b'osmash_preview', b'anim_in', *(b'select_%d' % n for n in range(1, 8))])
+        self.assertEqual(names[names.index(b'osmash_preview'):][:7], [b'osmash_preview', b'anim_in', *(b'select_%d' % n for n in range(1, 6))])
 
     def colours(self, layout, section, at=0):
         """(the corners, what the material makes of black and of white) of a picture's pane, each as on the screen."""
@@ -842,7 +858,7 @@ class Row(unittest.TestCase):
 
         def other(name, a, b):
             return {n: d.replace(a, b) if n == name else d for n, d in menu_files().items()}
-        for files, word in ((without('blyt/other_top_btn3_02.bflyt'), 'has no blyt/other_top_btn3_02'), (without('info/layout.info'), 'info/layout.info'),
+        for files, word in ((without('blyt/other_top_btn3_03.bflyt'), 'has no blyt/other_top_btn3_03'), (without('info/layout.info'), 'info/layout.info'),
                             (without('anim/main_menu_appear_other_top.bflan'), 'appear_other_top'),
                             (other('blyt/other_top.bflyt', b'set_parts_btn_03', b'set_parts_btn_33'), 'set_parts_btn_03'),
                             (other('info/layout.info', b'other_top_btn3_00', b'some_top_btn3_00'), 'does not list'),
@@ -860,7 +876,7 @@ class Row(unittest.TestCase):
 
     def test_the_texts(self):
         got = dict(msbt.read_xmsbt(mb.text_patch(ml.TEXTS)))
-        self.assertEqual(len(got), 2 + 1 + 14)
+        self.assertEqual(len(got), 2 + 1 + 10)
         self.assertEqual((got['mnu_osm_title'], got['mnu_osm_way'], got['mnu_osm_help_way']), ('OpenSmash', 'Way to\nplay', 'Choose Vanilla, Modded or HDR.'))
         self.assertTrue(all(len(t) <= 40 for t in got.values()))
 
@@ -882,15 +898,16 @@ class Languages(unittest.TestCase):
             got = self.words(region)
             self.assertEqual(set(got), set(english))
             for entry in ml.ENTRIES:
-                name, wanted = got[f'mnu_osm_{entry[4]}'], catalog[entry[5].replace('\n', ' ')]
+                name, wanted, gap = got[f'mnu_osm_{entry[4]}'], catalog[entry[5].replace('\n', ' ')], '' if language in ('ja', 'zh-CN') else ' '
                 if (language, entry[4]) != ('de', 'news'):   # (the launcher's word is longer than the button's text)
-                    self.assertEqual(name.replace('\n', ' '), wanted)
-                self.assertLessEqual(max(map(len, name.split('\n'))), 13)
+                    self.assertEqual(name.replace('\n', gap), wanted)
+                # (by about how wide a letter is, in letters of a common width: the button's own names in one player's files go up to 13)
+                self.assertLessEqual(max(sum(2 if ord(c) > 0x2E80 else 0.5 if c in "il'jft" else 1 for c in line) for line in name.split('\n')), 13)
                 self.assertNotEqual(got[f'mnu_osm_help_{entry[4]}'], english[f'mnu_osm_help_{entry[4]}'], (region, entry[4]))
             self.assertNotEqual(got[mb.HELP_LABEL], english[mb.HELP_LABEL])
             self.assertEqual((got[mb.NAME_LABEL], got[ml.TITLE]), ('OpenSmash', 'OpenSmash'))
             self.assertLessEqual(max(map(len, got.values())), 60)
-        self.assertEqual((self.words('eu_fr')['mnu_osm_way'], self.words('eu_fr')['mnu_osm_controls']), ('Façon\nde jouer', 'Commandes'))
+        self.assertEqual((self.words('eu_fr')['mnu_osm_way'], self.words('eu_de')['mnu_osm_manage']), ('Façon\nde jouer', 'Installation\nverwalten'))
 
     def test_no_word_of_the_table_is_left_over(self):
         self.assertLessEqual(set(mb.WORDS), {mb.HELP, *(t for _l, t in ml.TEXTS + ml.ONLINE_TEXTS + ml.VAULT_TEXTS + ml.OPTION_TEXTS + ml.OPTIONS_TEXTS + ml.ROOMS_TEXTS + ml.FPS_TEXTS)})
@@ -898,7 +915,7 @@ class Languages(unittest.TestCase):
     def test_without_the_catalogs(self):
         with mock.patch.object(mb, 'LOCALES', os.path.join(ROOT, 'no such folder')):
             got = self.words('eu_fr')
-        self.assertEqual((got['mnu_osm_settings'], got['mnu_osm_help_online']), ('Settings', 'Créer ou rejoindre un salon privé.'))
+        self.assertEqual((got['mnu_osm_profile'], got['mnu_osm_help_profile']), ('Profile', 'Voir le profil et se connecter.'))
 
     def test_a_file_for_each_region(self):
         self.assertEqual([p for p, _b in mb.text_files()], [mb.TEXT])
@@ -920,7 +937,7 @@ function M.update_state_in(self) common.update_state_in(self) end
 function M.update_state_main(self) common.update_state_main(self) end
 return M
 '''
-SLOTS = [(e[0], e[1], e[3]) for e in ml.ENTRIES] + [('OTHER_CHALLENGER', 'set_parts_btn_05', 'challengers'), ('OTHER_VR', 'set_parts_btn_07', 'vr')]
+SLOTS = [(e[0], e[1], e[3]) for e in ml.ENTRIES] + [('OTHER_KUMITE', 'set_parts_btn_02', 'sparring'), ('OTHER_AMIIBO', 'set_parts_btn_04', 'amiibo'), ('OTHER_CHALLENGER', 'set_parts_btn_05', 'challengers'), ('OTHER_VR', 'set_parts_btn_07', 'vr')]
 OTHER = '''
 local M = {}
 ''' + ''.join(f"button:add_id('{s}')\n" for s, _p, _t in SLOTS) + '''
@@ -1035,7 +1052,7 @@ class Scripts(unittest.TestCase):
         for n, e in enumerate(ml.ENTRIES, 1):
             picked = f'picked id_{e[0]} mnu_osm_help_{e[4]} select_{n} -'
             want += [picked, picked, 'wait 1 integer', 'show_eshop nil']
-        self.assertEqual(ours[at:], want + ['no OTHER_CHALLENGER', 'no OTHER_VR', 'play main_menu disappear_osmash'])
+        self.assertEqual(ours[at:], want + ['no OTHER_KUMITE', 'no OTHER_AMIIBO', 'no OTHER_CHALLENGER', 'no OTHER_VR', 'play main_menu disappear_osmash'])
 
     def test_the_row_step_is_the_games_own(self):
         top, other = self.compiled
@@ -1124,8 +1141,8 @@ class Starts(tmb.StartsCase):
         for r, theirs in regions.items():
             got = self.reads(tmb.MSG, r)
             self.assertEqual(got, msbt.patch_bytes(theirs, mb.text_patch(ml.TEXTS, r)), r)
-        self.assertEqual(msbt.Msbt(self.reads(tmb.MSG, 'eu_fr')).text('mnu_osm_settings'), 'Paramètres')
-        self.assertEqual(msbt.Msbt(self.reads(tmb.MSG, 'us_en')).text('mnu_osm_settings'), 'Settings')
+        self.assertEqual(msbt.Msbt(self.reads(tmb.MSG, 'eu_fr')).text('mnu_osm_news'), 'Actualités')
+        self.assertEqual(msbt.Msbt(self.reads(tmb.MSG, 'us_en')).text('mnu_osm_news'), 'News')
         with mock.patch.object(mb, 'LOCALES', 'none'), mock.patch.object(mb, 'write_mod', side_effect=mb.Error('made again')):
             self.start('apply', True, 'text')   # (the launcher's words changed: made again)
             self.assertTrue(any('made again' in line for line in self.said), self.said)

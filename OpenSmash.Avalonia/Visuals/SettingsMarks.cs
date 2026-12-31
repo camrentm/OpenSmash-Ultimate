@@ -8,7 +8,7 @@ public sealed partial class ClassicSurface
     static string PageMark(string page) => page switch
     {
         "Game" => "opt:game", "Display & Graphics" => "opt:display", "Controls" => "pad", "Online" => "opt:online", "Privacy" => "opt:privacy",
-        ManageInstallGroup or "Update" => "opt:manage", "DLC" => "opt:more", "Storage" => "opt:drive", _ => "arena",
+        ManageInstallGroup or "Update" => "opt:manage", "DLC" => "opt:more", "Storage" or SaveTab => "opt:drive", FilesTab => "opt:card", _ => "arena",
     };
 
     // The mark of a row, by its key.

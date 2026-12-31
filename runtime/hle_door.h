@@ -11,12 +11,11 @@
  *
  * SSBU_MENU_LEVEL (an experiment: "1", "alone", "plate", "text", "row" or "control", tools/menu_level.py): A on the button is the game's,
  * whose script then opens a level of its menu. The signs drawn are told, each number as it comes and goes: 0 the button's
- * preview, 1 to 9 the pictures of the game's own Games & More row, 10 to 16 those of OpenSmash's row, one for each of its
- * entries. The last seven are in no picture of the game's, so one of them drawn says that the row is ours and which entry is
- * picked, whoever opened what before: then A is taken as on the button, and opens the launcher's page for that entry
+ * preview, 1 to 9 the pictures of the game's own Games & More row, 10 to 14 those of OpenSmash's row, one for each of its
+ * tiles: Mods, Way to play, Profile, Manage install, News (row_entries; 15 and 16 are free). These five are in no picture of the game's, so one of
+ * them drawn says that the row is ours and which tile is picked, whoever opened what before: then A is taken as on the button, and opens the launcher's page of that tile's entry
  * (gpu_pages.h PAGES_AT_ENTRY). 17 to 22 and 24 are for places of ours in screens of the game's (door_places): each
- * opens the page of an entry of the row, so the launcher need not know from where, or, from Options, one of three pages that no entry of
- * the row has. 17, 18, 19, 21 and 24 are buttons, there while they are
+ * opens the page of an entry, so the launcher need not know from where. 17, 18, 19, 21 and 24 are buttons, there while they are
  * the picked one, the last three on tiles of the game's own (Controls, Display, Online), so there A can be the game's too: door_give; 20 is a shortcut in
  * Options, made where those tiles can't be ours: it is there for as long as that screen is, so X is
  * taken for it and A stays the game's, whose own buttons are picked with it. 29 is a clear picture that is there as long as the six tiles are,
@@ -34,13 +33,12 @@ void menu_request_open_at(int at); /* gpu_menu.c */
 int menu_blocks_input(void);
 int menu_game_screen(void);
 int pages_here(void);              /* gpu_pages.c */
-enum { DOOR_ENTRY = 9, DOOR_ENTRIES = 7,     /* (the sign of entry n is DOOR_ENTRY + n: tools/menu_button.py ROW_SIGN) */
+enum { DOOR_ROW = 9,                         /* (the sign of the row's tile n is DOOR_ROW + n: tools/menu_button.py ROW_SIGN) */
        DOOR_BAR_LETTER = 22, DOOR_BAR = 23,  /* (tools/menu_level.py BAR_SIGN, BAR_OPEN_SIGN) */
        DOOR_FPS = 25, DOOR_FPS_ASKS = 28,    /* (door_row: tools/menu_level.py FPS_SIGNS, FPS_ASK_SIGN) */
-       DOOR_TILE = 8,                        /* (the entries from here on are those of the game's own tiles in Options) */
        DOOR_TILES = 29,                      /* (door_wait: the six tiles are on the screen; tools/menu_level.py TILES_SIGN) */
        DOOR_COUNT = 30 };                    /* (gpu_texture.h DOOR_SIGNS) */
-/* The places in the game's own screens: sign, the entry whose page it opens (1 to 7 the row's, 8 Display, 9 Controllers, 10 Connection), the button of the pad that does, the place's name for
+/* The places in the game's own screens: sign, the entry whose page it opens (gpu_pages.h PAGES_AT_ENTRY), the button of the pad that does, the place's name for
  * the log (tools/menu_level.py VAULT_SIGN, ONLINE_SIGN, OPTION_TILES, OPTIONS_SIGN, BAR_SIGN). The Options screen has no use for X: its script asks for
  * A, B, the directions and the key of the help sign, which says Y. */
 static const struct { u8 sign, entry, key; const char *where; } door_places[] = {
@@ -48,6 +46,12 @@ static const struct { u8 sign, entry, key; const char *where; } door_places[] = 
     {21, 8, B_A, "Options (display)"}, {24, 10, B_A, "Options (online)"},
     {DOOR_BAR_LETTER, 7, B_A, "the side bar"}};
 enum { DOOR_PLACES = sizeof door_places / sizeof *door_places };
+/* The entries of the row's tiles, in their order (tools/menu_level.py ENTRIES): Mods, Way to play, Profile, Manage install, News. */
+static const u8 row_entries[] = {2, 6, 11, 12, 7};
+enum { DOOR_ROW_TILES = sizeof row_entries };
+
+/* An entry of the game's own tiles in Options (Display, Controls, Online). */
+static int door_tile(int entry) { return entry >= 8 && entry <= 10; }
 
 static int door_drawn_in(u32 sign, u64 frames) { return gfx_door_seen[sign] && gfx_stat_presented + 1 - gfx_door_seen[sign] <= frames; }
 static int door_drawn(u32 sign) { return door_drawn_in(sign, 3); }
@@ -67,16 +71,16 @@ static u32 door_key(u32 sign) {
 }
 
 /* The sign of the button of ours that is picked, in OpenSmash's row or in a screen of the game's; 0: none is. *entry: whose page it
- * opens, 1 to 10, or 0. Of two (one has just followed the other) the one drawn last; none while the button's own preview is there,
+ * opens, 1 to 12, or 0. Of two (one has just followed the other) the one drawn last; none while the button's own preview is there,
  * as the row comes or goes. With the side bar open: its letter or none. */
 static u32 door_picked(u64 frames, int *entry) {
     u32 at = 0;
     const int bar = door_drawn(DOOR_BAR);
     *entry = 0;
     if (!bar && door_drawn(0)) return 0;
-    for (u32 s = DOOR_ENTRY + 1; s < DOOR_COUNT; s++) {
+    for (u32 s = DOOR_ROW + 1; s < DOOR_COUNT; s++) {
         if ((s == DOOR_BAR_LETTER) != bar) continue;
-        int opens = s <= DOOR_ENTRY + DOOR_ENTRIES ? (int)s - DOOR_ENTRY : 0;
+        int opens = s <= DOOR_ROW + DOOR_ROW_TILES ? row_entries[s - DOOR_ROW - 1] : 0;
         if ((opens || door_where(s, &opens)) && door_drawn_in(s, frames) && (!at || gfx_door_seen[s] > gfx_door_seen[at])) { at = s; *entry = opens; }
     }
     return at;
@@ -121,7 +125,7 @@ static int tiles_known, tiles_left;           /* (without DOOR_TILES: they are t
 static u32 door_tiles_drawn(void) {           /* a bit for each sign of a tile */
     u32 drawn = 0;
     for (u32 i = 0; i < DOOR_PLACES; i++)
-        if (door_places[i].entry >= DOOR_TILE && door_drawn(door_places[i].sign)) drawn |= 1u << door_places[i].sign;
+        if (door_tile(door_places[i].entry) && door_drawn(door_places[i].sign)) drawn |= 1u << door_places[i].sign;
     return drawn;
 }
 
@@ -208,7 +212,7 @@ static void door_wait(u32 id, u64 *buttons, i32 *lx, i32 *ly) {
     else if (!phase && fresh & A && !door_picked(3, &entry)) door_tiles_leave();
     if (phase == WAITS && id == owner) {
         const u32 sign = door_picked(3, &entry);
-        const int ours = entry >= DOOR_TILE, came = ours && step.clean && !(step.drawn >> sign & 1);
+        const int ours = door_tile(entry), came = ours && step.clean && !(step.drawn >> sign & 1);
         if (came || door_settled(ms) || ms - asked >= WAIT_MOST_MS) {
             phase = GIVES;
             given = ms;
@@ -243,7 +247,7 @@ static void door_press(u32 id, u64 *buttons) {
     int entry = 0, of = 0;
     u32 sign = level ? door_picked(3, &entry) : 0;
     /* (a tile of the game's opens the game's own screen where there is no page to go there from, or the player would never come to it) */
-    if (entry >= DOOR_TILE && !pages_here()) {
+    if (door_tile(entry) && !pages_here()) {
         static int told;
         if (!told++) fprintf(stderr, "[menu] no launcher's pages behind the game: Controls, Display and Online in Options open the game's own screens\n");
         sign = 0; entry = 0;

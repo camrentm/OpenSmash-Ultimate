@@ -21,7 +21,7 @@ public sealed partial class ClassicSurface
     // ---- open and closed
 
     /// <param name="by">what the game opened them with: 1 the main menu's button, 17 to 23 one of the game's own buttons, a tile of the menu
-    /// each (RowEntry), 24 to 26 the pages of its Options screen (OptionsPages.cs), and Esc for everything else</param>
+    /// each (RowEntry), 24 to 26 the pages of its Options screen (OptionsPages.cs), 27 and 28 Profile and Manage install (OpenRowPage), and Esc for everything else</param>
     internal void OpenInGame(int w, int h, int by, Func<IPadSource> pads)
     {
         if (InGame || IsInstaller) return;
@@ -35,7 +35,7 @@ public sealed partial class ClassicSurface
         // The main menu's button opens the menu of these pages, and a button of the game's own row the page itself. Esc opens what was open
         // last, and the first time Settings.
         _fromRow = false; int entry = RowEntry(by);
-        if (entry >= 0) OpenEntry(entry); else if (OptionsEntry(by) is { Length: > 0 } options) OpenOptions(options); else if (by == 1 || _escOpens == Hub) OpenHub(); else if (_escOpens != "") Navigate(_escOpens);
+        if (entry >= 0) OpenEntry(entry); else if (OptionsEntry(by) is { Length: > 0 } options) OpenOptions(options); else if (OpenRowPage(by)) { } else if (by == 1 || _escOpens == Hub) OpenHub(); else if (_escOpens != "") Navigate(_escOpens);
         _leaving?.Dispose(); _leaving = null;   // (what the launcher's window showed last has no place here)
         _keys = true; _hover = ""; _pressed = ""; _pointerAt = null;
         SizeForGame(); InvalidateVisual();

@@ -111,7 +111,7 @@ public sealed partial class ClassicSurface
             CardShows();
             var st = ProfileIn(g, 0, -1, _cardAt);
             float w = Math.Min(split - 2 * margin, 420 * s);
-            PaintAccount(g, tabs.Count == 0 ? (W - w) / 2 : margin, top + 72 * s, w, bottom - 30 * s);
+            PaintPlayerCard(g, tabs.Count == 0 ? (W - w) / 2 : margin, top + 72 * s, w, bottom - 30 * s);
             PopFade(g, st);
         }
         if (tabs.Count == 0) return;
@@ -152,6 +152,7 @@ public sealed partial class ClassicSurface
             if (!c.SignedIn) { if (c.Busy) ids.Add("community:cancel"); else if (c.Unreachable) ids.Add("community:retry:account"); else if (!c.Resuming) ids.Add("community:signin"); }
             else { if (c.AccountMode && c.AccountPage) ids.Add("community:manage"); ids.AddRange(["community:signout", "community:shown"]); if (CardOpens && c.Mastery is { } my) ids.AddRange(my.Fighters.Where(f => Mastery.FighterKeys.Contains(f.Fighter)).Select(f => "comp:mine:" + f.Fighter)); }
         }
+        if (InGame && me && (!narrow || tab == "me" || tabs.Count == 0)) ids.AddRange([SaveTile, PrivacyTile]);   // (SettingsParts.cs)
         if (tab == "ranked") ids.AddRange(RankedBoard.Regions.Select((_, i) => "community:region:" + i.ToString(CultureInfo.InvariantCulture)));
         if (tab == "mastery" && c.AccountMode) ids.Add("comp:fighter");
         if (tab == "ranked" && c.RankedAsked && c.RankedFailed && c.RankedRows is not { Count: > 0 }) ids.Add("community:retry:ranked");
@@ -169,6 +170,7 @@ public sealed partial class ClassicSurface
             else if (!_replaysLooking && _replays != null) { _listFirst = -1; if (_replayList.Count > 0) ReplayTo(0); SelectProfile(ReplayIds().OrderBy(i => i == "comp:replay:0" ? 0 : 1).FirstOrDefault() ?? _profSel); }
         }
         if (_profSel == "" && ids.Contains(_replayBack)) SelectProfile(_replayBack);   // (back from a replay: on its row)
+        if (_profSel == "" && _profBack != "") { if (ids.Contains(_profBack)) SelectProfile(_profBack); _profBack = ""; }   // (back from one of the two parts of Settings: on its tile)
         if (ids.Contains(_profSel)) return;
         if (_profSel.StartsWith("community:retry:") && _profSel != "community:retry:account" && tab != "") { SelectProfile("comp:tab:" + tab); return; }   // (asking again: its board's tab)
         // (signing in comes first; its place is kept while the browser has it)
@@ -187,7 +189,7 @@ public sealed partial class ClassicSurface
         // (between the tabs Left and Right open the next one, whichever way one came to them)
         if (WayBack(from, key, id => _profIds.Contains(id) && _hits.Exists(h => h.Id == id)) is { } back && !(across && from.StartsWith("comp:tab:") && back.StartsWith("comp:tab:"))) { SelectProfile(back); _lastMove = (from, back, key); return true; }
         // (Up and Down stay on their side: the player's card at the left, the open board at the right. From a tab Down goes to what its board is chosen by)
-        bool OnCard(string id) => id is "community:signin" or "community:cancel" or "community:retry:account" or "community:manage" or "community:signout" or "community:shown" || id.StartsWith("comp:mine:");
+        bool OnCard(string id) => id is "community:signin" or "community:cancel" or "community:retry:account" or "community:manage" or "community:signout" or "community:shown" || id is SaveTile or PrivacyTile || id.StartsWith("comp:mine:");
         string chooser = key == Key.Down && from.StartsWith("comp:tab:") ? _profTab == "ranked" ? "community:region:" + Community.RankedRegion.ToString(CultureInfo.InvariantCulture) : _profTab == "mastery" ? "comp:fighter" : "" : "";
         if (chooser != "" && _profIds.Contains(chooser) && _hits.Exists(h => h.Id == chooser)) { SelectProfile(chooser); _lastMove = (from, chooser, key); return true; }
         (string Id, float Far) best = ("", float.MaxValue);
@@ -217,6 +219,7 @@ public sealed partial class ClassicSurface
 
     string ProfileHelp(string id) => UiLocale.Text(id switch
     {
+        SaveTile => PageHelp(SaveTab), PrivacyTile => PageHelp("Privacy"),
         "comp:tab:me" => "Your rank and mastery.",
         "comp:tab:ranked" => "The best players in SSBU Arena's ranked matches.",
         "comp:tab:mastery" => "The players with the most mastery points.",
@@ -745,7 +748,7 @@ public sealed partial class ClassicSurface
         int had = tab == "ranked" ? c.RankedRows?.Count ?? 0 : tab == "mastery" ? (c.BoardFighter != null ? c.FighterRows : c.TopMastery)?.Count ?? 0 : tab == "gsp" ? c.Top.Count : tab == "replays" ? _replayList.Count : 1;
         BoardShows(tab + (tab == "replays" ? _replayShow : tab == "ranked" ? c.RankedRegion.ToString(CultureInfo.InvariantCulture) : tab == "mastery" ? c.BoardFighter : "") + (had > 0 ? "." : asked ? "0" : "?"), tab == "me" ? 0 : had);
         OwnBelow(MeBelow(tab));
-        if (tab == "me") { CardShows(); st = ProfileIn(g, 0, _boardSide, Math.Max(_vaultAt, _cardAt)); PaintAccount(g, x, y, cw, bottom); PopFade(g, st); return; }
+        if (tab == "me") { CardShows(); st = ProfileIn(g, 0, _boardSide, Math.Max(_vaultAt, _cardAt)); PaintPlayerCard(g, x, y, cw, bottom); PopFade(g, st); return; }
         if (tab == "replays") { PaintReplays(g, x, cw, y, bottom); return; }   // (ReplaysArtwork.cs)
 
         st = ProfileIn(g, 2);
@@ -1220,6 +1223,7 @@ public sealed partial class ClassicSurface
     bool ActivateProfile(string id)
     {
         if (_profIds.Contains(id)) SelectProfile(id);
+        if (ActivatePart(id)) return true;   // (SettingsParts.cs)
         if (id == "community:signout") { _fighterPickOpen = false; _modal = new Prompt { Title = "Sign out?", Body = "Your rank and mastery stay with your account.", Yes = "Sign out", No = "Cancel", OnYes = () => ActionRequested?.Invoke(id) }; return true; }
         if (!id.StartsWith("comp:")) { if (id.StartsWith("community:")) _fighterPickOpen = false; return false; }
         if (id == "comp:fighter:panel" || id.StartsWith("comp:bar:")) return true;

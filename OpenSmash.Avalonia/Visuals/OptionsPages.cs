@@ -113,6 +113,7 @@ public sealed partial class ClassicSurface
     // Settings has its own pages again, on the category that the page's rows are in: Esc in the game opens it there the next time.
     void LeaveOptions()
     {
+        LeavePart();   // (SettingsParts.cs)
         if (_options == "") return;
         string at = _options switch { "Display" => "Display & Graphics", var page => page };
         (_options, _optionsUnder, _settingsTabs, _tabsBeside) = ("", "", _tabsBeside, []);
@@ -144,7 +145,7 @@ public sealed partial class ClassicSurface
     }
 
     /// <summary>what stands in the band (for the checks)</summary>
-    internal string OptionsTitle => _options == "" ? "Settings" : "Options/" + TabLabel(_settingsTab);
+    internal string OptionsTitle => _options == "" ? SettingsTitle : "Options/" + TabLabel(_settingsTab);
 
     // ---- the look ----
     static readonly Color OptionsPage = Color.FromArgb(255, 242, 242, 242), OptionsSide = Color.FromArgb(255, 233, 233, 233),
