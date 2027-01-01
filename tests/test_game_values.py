@@ -189,7 +189,7 @@ class GameValues(unittest.TestCase):
         cls.tmp.cleanup()
 
     def go(self, *words, **env):
-        env = {k: v for k, v in {**os.environ, 'SSBU_PAGES': 'a|b', 'SSBU_GAME_VALUES': 'brightness', **env}.items() if v is not None}
+        env = {k: v for k, v in {**os.environ, 'SSBU_PAGES': 'a|b', 'SSBU_GAME_VALUES': None, **env}.items() if v is not None}
         r = subprocess.run([str(self.exe), *map(str, words)], capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn('wrong', r.stdout)
@@ -306,9 +306,8 @@ class GameValues(unittest.TestCase):
                 self.assertEqual(out[1], 'shade 0.9949')
                 self.assertNotIn("the game's brightness", log)
 
-    def test_the_brightness_is_a_trial(self):
-        """Set from a page the picture only followed after a restart, so the row is not offered unless it is asked for."""
-        for way in (None, 'log'):
+    def test_the_brightness_can_be_left_to_the_game(self):
+        for way in ('nobrightness', 'log,nobrightness'):
             out, log = self.go('whole', 'install', 60, 'ask4=40', 120, 'bright', SSBU_GAME_VALUES=way)
             self.assertEqual(out[0], 'bright 0-/50 file 50 reads 0 writes 0')
             self.assertNotIn("the game's brightness", log)
@@ -339,9 +338,9 @@ class GameValues(unittest.TestCase):
 
     def test_whether_the_game_leaves_the_brightness(self):
         words = ('whole', 'install', 60, 'ask4=60', 1)
-        _, log = self.go(*words, 120, SSBU_GAME_VALUES='log,brightness')
+        _, log = self.go(*words, 120, SSBU_GAME_VALUES='log')
         self.assertEqual(log.count('[values] brightness: a second after it was set to 60 it is still 60\n'), 1, log)
-        out, log = self.go(*words, 6, 'slider=50', 120, 'bright', SSBU_GAME_VALUES='log,brightness')
+        out, log = self.go(*words, 6, 'slider=50', 120, 'bright', SSBU_GAME_VALUES='log')
         self.assertEqual(log.count('[values] brightness: a second after it was set to 60 it is 50: the game has changed it\n'), 1, log)
         self.assertEqual(out[0], 'bright 50/50 file 50 reads 0 writes 0')
 

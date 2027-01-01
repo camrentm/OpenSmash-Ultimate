@@ -24,7 +24,7 @@
  * memory (told by its first 8 bytes, the file's size and format), and the byte there follows the slider of the game's own Brightness
  * screen as it moves (measured), while the file has it after OK. So that byte is what is read and set here. The byte alone changed the
  * picture only after a restart (measured): the game's slider also writes a factor for the picture (shade_at), and so does this.
- * Setting that factor is not tried in the real game yet, so this is a trial behind SSBU_GAME_VALUES=brightness.
+ * Tried in the real game: the picture follows each step as with the game's slider, also at 0 and 100, in a match and after a restart.
  * =log says a second after a level was set whether the game has left it there (brightness_after). This is the television's; where the
  * handheld's lies is not known, and it is left alone.
  *
@@ -75,7 +75,7 @@ static const char *const NAME[VALUES] = {"music", "effects", "voices", "menu rum
 enum { SAVE_OPTIONS = 0x3c6030, SAVE_BRIGHTNESS = 0x424092, FILED = KEPT_LEVELS + 4 * SETS - 1 - KEPT_RUMBLE, FILE_TRIES = 60 };
 
 static int logs, sure, looks, late_told, given_up_;   /* (the game's thread) */
-/* (a trial until the real game has shown the picture follow: only with SSBU_GAME_VALUES=brightness) */
+/* (SSBU_GAME_VALUES=nobrightness leaves the row to the game's own Brightness screen) */
 static int bright_on;
 static u8 held[VALUES];                               /* (a row of the page is held and not kept yet: not for the file) */
 static int bright_known, bright_age = -1;             /* (the looks since the brightness was set here, -1: told, or never set) */
@@ -444,7 +444,7 @@ void game_values_install(void) {
     const char *way = getenv("SSBU_GAME_VALUES"), *pages = getenv("SSBU_PAGES");
     if (done || (way && *way == '0')) return;
     logs = way && strstr(way, "log") != NULL;
-    bright_on = way && strstr(way, "brightness") != NULL;
+    bright_on = !(way && strstr(way, "nobrightness"));
     if (!logs && (!pages || !*pages)) return;   /* (nobody would ask) */
     done = 1;
     if (!rt_module_main.build_id || strcmp(rt_module_main.build_id, "21450C647B8C5940ED5B68218EA128FD3C5D597D")) { given_up("this version of the game is not known here"); return; }
