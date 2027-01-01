@@ -1146,9 +1146,30 @@ static int vblank_tick(int mult) {
     LONGLONG budget = period * (divisor + extra + 2);
     static int over_budget;
     int over = 0;
+    /* A wait that returns at once, again and again, is no refresh: Windows answers so while the desktop is not shown (a hidden
+     * or locked one, measured on a hidden desktop at 240 Hz: the loop below then ended by the times alone, half a refresh early
+     * by its rounding, 3.5 refreshes a tick, and the game ran at 68.6 frames a second, logic and all). Three in a row cannot be
+     * real ones, which are a whole refresh apart. The clock paces the frames then, and the refreshes are tried again every two
+     * seconds. */
+    static LONGLONG absent_until;
+    static int absent_told;
+    if (absent_until && t0.QuadPart < absent_until) { last = 0; InterlockedExchange(&vblank_hz, 0); return 0; }
+    absent_until = 0;
+    int at_once = 0;
+    LARGE_INTEGER before = t0;
     for (;;) {
         if (FAILED(IDXGIOutput_WaitForVBlank(output))) { failed = 1; InterlockedExchange(&vblank_failed_flag, 1); break; }
         QueryPerformanceCounter(&t1);
+        at_once = t1.QuadPart - before.QuadPart < period / 8 ? at_once + 1 : 0;
+        before = t1;
+        if (at_once >= 3) {
+            if (!absent_told) fprintf(stderr, "[display] the monitor's refreshes are not arriving (the desktop is not shown?): clock pacing until they do\n");
+            absent_told = 1;
+            absent_until = t1.QuadPart + 2 * freq.QuadPart;
+            last = 0;
+            InterlockedExchange(&vblank_hz, 0);
+            return 0;
+        }
         if (!last) break;   /* (the first tick: one refresh is the answer) */
         if ((t1.QuadPart - last + period / 2) / period >= divisor + extra) break;
         if (t1.QuadPart - t0.QuadPart > budget) { over = 1; break; }   /* (the vblanks are not what the rate says) */
@@ -1157,6 +1178,7 @@ static int vblank_tick(int mult) {
      * whose vblanks do not match its rate: clock pacing from then on, below) */
     over_budget = over ? over_budget + 1 : 0;
     if (over_budget >= 3) failed = 1;
+    if (absent_told && !failed) { absent_told = 0; fprintf(stderr, "[display] the monitor's refreshes are back: display pacing\n"); }
     QueryPerformanceCounter(&t1);
     last = t1.QuadPart;
     /* (a wait that took too long - a stall, not a monitor that cannot be waited for - goes to clock pacing as before, without
