@@ -668,6 +668,16 @@ class Rules(MenuTest):
         self.assertIn('B/Enter', caps())
         self.assertNotIn('A/Enter', caps())
         self.assertIn('L/R, Q/E or Tab', caps())
+        m.key('DOWN')   # (a key after it: the game's letters again, as the keyboard's lines have them)
+        self.assertIn('A/Enter', caps())
+        m.pad('R')   # (Controllers)
+        m.go_to('Keyboard keys...')
+        m.pad('A')
+        m.pad('DOWN')
+        m.ask('picture caps.txt 1280 720')
+        text = out.read_text(encoding='utf-8')
+        self.assertIn('B or Enter: then press the key for this. X or Delete: its default again.', text)
+        self.assertNotIn('A or Enter', text)
 
     def test_a_controller_does_not_walk_to_reset(self):
         """The cursor of a controller passes the page's reset row; + asks its question. The keyboard still reaches it."""
@@ -689,7 +699,7 @@ class Rules(MenuTest):
             m.pad('DOWN')
         drawn = m.draw()
         self.assertIn('Reset keys to defaults', drawn)
-        self.assertIn('+', drawn)
+        self.assertIn('Press +', drawn)
         self.assertNotIn('Reset keyboard keys to defaults?', m.draw())
         m.pad('PLUS')
         self.assertIn('Reset keyboard keys to defaults?', m.draw())

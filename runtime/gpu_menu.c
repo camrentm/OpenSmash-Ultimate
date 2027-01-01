@@ -1930,11 +1930,13 @@ static void build(void)
         char *nl = strchr(status, '\n');
         if (nl)
             *nl = 0;
-        /* (a refusal's what-differs, the room's players; and a first line too long for the row, whole) */
-        if (strlen(status) > 44)
-            help_set(r, "What the game is connected to.\n%s%s%s", status, nl ? "\n" : "", nl ? nl + 1 : "");
-        else if (nl)
+        /* (a refusal's what-differs, the room's players) */
+        if (nl)
             help_set(r, "What the game is connected to.\n%s", nl + 1);
+        /* (the row cannot be chosen, so its help is never read: a first line too long for the row ends at its first comma,
+         * which is where "not signed in" ends) */
+        if (strlen(status) > 44 && strstr(status, ", ") && strstr(status, ", ") - status <= 44)
+            *strstr(status, ", ") = 0;
         snprintf(r->value, sizeof r->value, "%.110s", status[0] ? status : net_configured() ? "connecting..."
                                                                                             : "offline");
 #ifdef _WIN32
@@ -3060,6 +3062,7 @@ enum
     NB_PLUS = 512
 };
 
+static int keys_last; /* (a key came after the last pad button: the caps name the game's buttons, as the keyboard's lines do) */
 static int glyph_slot = -1;  /* the pad pressed last, -1 none yet, -2 the keyboard */
 static u64 kb_held;          /* (the keyboard's buttons last frame) */
 static u64 news_kb_y;        /* NB_Y when the keyboard's Y is down (for the news window's Y only) */
@@ -3105,6 +3108,8 @@ static u64 pad_nav(int *combo, u32 *guide)
         if ((b & 1ull << 10) && (b & 1ull << 11))
             *combo = 1;
         int used = b || p.lx > 16384 || p.lx < -16384 || p.ly > 16384 || p.ly < -16384; /* (a button or the left stick pushed) */
+        if (used && !(glyph_held >> s & 1))
+            keys_last = 0;
         if (used && !(glyph_held >> s & 1))
             glyph_slot = (int)s; /* (the pad used last: the NEWS tab shows its Y) */
         glyph_held = used ? glyph_held | 1u << s : glyph_held & ~(1u << s);
@@ -3999,6 +4004,7 @@ static int news_frame(u64 nb, int *toggle)
     {
         LONG v = q[q_tail & 63];
         InterlockedIncrement(&q_tail);
+        keys_last = 1;
         static const int EV_OF[] = {0, EV_ESC, EV_UP, EV_DOWN, EV_LEFT, EV_RIGHT, EV_ENTER, 0, EV_NEXT, EV_PREV, 0, EV_PREV, EV_NEXT};
         if (!news_open_)
             continue;
@@ -4170,6 +4176,7 @@ int menu_frame(int *overlay, int f3)
     {
         LONG v = q[q_tail & 63];
         InterlockedIncrement(&q_tail);
+        keys_last = 1;
         if (now < capture_quiet)
             continue; /* (the key just bound: not also a press in the menu) */
         by_pad = 0;
@@ -4529,6 +4536,7 @@ static void wait_input(u64 nb)
     {
         LONG v = q[q_tail & 63];
         InterlockedIncrement(&q_tail);
+        keys_last = 1;
         if (v == MENU_MOUSE_LEFT)
         {
             const Hit *t = hit_at(NULL);
@@ -5552,7 +5560,7 @@ static void printed_letters(char *part)
 {
     int labels;
     char key[16];
-    if (news_pad_kind(&labels, key, sizeof key) != PADK_XBOX || labels)
+    if (keys_last || news_pad_kind(&labels, key, sizeof key) != PADK_XBOX || labels)
         return;
     for (char *c = part; *c; c++)
     {
@@ -5560,6 +5568,24 @@ static void printed_letters(char *part)
         if ((c == part || !WORD_BYTE(c[-1])) && !WORD_BYTE(c[1]))
             *c = *c == 'A' ? 'B' : *c == 'B' ? 'A' : *c == 'X' ? 'Y' : *c == 'Y' ? 'X' : *c;
 #undef WORD_BYTE
+    }
+}
+/* The same in a sentence of a help line, where a lone A can also be a word ("A match in progress is lost."): only a letter
+ * that is pressed ("Press A on the controller", "then A or Enter") or stands before "or" or "on" ("A or Enter", "A on Done").
+ * These are the English patterns; a translation that words it otherwise keeps the game's letters. */
+static void printed_words(char *text)
+{
+    int labels;
+    char key[16];
+    if (keys_last || news_pad_kind(&labels, key, sizeof key) != PADK_XBOX || labels)
+        return;
+    for (char *c = text; *c; c++)
+    {
+        if (!strchr("ABXY", *c) || (c != text && c[-1] != ' ' && c[-1] != '\n') || (c[1] != ' ' && c[1] != '\n'))
+            continue;
+        const int pressed = c - text >= 6 && (!strncmp(c - 6, "Press ", 6) || !strncmp(c - 6, "press ", 6) || !strncmp(c - 5, "then ", 5));
+        if (pressed || !strncmp(c + 2, "or ", 3) || !strncmp(c + 2, "on ", 3))
+            *c = *c == 'A' ? 'B' : *c == 'B' ? 'A' : *c == 'X' ? 'Y' : *c == 'Y' ? 'X' : *c;
     }
 }
 /* A line of keys on the black band: each key on a light cap, what it does after it ("KEY: what it does", three spaces
@@ -5812,7 +5838,12 @@ static void page_draw(float w, float h, float s)
             else
                 snprintf(v, sizeof v, "%s", toggle == 2 ? on_text : toggle ? off_text : row_value(r));
             if (by_pad && IS_RESET(r->id) && !on)
-                snprintf(v, sizeof v, "+"); /* (its button on a controller: the cursor does not stop here) */
+            { /* (its button on a controller, by the name printed on it: the cursor does not stop here. A lone "+" read as a leftover) */
+                int labels;
+                char key[16];
+                const int kind = news_pad_kind(&labels, key, sizeof key);
+                snprintf(v, sizeof v, "%s", kind == PADK_XBOX ? "Press Start" : kind == PADK_PS ? "Press Options" : "Press +");
+            }
             /* the right edge: a note in words; otherwise nothing for "now" (most rows) and a small amber square for "next start"
              * (the help line says so in words) */
             const char *tag = r->note[0] ? r->note : "";
@@ -5851,6 +5882,7 @@ static void page_draw(float w, float h, float s)
                 slant(rx, y, vx - 34 * s - lean - rx, bar, lean, on ? M_PURPLE : M_INK);
             char name[sizeof r->label + 4];
             snprintf(name, sizeof name, "%s", r->label);
+            printed_words(name); /* ("Press A for player 1") */
             int name_room = (int)(((plain ? rx + rw : vx - 34 * s - lean) - 12 * s - lx) / (size / 2));
             if (name_room > 3 && ui_text_columns(name) > name_room)
             { /* (a mod's or a controller's name longer than the bar: cut short, not run over the value) */
@@ -5904,6 +5936,7 @@ static void page_draw(float w, float h, float s)
     {
         char wrapped[1800];
         wrap(help, (int)((w - 2 * edge) / (13 * s)), wrapped, sizeof wrapped);
+        printed_words(wrapped);
         int lines = 1;
         for (const char *c = wrapped; *c; c++)
             lines += *c == '\n';
