@@ -792,6 +792,14 @@ void menu_pause_combo(u32 id, u64 *buttons)
          * last that a pause would have been seen.) */
         if (tries && tries < 3 && plus && minus && !pause_own && now - since > 700000000ull)
             step = 1, since = now, tries++;
+        /* (measured: 0.17 s after a Plus that resumes, the match still counts as paused, so a Minus that comes then lands
+         * here with nothing to press again. The match going on under the held pair is that resume.) */
+        else if (!tries && plus && minus && !pause_own && game_fight_on() && !net_match_now())
+        {
+            step = tries = 1;
+            since = now;
+            pause_again_until = now + 3000000000ull;
+        }
         if (!plus)
             step = 0, pause_again_until = 0;
     }
