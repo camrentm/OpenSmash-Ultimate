@@ -24,7 +24,7 @@ public sealed partial class ClassicSurface
         "page:layout" or "screen:controls" => "pad", "page:sticks" => "opt:stick", "page:keys" => "opt:keys", "screen:brightness" or GameBrightness => "opt:sun", "screen:online" => "person",   // (OptionsPages.cs)
         "arena_about" => "arena", "arena_progress" or "arena_update" => "get", "arena_remove" => "bin", "arena_cancel" => "cancel",
         "arena:record_ranked" => "arena", "arena:record_rooms" => "opt:online", "arena:record_local" => "opt:drive", "arena:stage_bg" => "opt:display", "arena:shader_load" or "arena:shader_wait" => "opt:spark",
-        "arena:complete_save" => "opt:key", "arena:trigger_threshold" => "opt:meter", "arena:rumble" => "opt:sound", GameRumble => "opt:rumble",
+        "arena:complete_save" => "opt:key", "arena:trigger_threshold" => "opt:meter", "arena:rumble" => "opt:sound", GameRumble => "opt:rumble", GameRadar => "opt:radar",
         "arena:gc_switch" => "pad", "arena:repair_files" => "opt:wrench", "arena:delete_shaders" => "opt:spark",
         _ => "note",
     };
@@ -97,6 +97,8 @@ public sealed partial class ClassicSurface
             "opt:sun" => [[Dot(24, 24, 10.5f)], .. Enumerable.Range(0, 8).Select(i => new[] { Turned(24, 24, i * MathF.PI / 4, (-2.6f, -22.5f), (2.6f, -22.5f), (2.6f, -14.5f), (-2.6f, -14.5f)) })],
             // (something that shakes: a body with waves at both sides)
             "opt:rumble" => [[Box(17, 8, 14, 32)], [[.. ArcBand(24, 24, 14, 3.6f, -38, 76)]], [[.. ArcBand(24, 24, 21, 3.6f, -38, 76)]], [[.. ArcBand(24, 24, 14, 3.6f, 142, 76)]], [[.. ArcBand(24, 24, 21, 3.6f, 142, 76)]]],
+            // (the small map in a fight's corner: a stage with a platform over it, and two fighters as dots)
+            "opt:radar" => [[Round(1, 7, 46, 34, 3), Box(5.5f, 11.5f, 37, 25)], [P((10, 29), (38, 29), (34, 33.5f), (14, 33.5f))], [Box(12, 21.5f, 10, 2.8f)], [Dot(17, 17.2f, 3.2f)], [Dot(31, 24.4f, 3.2f)]],
             "opt:pause" => [[Box(9, 5, 11, 38)], [Box(28, 5, 11, 38)]],
             "opt:page" => [[P((7, 1), (29, 1), (29, 13), (41, 13), (41, 47), (7, 47)), Box(13, 20, 22, 4), Box(13, 28, 22, 4), Box(13, 36, 14, 4)], [P((32, 1), (41, 10), (32, 10))]],
             _ => null,

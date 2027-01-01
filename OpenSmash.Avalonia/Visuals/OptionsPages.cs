@@ -27,7 +27,7 @@ public sealed partial class ClassicSurface
         ["Controls"] = [("Buttons", ["screen:controls", "page:layout"]), ("Controller", ["page:sticks", GameRumble]), ("Keyboard", ["page:keys", "keyboard_player"])],
         ["Display"] =
         [
-            ("Window", ["window", "window_size", "aspect"]), ("Picture", ["screen:brightness", GameBrightness, "render_scale", "pacing"]), ("Interface", ["overlay", "hide_cursor", "volume", "game_music", "game_effects", "game_voices"]),
+            ("Window", ["window", "window_size", "aspect"]), ("Picture", ["screen:brightness", GameBrightness, "render_scale", "pacing"]), ("Interface", ["overlay", "hide_cursor", GameRadar, "volume", "game_music", "game_effects", "game_voices"]),
             ("Advanced", ["renderer", "gpu", AdvancedSwitch]),   // (the switch last: always in its place, whatever it shows)
         ],
         ["Online"] =

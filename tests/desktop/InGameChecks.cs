@@ -520,6 +520,29 @@ static class InGameChecks
             p.S.CloseInGame(); Check(!Visible().Any(r => Of<string>(r, "Key") == level), "Settings' own pages have no row for it"); p.S.ActionRequested -= Obeys; memory.Write(GamePages.ValuesAt, 0);
         }
 
+        // the game's radar: three choices, only while the game offers them
+        {
+            const string radar = "game_radar"; int at = GamePages.ValuesAt + 4 + 5 * 8; void Is(int now, int can) { memory.Write(at, now); memory.Write(at + 4, can); }
+            void Obeys(string a) { if (a.Split(':') is ["game", "value", "5", var to]) Is(int.Parse(to) & 0xff, 1); } p.S.ActionRequested += Obeys; for (int i = 0; i < 5; i++) memory.Write(GamePages.ValuesAt + 8 + i * 8, 0);
+            memory.Write(GamePages.ValuesAt, 5); Is(1, 1); Open(8); Check(Rows().SequenceEqual(plain), "a game older than the radar has no row for it", string.Join(",", Rows())); p.S.CloseInGame();
+            memory.Write(GamePages.ValuesAt, 6); Is(0, 0); Open(8); Check(Rows().SequenceEqual(plain), "nor has one that can't set it now", string.Join(",", Rows()));
+            To("volume"); Is(1, 1); Frame(); int over = Array.IndexOf(plain, "volume"); Check(Rows().SequenceEqual([.. plain[..over], radar, .. plain[over..]]) && plain[over - 1] == "hide_cursor" && Chosen() == "volume" && p[radar] == "1" && Heads().Count(h => h == "Interface") == 1, "once it can, Radar stands before Volume with what the game has, and the chosen row stays it", string.Join(",", Rows()) + Chosen() + p[radar]);
+            string file = p.Text("display.ini"); To(radar); Frame(); Shot(memory, "options-display-radar", W, H); Check(Help() == "The same as in Options > Smash. Shows in the next match.", "its line says whose it is and when it shows", Help());
+            Check(Hits().Count(h => h.Id.StartsWith(Id(radar) + ":opt:")) == 3, "its three choices are side by side"); asked.Clear(); Key(Right); Check(asked.Count == 0 && p[radar] == "1", "an arrow alone changes nothing");
+            Key(Enter); Key(Right); Key(Right); Check(asked.SequenceEqual(["game:value:5:258"]) && (string)p.Get("_editValue") == "2", "held, Right leads from Small to Big and no further, marked as held", string.Join(",", asked)); Key(Left); Key(Left); Check(asked[^1] == "game:value:5:256" && asked.Count == 3, "and Left to None", string.Join(",", asked));
+            asked.Clear(); Key(Esc); Check(asked.SequenceEqual(["game:value:5:1"]) && p[radar] == "1" && p.S.InGame, "Esc gives the game the old one back", string.Join(",", asked) + p[radar]);
+            asked.Clear(); Key(Enter); Key(Right); Key(Enter); Frame(); Check(asked.SequenceEqual(["game:value:5:258", "game:value:5:2"]) && p[radar] == "2" && p.Text("display.ini") == file && p.S.GameWants.Count == 0, "A keeps the new one, told once more as kept, in no file here", string.Join(",", asked) + p[radar]);
+            {   // (a controller's confirm is bit 1 in the game, and back bit 0)
+                int pad = GamePages.PadsAt; void Press(int bit) { memory.Write(pad + 164, 0u); Frame(); memory.Write(pad + 164, 1u << bit); Frame(); memory.Write(pad + 164, 0u); Frame(); }
+                memory.WriteArray(pad, "Pad"u8.ToArray(), 0, 3); memory.WriteArray(pad + 96, "xbox360"u8.ToArray(), 0, 7); memory.Write(pad + 160, 1); Frame(); asked.Clear();
+                Press(1); Press(13); Press(0); Check(asked.SequenceEqual(["game:value:5:257", "game:value:5:2"]) && p[radar] == "2" && p.S.InGame, "B on a controller gives the old one back", string.Join(",", asked) + p[radar]);
+                asked.Clear(); Press(1); Press(13); Press(1); Check(asked.SequenceEqual(["game:value:5:257", "game:value:5:1"]) && p[radar] == "1" && p.Get("_editRow") is null, "and a second A keeps the new one", string.Join(",", asked) + p[radar]); memory.Write(pad + 160, 0); Frame();
+            }
+            asked.Clear(); Click(Id(radar) + ":opt:0"); Frame(); Check(asked.SequenceEqual(["game:value:5:0"]) && p[radar] == "0", "a click takes the choice under it", string.Join(",", asked) + p[radar]);
+            for (int i = 0; i < 8; i++) Frame(); Is(2, 1); Frame(); Check(p[radar] == "2", "what the game's own screen changes shows here", p[radar]); Is(2, 0); Frame(); Check(Rows().SequenceEqual(plain), "and it is gone when the game can't any more", string.Join(",", Rows()));
+            p.S.CloseInGame(); Check(!Visible().Any(r => Of<string>(r, "Key") == radar), "Settings' own pages have no row for it"); p.S.ActionRequested -= Obeys; memory.Write(GamePages.ValuesAt, 0);
+        }
+
         // Controls: its rows, without a controller those for one are grey, and the keyboard's page is one step further in
         string[] controls = ["screen:controls", "page:layout", "page:sticks", "page:keys", "keyboard_player"];
         Open(9); Check(Rows().SequenceEqual(controls) && Heads().Where(h => h != "").SequenceEqual(["Buttons", "Controller", "Keyboard"]) && Chosen() == controls[0], "Controls has its rows under their headings", string.Join(",", Rows()) + "|" + string.Join(",", Heads()));

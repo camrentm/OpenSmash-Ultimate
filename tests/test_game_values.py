@@ -1,4 +1,4 @@
-"""The levels of the game's music, effects and voices, its brightness and its menus' rumble for the launcher's pages (runtime/hle_game_values.c): run against a made-up game whose
+"""The levels of the game's music, effects and voices, its brightness, its radar and its menus' rumble for the launcher's pages (runtime/hle_game_values.c): run against a made-up game whose
 sound settings, options and functions lie where the real one has them. No game files needed: how the real one sounds is not tried here."""
 from pathlib import Path
 import os
@@ -20,7 +20,7 @@ HARNESS = r'''
 typedef uint64_t u64; typedef uint32_t u32; typedef uint8_t u8; typedef int LONG;
 #define MemoryBarrier() ((void)0)
 static LONG InterlockedCompareExchange(volatile LONG *at, LONG to, LONG from) { LONG was = *at; if (was == from) *at = to; return was; }
-enum { PAGES_VALUE_MUSIC, PAGES_VALUE_EFFECTS, PAGES_VALUE_VOICES, PAGES_VALUE_MENU_RUMBLE, PAGES_VALUE_BRIGHTNESS, PAGES_VALUES };
+enum { PAGES_VALUE_MUSIC, PAGES_VALUE_EFFECTS, PAGES_VALUE_VOICES, PAGES_VALUE_MENU_RUMBLE, PAGES_VALUE_BRIGHTNESS, PAGES_VALUE_RADAR, PAGES_VALUES };
 enum { PAGES_VALUE_HELD = 0x100 };
 typedef union { u64 d[2]; float f[4]; } V128;
 typedef struct { u64 x[31], sp; V128 v[32]; } Cpu;
@@ -46,18 +46,18 @@ static void st8(u64 a, u8 v) { *must(a) = v; }
 static void st64(u64 a, u64 v) { memcpy(must(a), &v, 8); }
 static void st32(u64 a, u32 v) { memcpy(must(a), &v, 4); }
 /* the save's file, only the part that matters: what hle_fs.c does with the real one is tools/dev/fstest.c's */
-enum { PART = 0x3c6097, PART_BRIGHT = 0x424092 };
-static u8 file[14], file_bright[1];
+enum { PART = 0x3c6097, PART_BRIGHT = 0x424092, PART_RADAR = 0x3c6030 };
+static u8 file[14], file_bright[1], file_radar[1];
 static LONG saves;
-static int file_way = 1, reads, writes, bright_reads, bright_writes;
+static int file_way = 1, reads, writes, bright_reads, bright_writes, radar_reads, radar_writes;
 static const char *file_why = "";
 LONG system_saves(void) { return saves; }
 int system_save_bytes(u64 at, const u8 *had, u8 *bytes, u32 n, const char **why) {
-    const int b = at == PART_BRIGHT && n == 1;
-    u8 *of = b ? file_bright : file;
-    if (!b && (at != PART || n != sizeof file)) { printf("a wrong place in the file\n"); return -1; }
+    const int b = at == PART_BRIGHT && n == 1, r = at == PART_RADAR && n == 1;
+    u8 *of = b ? file_bright : r ? file_radar : file;
+    if (!b && !r && (at != PART || n != sizeof file)) { printf("a wrong place in the file\n"); return -1; }
     *why = file_why;
-    ++*(b ? had ? &bright_writes : &bright_reads : had ? &writes : &reads);
+    ++*(r ? had ? &radar_writes : &radar_reads : b ? had ? &bright_writes : &bright_reads : had ? &writes : &reads);
     if (file_way <= 0) return file_way;
     if (!had) memcpy(bytes, of, n);
     else if (memcmp(of, had, n)) { *why = "something else has changed it"; return -1; }
@@ -71,7 +71,7 @@ static FrameHookFn *at_end; static int hooks;
 static int frame_hook_add(int point, int order, FrameHookFn *b, FrameHookFn *a, void *ctx) { (void)point; (void)order; (void)b; (void)ctx; at_end = a; hooks++; return 1; }
 static u64 missing;
 int rt_is_function(u64 a) { return a != missing; }
-static int now_[5], can_[5], want_[5] = {-1, -1, -1, -1, -1};
+static int now_[6], can_[6], want_[6] = {-1, -1, -1, -1, -1, -1};
 static void pages_value_now(int w, int now, int can) { now_[w] = now; can_[w] = can; }
 static int pages_value_asked(int w) { int v = want_[w]; want_[w] = -1; return v; }
 static void rt_call(Cpu *c, u64 fn);
@@ -110,6 +110,7 @@ int main(int argc, char **argv) {
     rt_module_main.build_id = "@KNOWN@";
     for (int i = 0; i < 14; i++) file[i] = ld8(KEPT + 0x67 + i);
     st8(BRIGHT_AT, 50); file_bright[0] = 50;
+    file_radar[0] = ld8(KEPT); st8(KEPT + 1, 7); st8(KEPT + 2, 8); st8(KEPT + 3, 9);   /* (the radar, and three other options behind it) */
     st64(0x7105337ce8ull, HEAP + 0xe00); st64(HEAP + 0xe08, HEAP + 0xe40); st64(HEAP + 0xe40, SCREEN); stf(SCREEN + 0x9da0, shade_as_the_game(50));
     int a = 0, b = 0, v = 0;
     for (char **w = argv + 1; *w; w++) {
@@ -138,7 +139,7 @@ int main(int argc, char **argv) {
         else if (sscanf(*w, "filebright=%d", &v) == 1) file_bright[0] = (u8)v;
         else if (!strcmp(*w, "bright")) printf("bright %d%s/%d file %d reads %d writes %d\n", now_[4], can_[4] ? "" : "-", bright[2], file_bright[0], bright_reads, bright_writes);
         else if (!strcmp(*w, "load")) game_values_save_seen(KEPT, 0x3c6030, 0x100, 0);
-        else if (!strcmp(*w, "saves")) { saves++; for (int i = 0; i < 14; i++) file[i] = ld8(KEPT + 0x67 + i); file_bright[0] = ld8(BRIGHT_AT); }
+        else if (!strcmp(*w, "saves")) { saves++; for (int i = 0; i < 14; i++) file[i] = ld8(KEPT + 0x67 + i); file_bright[0] = ld8(BRIGHT_AT); file_radar[0] = ld8(KEPT); }
         else if (!strcmp(*w, "oldsave")) saves++;   /* (a save that was on its way with what was before) */
         else if (!strcmp(*w, "busy")) file_way = 0;
         else if (!strcmp(*w, "free")) file_way = 1;
@@ -151,6 +152,8 @@ int main(int argc, char **argv) {
         else if (sscanf(*w, "file%d=%d", &a, &v) == 2) file[a] = (u8)v;
         else if (!strcmp(*w, "rumble")) printf("rumble %d%s/%d\n", now_[3], can_[3] ? "" : "-", ld8(KEPT + 0x67));
         else if (!strcmp(*w, "file")) { printf("file"); for (int i = 0; i < 14; i++) printf(" %d", file[i]); printf(" reads %d writes %d\n", reads, writes); }
+        else if (sscanf(*w, "fileradar=%d", &v) == 1) file_radar[0] = (u8)v;
+        else if (!strcmp(*w, "radar")) printf("radar %d%s/%d file %d reads %d writes %d%s\n", now_[5], can_[5] ? "" : "-", ld8(KEPT), file_radar[0], radar_reads, radar_writes, ld8(KEPT + 1) == 7 && ld8(KEPT + 2) == 8 && ld8(KEPT + 3) == 9 ? "" : " its neighbours differ");
         else if (!strcmp(*w, "nan")) level(1, 1, NAN);
         else if (!strcmp(*w, "deaf")) deaf = 1;
         else if (sscanf(*w, "level%d.%d=%d", &a, &b, &v) == 3) level(a, b, (float)v);
@@ -194,6 +197,7 @@ class GameValues(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn('wrong', r.stdout)
         self.assertNotIn('registers', r.stdout)
+        self.assertNotIn('neighbours', r.stdout)
         return r.stdout.splitlines(), r.stderr
 
     def test_the_levels_are_told_and_set(self):
@@ -357,6 +361,53 @@ class GameValues(unittest.TestCase):
         self.assertEqual(out[:2], ['bright 60/60 file 60 reads 1 writes 0', 'bright 60/60 file 60 reads 2 writes 1'])
         self.assertIn("the save's file has it: brightness 60 (by the game's own save)\n", log)
         self.assertEqual(self.go('whole', 'install', 60, 'ask4=60', 12, 'ask4=50', 300, 'bright')[0][0], 'bright 50/50 file 50 reads 0 writes 0')   # (put back in time)
+
+    def test_the_radar(self):
+        """The first byte of the options, 0 to 2, set there alone and written into the file as a part of its own."""
+        out, log = self.go('load', 'install', 12, 'radar', 60, 'radar', 'ask5=2', 1, 'radar', 120, 'radar', 'file', 'ask5=0', 120, 'radar', 'ask5=9', 1, 'radar', 'say')
+        self.assertEqual(out[:7], ['radar 0-/1 file 1 reads 0 writes 0', 'radar 1/1 file 1 reads 0 writes 0', 'radar 2/2 file 1 reads 0 writes 0', 'radar 2/2 file 2 reads 1 writes 1',
+                                   'file 1 0 0 70 12 61 0 50 60 70 0 1 2 100 reads 0 writes 0', 'radar 0/0 file 0 reads 2 writes 2', 'radar 2/2 file 0 reads 2 writes 2'])
+        self.assertTrue(out[7].endswith('calls 0'))
+        for line in ("the game's radar: 1", "radar: 2, was 1 (from the launcher's page)", "the save's file has it: radar 2", "radar: 0, was 2 (from the launcher's page)", "the save's file has it: radar 0"):
+            self.assertEqual(log.count(f'[values] {line}\n'), 1, log)
+        self.assertNotIn('has them', log)
+        self.assertEqual(self.go('silent', 'install', 60, 'ask5=0', 1, 'radar')[0][0], 'radar 0/0 file 1 reads 0 writes 0')   # (it needs no sound)
+
+    def test_no_radar_where_it_is_not_known(self):
+        for value in (3, 4, 255):
+            with self.subTest(value):
+                out, log = self.go(f'option0={value}', 'install', 60, 'ask5=1', 120, 'radar', 'ask0=65', 1, 'say', 'option0=2', 6, 'radar')
+                self.assertEqual(out[0], f'radar 0-/{value} file 1 reads 0 writes 0')
+                self.assertTrue(out[1].startswith('65/65/65 '), out)   # (the levels all the same)
+                self.assertTrue(out[2].startswith('radar 2/2 '), out)
+                self.assertEqual(log.count('radar'), 1, log)           # (only told once it is one)
+        out, log = self.go('install', 60, 'ask5=2', 1, 'option0=7', 120, 'ask5=1', 120, 'radar')   # (no radar later on: nothing set or filed)
+        self.assertEqual(out[0], 'radar 0-/7 file 1 reads 0 writes 0')
+        self.assertEqual(self.go('unread', 'install', 60, 'ask5=2', 60, 'radar')[0][0], 'radar 0-/1 file 1 reads 0 writes 0')
+
+    def test_the_games_own_smash_screen(self):
+        out, log = self.go('load', 'install', 60, 'option0=0', 120, 'radar', 'ask5=2', 120, 'option0=1', 'saves', 120, 'radar', 'ask5=2', 120, 'radar')
+        self.assertEqual(out[:3], ['radar 0/0 file 1 reads 0 writes 0', 'radar 1/1 file 1 reads 2 writes 1', 'radar 2/2 file 2 reads 3 writes 2'])
+        self.assertIn('[values] radar: 0, was 1 (changed by the game)\n', log)
+        self.assertIn('[values] radar: 1, was 2 (changed by the game)\n', log)
+
+    def test_the_radar_in_the_saves_file(self):
+        held = 0x100
+        out, _ = self.go('load', 'install', 60, f'ask5={held + 2}', 300, 'radar', 'ask5=1', 300, 'radar', f'ask5={held}', 300, 'radar', 'ask5=0', 120, 'radar')   # (held, put back, held, kept)
+        self.assertEqual(out[:4], ['radar 2/2 file 1 reads 0 writes 0', 'radar 1/1 file 1 reads 0 writes 0', 'radar 0/0 file 1 reads 0 writes 0', 'radar 0/0 file 0 reads 1 writes 1'])
+        for words, why, reads in ((['fileradar=2'], 'it has another one than the game loaded', 1), (['shut'], 'it could not be opened', 1)):
+            with self.subTest(words):
+                out, log = self.go('load', 'install', 60, *words, 'ask5=0', 600, 'radar', 'free', 'ask0=45', 120, 'file')
+                self.assertTrue(out[0].startswith('radar 0/0 ') and out[0].endswith(f'reads {reads} writes 0'), out)   # (in memory all the same)
+                self.assertEqual(log.count(f"[values] radar: not written into the save's file: {why}. The game's next save has it\n"), 1, log)
+                self.assertTrue(out[1].endswith('reads 1 writes 1'), out)   # (the levels' part goes on)
+        out, _ = self.go('install', 60, 'busy', 'ask5=0', 300, 'radar', 'free', 120, 'radar')
+        self.assertTrue(out[0].endswith('writes 0') and out[1].startswith('radar 0/0 file 0 ') and out[1].endswith('writes 1'), out)
+        _, log = self.go('install', 60, 'busy', 'ask5=0', 6000)
+        self.assertEqual(log.count("[values] the save's file does not have the radar yet: "), 1, log)
+        out, log = self.go('install', 60, 'ask5=0', 6, 'saves', 120, 'radar', 'fileradar=1', 'oldsave', 120, 'radar')   # (the game's save was first; then one that had not got it)
+        self.assertEqual(out[:2], ['radar 0/0 file 0 reads 1 writes 0', 'radar 0/0 file 0 reads 2 writes 1'])
+        self.assertIn("the save's file has it: radar 0 (by the game's own save)\n", log)
 
     def test_looking_for_the_brightness(self):
         words = ('read_to', 'elsewhere', 'byte892=50', 'install', 60, 300, 'byte892=55', 60, 'written_from', 'written_from', 'byte902=60', 60)

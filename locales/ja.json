@@ -2176,6 +2176,10 @@
     "Menu Rumble": "メニューの振動",
     "The same switch as in the game's own controls.": "ゲーム本体の操作設定と同じ設定です。",
     "Changes apply when you leave this page.": "このページを閉じると変更が反映されます。",
-    "The same level as on the game's own Brightness screen.": "ゲーム本体の明るさ設定と同じ値です。"
+    "The same level as on the game's own Brightness screen.": "ゲーム本体の明るさ設定と同じ値です。",
+    "Radar": "レーダー",
+    "Small": "小",
+    "Big": "大",
+    "The same as in Options > Smash. Shows in the next match.": "オプション > 大乱闘と同じ設定です。次の対戦から反映されます。"
   }
 }

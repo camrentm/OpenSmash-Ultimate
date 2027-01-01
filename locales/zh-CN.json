@@ -2841,6 +2841,10 @@
     "Menu Rumble": "菜单振动",
     "The same switch as in the game's own controls.": "与游戏自带操作设置中的开关相同。",
     "Changes apply when you leave this page.": "离开此页面后更改生效。",
-    "The same level as on the game's own Brightness screen.": "与游戏自带亮度设置中的数值相同。"
+    "The same level as on the game's own Brightness screen.": "与游戏自带亮度设置中的数值相同。",
+    "Radar": "雷达",
+    "Small": "小",
+    "Big": "大",
+    "The same as in Options > Smash. Shows in the next match.": "与选项 > 大乱斗中的设置相同。下一场对战生效。"
   }
 }

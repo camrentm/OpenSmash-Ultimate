@@ -33,7 +33,7 @@ sealed class GamePages : IDisposable
     /// Open, and only for a page opened from its tile in Options. Where it can't, the rows for them are left out</summary>
     public unsafe bool GameScreens => !_gone && *(uint*)(_at + 40) != 0;
 
-    /// <summary>a value of the game's own (0 music, 1 effects, 2 voices, from 0 to 100, 3 the menus' rumble, 0 or 1, 4 the brightness, 0 to 100: runtime/hle_game_values.c); null where the game that runs
+    /// <summary>a value of the game's own (0 music, 1 effects, 2 voices, from 0 to 100, 3 the menus' rumble, 0 or 1, 4 the brightness, 0 to 100, 5 the radar, 0 none, 1 small, 2 big: runtime/hle_game_values.c); null where the game that runs
     /// can't set it from here now, or is older than this</summary>
     /// <summary>how many of them the game that runs knows (5 and more: it also takes a level that is only held, PAGES_VALUE_HELD)</summary>
     public unsafe int GameValueCount => _gone ? 0 : (int)Math.Min(*(uint*)(_at + ValuesAt), 8);

@@ -2177,6 +2177,10 @@
     "Menu Rumble": "Vibration des menus",
     "The same switch as in the game's own controls.": "Le même réglage que dans les commandes du jeu.",
     "Changes apply when you leave this page.": "Les changements s'appliquent en quittant cette page.",
-    "The same level as on the game's own Brightness screen.": "Le même niveau que sur l'écran de luminosité du jeu."
+    "The same level as on the game's own Brightness screen.": "Le même niveau que sur l'écran de luminosité du jeu.",
+    "Radar": "Radar",
+    "Small": "Petit",
+    "Big": "Grand",
+    "The same as in Options > Smash. Shows in the next match.": "Le même réglage que dans Options > Smash. Visible au prochain combat."
   }
 }
