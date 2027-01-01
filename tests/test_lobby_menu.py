@@ -652,6 +652,23 @@ class Rules(MenuTest):
         self.assertTrue(any(line[0] in 'TF' and line.endswith(' Window mode') for line in lines))
         self.assertTrue(all(line[0] in 'RQSTF' for line in lines))
 
+    def test_the_caps_name_the_pads_printed_letters(self):
+        """The lines name the game's buttons; an Xbox pad by position has other letters printed there, and the caps show those
+        once it was the one pressed last. The keyboard's line keeps the game's."""
+        m = self.menu()
+        m.key('ESC')
+        out = m.dir / 'caps.txt'
+
+        def caps():
+            m.ask('picture caps.txt 1280 720')
+            return [line.split(' ', 5)[5] for line in out.read_text(encoding='utf-8').splitlines() if line[0] == 'F']
+        self.assertIn('A/Enter', caps())
+        m.ok('raw 0')   # (the stand-in pad, an Xbox one, is connected)
+        m.pad('DOWN')
+        self.assertIn('B/Enter', caps())
+        self.assertNotIn('A/Enter', caps())
+        self.assertIn('L/R, Q/E or Tab', caps())
+
     def test_a_controller_does_not_walk_to_reset(self):
         """The cursor of a controller passes the page's reset row; + asks its question. The keyboard still reaches it."""
         m = self.menu()

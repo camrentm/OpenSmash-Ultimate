@@ -1474,10 +1474,14 @@ static void match_follow(void)
         match_followed = 0;
 }
 
-/* The per-controller rows (the ones that write this pad's [section] of controllers.ini) say which section: "[...]" in the note. */
+/* The per-controller rows (the ones that write this pad's [section] of controllers.ini) say which section: "[...]" in the note.
+ * Only in the plain look: in the other a code of the file's reads as a fault (the home PC's round 29). */
+static int look_plain(void);
 static void set_pad_notes(const PadInfo *pad)
 {
     char section[128];
+    if (!look_plain())
+        return;
     pad_section(pad, section, sizeof section);
     for (int i = 0; i < nrows; i++)
         if (rows[i].id >= R_PAD_LAYOUT && rows[i].id <= R_PAD_RESET && rows[i].id != R_PAD_TEST)
@@ -1925,10 +1929,12 @@ static void build(void)
         net_status(status, sizeof status);
         char *nl = strchr(status, '\n');
         if (nl)
-        {
             *nl = 0;
+        /* (a refusal's what-differs, the room's players; and a first line too long for the row, whole) */
+        if (strlen(status) > 44)
+            help_set(r, "What the game is connected to.\n%s%s%s", status, nl ? "\n" : "", nl ? nl + 1 : "");
+        else if (nl)
             help_set(r, "What the game is connected to.\n%s", nl + 1);
-        } /* (a refusal's what-differs, the room's players) */
         snprintf(r->value, sizeof r->value, "%.110s", status[0] ? status : net_configured() ? "connecting..."
                                                                                             : "offline");
 #ifdef _WIN32
@@ -5517,7 +5523,8 @@ static const char *help_text(char *full, size_t size)
     const char *help = at_foot() ? (foot == 1 ? "Starts the game again (for the settings with an amber square). A match in progress is lost."
                                                : "Closes the game. A match in progress is lost.")
                        : sel[page] < nrows ? rows[sel[page]].help : NULL;
-    if (help && !at_foot() && sel[page] < nrows && rows[sel[page]].when == W_RESTART && !rows[sel[page]].note[0])
+    if (help && !at_foot() && sel[page] < nrows && rows[sel[page]].when == W_RESTART && !rows[sel[page]].note[0] &&
+        !strstr(help, "Takes effect when the game starts again.")) /* (a help that says so itself: not twice) */
     { /* (the amber square at the row's right edge, in words) */
         snprintf(full, size, "%s %s", help, ui_text("Takes effect when the game starts again."));
         help = full;
@@ -5538,6 +5545,23 @@ static const char *page_keys(void)
            : "Up/Down: choose   Left/Right: change   A/Enter: select   L/R, Q/E or Tab: page   B/Esc: close";
 }
 
+/* The lines name the game's buttons. An Xbox pad with the default layout, by position, has other letters printed where the
+ * game's A, B, X and Y are, and the launcher's pages show the printed ones: so do the caps, for the pad pressed last. A letter
+ * counts where it stands alone ("A/Enter", not "L/R" or "Tab"). */
+static void printed_letters(char *part)
+{
+    int labels;
+    char key[16];
+    if (news_pad_kind(&labels, key, sizeof key) != PADK_XBOX || labels)
+        return;
+    for (char *c = part; *c; c++)
+    {
+#define WORD_BYTE(b) ((unsigned char)(b) >= 0x80 || ((b) >= '0' && (b) <= '9') || (((b) | 32) >= 'a' && ((b) | 32) <= 'z'))
+        if ((c == part || !WORD_BYTE(c[-1])) && !WORD_BYTE(c[1]))
+            *c = *c == 'A' ? 'B' : *c == 'B' ? 'A' : *c == 'X' ? 'Y' : *c == 'Y' ? 'X' : *c;
+#undef WORD_BYTE
+    }
+}
 /* A line of keys on the black band: each key on a light cap, what it does after it ("KEY: what it does", three spaces
  * between them; a translation can have the wide colon). A line too long to end before x1 (a 4:3 window) is
  * drawn smaller. */
@@ -5560,6 +5584,7 @@ static void key_caps(float x, float y, float x1, float s, const char *line)
             if (colon && colon < end)
             {
                 snprintf(part, sizeof part, "%.*s", (int)(colon - p), p);
+                printed_letters(part);
                 float kw = (float)ui_text_columns(part) * ks / 2 + 16 * s;
                 if (draw)
                 {
@@ -5698,6 +5723,8 @@ static void page_draw(float w, float h, float s)
         ovl_text(msg_x, 22 * s, 24 * s, M_WHITE, t); /* (a message, in the menu: here) */
     else if (banner[0])
         ovl_text(msg_x, 22 * s, 24 * s, M_YELLOW, banner);
+    else if (match_near()) /* (the page hides all of a match that goes on, a room's above all. English only: no text of the table's) */
+        ovl_text(msg_x, 22 * s, 24 * s, M_WHITE, "The match is still running.");
     { /* a legend in the top right corner: what the amber square on a row means (left out when a message would run into it) */
         const char *key = ui_text("Takes effect on next start");
         float ls = 22 * s, lw = text_w(key, ls), sq = 18 * s, lx0 = w - edge - lw - sq - 10 * s;
