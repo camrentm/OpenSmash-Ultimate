@@ -17,19 +17,20 @@ public sealed partial class ClassicSurface
     /// <summary>the categories stand beside the rows. Not on these pages</summary>
     bool SideBySide => SettingsSide && _options == "";
 
-    // The game says 24 to 26 for them, in this order (runtime/gpu_pages.h, PAGES_NOTE_OPEN), after the entries of its OpenSmash row (Hub.cs RowEntry).
+    // The game says 24 to 26 for them, in this order (runtime/gpu_pages.h, PAGES_NOTE_OPEN), after its buttons for single pages (Hub.cs RowPage).
     const int OptionsFrom = 24;
     // 29 is the page over a paused match, which no tile has: what can be changed there, and nothing that leads to a screen of the game's.
     const int OptionsPause = 29; const string PausePage = "Pause";
     static string OptionsEntry(int by) => by == OptionsPause ? PausePage : by >= OptionsFrom && by < OptionsFrom + OptionsPages.Length ? OptionsPages[by - OptionsFrom] : "";
 
     const string AdvancedSwitch = "show_advanced";   // (display.ini's, which the Display page of the game's Esc menu has too: gpu_menu.c R_ADVANCED)
+    // (the menu in the game has no tile for Settings, Hub.cs: a row of it that is neither here nor in SettingsParts.cs could not be reached there)
     static readonly Dictionary<string, (string Section, string[] Keys)[]> OptionsRows = new()
     {
         ["Controls"] = [("Buttons", ["screen:controls", "page:layout"]), ("Controller", ["page:sticks", GameRumble]), ("Keyboard", ["page:keys", "keyboard_player"])],
         ["Display"] =
         [
-            ("Window", ["window", "window_size", "aspect"]), ("Picture", ["screen:brightness", GameBrightness, "render_scale", "pacing"]), ("Interface", ["overlay", "hide_cursor", GameRadar, "volume", "game_music", "game_effects", "game_voices"]),
+            ("Window", ["window", "window_size", "aspect"]), ("Picture", ["screen:brightness", GameBrightness, "render_scale", "pacing"]), ("Interface", ["overlay", "hide_cursor", GameRadar, "volume", "game_music", "game_effects", "game_voices", "menu_sounds", "ui_language", "language"]),
             ("Advanced", ["renderer", "gpu", AdvancedSwitch]),   // (the switch last: always in its place, whatever it shows)
         ],
         ["Online"] =
@@ -117,7 +118,7 @@ public sealed partial class ClassicSurface
         _fromRow = true;   // (back leads to the game, whose Options screen is still there)
     }
 
-    // Settings has its own pages again, on the category that the page's rows are in: Esc in the game opens it there the next time.
+    // Settings has its own pages again, on the category that the page's rows are in.
     void LeaveOptions()
     {
         LeavePart();   // (SettingsParts.cs)

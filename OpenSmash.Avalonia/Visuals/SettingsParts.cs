@@ -12,7 +12,7 @@ public sealed partial class ClassicSurface
     // Each part's pages, in their order. One that Settings has is taken as it is there; the others are only here, with these rows.
     static readonly Dictionary<string, (string Page, string[] Rows)[]> Parts = new()
     {
-        [ManageInstallGroup] = [("Update", []), ("DLC", []), ("Storage", []), (FilesTab, ["game_files"])],
+        [ManageInstallGroup] = [("Update", []), ("DLC", []), ("Storage", []), (FilesTab, ["game_files", "preload_shaders"])],
         [ProfilePart] = [(SaveTab, ["complete_save", "unlock_fighters"]), ("Privacy", [])],
     };
 
@@ -51,11 +51,12 @@ public sealed partial class ClassicSurface
     }
 
     // In the launcher's window Settings is one key away. In the game nothing else on the page leads there.
+    // (without accounts in this copy there is no card, and the two tiles are still there)
     void PaintPlayerCard(Graphics g, float x, float y, float w, float bottom)
     {
         if (!InGame) { PaintAccount(g, x, y, w, bottom); return; }
         float s = _s, gap = 14 * s, over = (Community.SignedIn ? 14 : 22) * s, h = (bottom - y < 460 * s ? 44 : 50) * s, half = (w - gap) / 2, px = TileSize(20 * s, half, SaveTab, "Privacy");
-        PaintAccount(g, x, y, w, bottom - h - over);   // (the frame round Sign in is a thick one)
+        if (HasCard) PaintAccount(g, x, y, w, bottom - h - over);   // (the frame round Sign in is a thick one)
         ProfileTile(g, SaveTile, SaveTab, "opt:drive", x, bottom - h, half, h, false, px, 0, 0, true);
         ProfileTile(g, PrivacyTile, "Privacy", "opt:privacy", x + half + gap, bottom - h, half, h, false, px, 0, 0, true);
     }

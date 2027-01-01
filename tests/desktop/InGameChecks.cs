@@ -78,10 +78,10 @@ static class InGameChecks
         using var pages = GamePages.Create()!; using var memory = Memory(pages, out var held); using var _ = held;
         p.S.GameRunning = true; p.Frame(); bool shut = (bool)typeof(ClassicSurface).GetProperty("Busy", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(p.S)!;
         p.S.GameBegins(); p.S.OpenInGame(1920, 1080, 0, pages.PadSource);
-        Check(shut && p.S.InGame && p.S.CurrentView == "settings", "Esc opens the settings the first time, and nothing there is shut for the game's sake", p.S.CurrentView);
+        Check(shut && p.S.InGame && p.S.CurrentView == "hub", "Esc opens the menu of the pages the first time, and nothing there is shut for the game's sake", p.S.CurrentView);
         Check(p.S.Hints().SelectMany(h => h.Signs).Any(t => t.Set.ToString() == "Keys"), "opened with Esc before anything was used, the help bar has the keys' signs", string.Join(" ", p.S.Hints().SelectMany(h => h.Signs).Select(t => t.Set + ":" + t.Text)));
         void Frame(int w = 1920, int h = 1080) { p.S.FrozenTime += 1; p.S.InvalidateVisual(); p.S.FrameInGame(w, h, pages); }
-        Frame(); int middle = memory.ReadInt32(8), at = middle & 3;
+        p.S.Navigate("settings"); Frame(); int middle = memory.ReadInt32(8), at = middle & 3;
         Check((middle & 4) != 0 && memory.ReadInt32(16 + at * 8) == 1920 && memory.ReadInt32(20 + at * 8) == 1080, "the game gets a picture of its own size", $"{middle}");
         // (the settings' page: its purple band is in the picture, as RGBA, and every point is solid)
         var line = new byte[1920 * 4]; memory.ReadArray(GamePages.PicturesAt + (long)at * GamePages.MostWide * GamePages.MostHigh * 4 + 40 * 1920 * 4, line, 0, line.Length);
@@ -118,7 +118,7 @@ static class InGameChecks
         List<(string Id, System.Drawing.RectangleF R)> Hits() => (List<(string, System.Drawing.RectangleF)>)p.Get("_hits");
         string[] choices() => (string[])typeof(ClassicSurface).GetProperty("MenuChoices", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(p.S)!;
         string Chosen() => choices()[(int)p.Get("_sel")]; void Key(int code) { p.S.KeyInGame(code, true, 0); p.S.KeyInGame(code, false, 0); Frame(); }
-        string[] tiles = ["home:replays", "home:mods", "home:pad", "home:settings", "home:online", "home:play", "home:news"];
+        string[] tiles = ["home:mods", "home:play", "home:profile", "home:manage", "home:news"];   // (the order of the game's own row: runtime/hle_door.h row_entries)
         void NoBar(string page)
         {
             if (p.S.CurrentView != "hub")
@@ -144,11 +144,11 @@ static class InGameChecks
             Check(Enumerable.Range(0, 41).All(x => new[] { 0f, 30, 58, 720 - 76, 720 - 50, 719 }.All(y => Solid(memory, W, Math.Min(W - 1, x * W / 40f), y * H / 720f) == 255)), $"the game's two lines of text are covered from edge to edge ({W}x{H})");
             Check(Math.Abs(left + right - W) < 4 && high > 46 * H / 720f && low < bar, "they are in the middle, clear of the name and the help line", $"{left} {right} {high} {low}");
             Check(at.All(h => Enumerable.Range(0, 81).All(i => Solid(memory, W, h.R.X + h.R.Width * (.2f + .075f * (i % 9)), h.R.Y + h.R.Height * (.25f + .0625f * (i / 9))) == 255)) && Solid(memory, W, 30 * H / 720f, 6) == 255 && Solid(memory, W, 0, H - 1) == 255 && Solid(memory, W, W - 1, H - 1) == 255, "the tiles, the name and the help line are solid");
-            Shot(memory, $"hub-{W}x{H}", W, H);
-            foreach (var (tile, view, inner) in new[] { ("home:replays", "profile", "comp:tab:replays"), ("home:mods", "mods_home", "hub:mods"), ("home:pad", "settings", "tab:"), ("home:settings", "settings", "tab:"), ("home:online", "play", "play:room:host"), ("home:play", "play", "play:open:"), ("home:news", "news", "nav:back") })
+            Shot(memory, W == 1920 ? "hub-five" : $"hub-five-{W}x{H}", W, H);
+            foreach (var (tile, view, inner) in new[] { ("home:mods", "mods_home", "hub:mods"), ("home:play", "play", "play:open:"), ("home:profile", "profile", "profile:save"), ("home:manage", "settings", "tab:"), ("home:news", "news", "nav:back") })
             {
                 p.Set("_sel", Array.IndexOf(tiles, tile)); Frame(); Key(13); Frame();
-                Check(p.S.CurrentView == view && Hits().Any(h => h.Id.StartsWith(inner)) && (tile != "home:pad" || p.S.OnPadPage && !p.S.InColumn) && (tile != "home:replays" || (string)p.Get("_profTab") == "replays"), $"Enter on {tile} opens its page ({W}x{H})", p.S.CurrentView + " " + string.Join(",", Hits().Select(h => h.Id).Distinct().Take(12)));
+                Check(p.S.CurrentView == view && Hits().Any(h => h.Id.StartsWith(inner)) && (tile != "home:manage" || p.S.SettingsTitle == "Manage Install" && p.S.InColumn), $"Enter on {tile} opens its page ({W}x{H})", p.S.CurrentView + " " + string.Join(",", Hits().Select(h => h.Id).Distinct().Take(12)));
                 NoBar(tile); Shot(memory, tile[5..] + $"-{W}x{H}", W, H);
                 Key(27); Check(p.S.CurrentView == "hub" && Chosen() == tile, $"and Esc comes back to {tile}", p.S.CurrentView);
                 if (W != 1920) continue;
@@ -157,10 +157,6 @@ static class InGameChecks
                 for (int i = 0; i < 3 && p.S.CurrentView != "hub"; i++) { Check(Hits().Any(h => h.Id is "nav:back" or "play:back"), $"{tile} has a way back for the mouse"); Click(Hits().LastOrDefault(h => h.Id is "nav:back" or "play:back").Id ?? "nav:back"); }
                 Check(p.S.CurrentView == "hub" && Chosen() == tile, $"which leads to {tile}", p.S.CurrentView);
             }
-            // Settings begins at its first page, whatever was open there; Controls at Controls
-            string Page() => ((Array)p.Get("_settingsTabs")).GetValue((int)p.Get("_settingsTab")) is { } tab ? (string)tab.GetType().GetField("Name")!.GetValue(tab)! : "";
-            p.S.Activate("home:pad"); Frame(); string pads = Page(); Key(27); p.S.Activate("home:settings"); Frame(); string first = Page(); Key(27); Check(pads == "Controls" && first == "Game" && Chosen() == "home:settings", "Settings opens at Game after Controls was used", pads + " " + first + " " + Chosen());
-            p.S.Activate("home:replays"); Frame(); Check((string)p.Get("_profSel") == "comp:tab:replays", "without a match Replays begins on its own tab, not on signing in", (string)p.Get("_profSel")); Key(27);
             // the arrows reach every tile
             var seen = new HashSet<string> { Chosen() }; for (int round = 0; round < 3; round++) foreach (int code in new[] { 0x26, 0x26, 0x25, 0x25, 0x25, 0x27, 0x27, 0x28, 0x25, 0x25, 0x27, 0x27, 0x28, 0x25, 0x27, 0x26, 0x26 }) { Key(code); seen.Add(Chosen()); }
             Check(seen.SetEquals(tiles) && p.S.CurrentView == "hub", "the arrows reach every tile", string.Join(",", tiles.Except(seen)));
@@ -175,7 +171,14 @@ static class InGameChecks
             asked.Clear(); if (p.S.GameWants.Count == 0) { Key(27); Check(asked.SequenceEqual(["game:back"]), "back on the menu goes to the game", string.Join(",", asked)); }
             asked.Clear(); p.S.GameWants.Add("mods"); Click("nav:back"); Check(p.S.HasPrompt && asked.Count == 0, "after a change that needs it the menu asks about a restart"); p.S.Activate("modal:yes"); Check(asked.Contains("game:again"), "and restarts", string.Join(",", asked)); p.S.GameWants.Clear();
             p.S.CloseInGame(); Check(p.S.CurrentView == "play", "the launcher's own window never shows the menu", p.S.CurrentView);
-            p.S.OpenInGame(W, H, 0, pages.PadSource); Check(p.S.CurrentView == "hub", "Esc opens the menu where that was open last", p.S.CurrentView); p.S.Activate("home:pad"); p.S.CloseInGame(); p.S.OpenInGame(W, H, 0, pages.PadSource); Frame(); Check(p.S.CurrentView == "settings", "and a page where a page was", p.S.CurrentView); Key(27); Check(p.S.CurrentView == "hub" && Chosen() == "home:pad", "from which back leads to the menu", p.S.CurrentView); p.S.CloseInGame();
+            // Esc in the game's menus: always this menu, on the tile chosen in it last, whatever page was open and however it was closed
+            foreach (string tile in tiles)
+            {
+                p.S.OpenInGame(W, H, 0, pages.PadSource); Check(p.S.CurrentView == "hub", "Esc opens the menu", p.S.CurrentView); p.Set("_sel", Array.IndexOf(tiles, tile)); Frame(); Key(13); string page = p.S.CurrentView; p.S.CloseInGame();
+                p.S.OpenInGame(W, H, 0, pages.PadSource); Frame(); Check(page != "hub" && p.S.CurrentView == "hub" && Chosen() == tile, $"and again, on {tile}, after its page was open and a match closed it", page + " " + p.S.CurrentView + Chosen()); p.S.CloseInGame();
+            }
+            foreach (string view in new[] { "settings", "remap", "presets", "mods", "mods_downloads", "rooms", "play", "profile", "news" }) { p.S.OpenInGame(W, H, 0, pages.PadSource); p.S.Navigate(view); Frame(); p.S.CloseInGame(); p.S.OpenInGame(W, H, 0, pages.PadSource); Check(p.S.CurrentView == "hub" && Chosen() == tiles[^1], $"Esc opens the menu after {view} was open", p.S.CurrentView + Chosen()); p.S.CloseInGame(); }
+            p.S.OpenInGame(W, H, 0, pages.PadSource); p.S.Navigate("rooms"); Frame(); Key(27); Check(p.S.CurrentView == "hub", "Esc on the page of a Yuzu room leads to the menu, not to Settings", p.S.CurrentView); p.S.CloseInGame();
         }
         // a controller, as the game hands it over: right, A and B. They are the game's own: its A is the right button (1) and its B the
         // lower one (0) while controllers.ini says nothing else, on an Xbox pad as well.
@@ -183,8 +186,27 @@ static class InGameChecks
         (W, H) = (1920, 1080); void Pad(int bit) { memory.Write(GamePages.PadsAt + 164, 0u); Frame(); memory.Write(GamePages.PadsAt + 164, 1u << bit); Frame(); memory.Write(GamePages.PadsAt + 164, 0u); Frame(); }
         p.Set("_hubWas", ""); p.S.OpenInGame(W, H, 1, pages.PadSource); Frame(); Frame();
         Check(p.S.Hints().SelectMany(h => h.Signs).Any(t => t.Set.ToString() == "Xbox" && t.Text == "B"), "opened from a button of the game, the help bar has the controller's signs before anything is pressed here", string.Join(" ", p.S.Hints().SelectMany(h => h.Signs).Select(t => t.Set + ":" + t.Text)));
-        Pad(14); Check(Chosen() == "home:mods", "right on the controller goes to Mods", Chosen()); Pad(1); Check(p.S.CurrentView == "mods_home", "A opens it", p.S.CurrentView);
-        Pad(0); Check(p.S.CurrentView == "hub" && Chosen() == "home:mods", "B comes back to it", p.S.CurrentView); Shot(memory, "hub-pad", W, H); asked.Clear(); Pad(0); Check(asked.SequenceEqual(["game:back"]), "and B again goes to the game", string.Join(",", asked)); p.S.CloseInGame();
+        Pad(14); Check(Chosen() == "home:play", "right on the controller goes to Way to play", Chosen()); Pad(1); Check(p.S.CurrentView == "play", "A opens it", p.S.CurrentView);
+        Pad(0); Check(p.S.CurrentView == "hub" && Chosen() == "home:play", "B comes back to it", p.S.CurrentView); Shot(memory, "hub-pad", W, H); asked.Clear(); Pad(0); Check(asked.SequenceEqual(["game:back"]), "and B again goes to the game", string.Join(",", asked)); p.S.CloseInGame();
+        // what left the menu, with a controller alone: the replays from Profile, and a private room under Vanilla
+        foreach (bool signedOut in new[] { true, false })
+        {
+            p.S.Community.AccountMode = signedOut; p.S.OpenInGame(W, H, 1, pages.PadSource); Frame(); p.Set("_sel", Array.IndexOf(tiles, "home:profile")); Frame(); Pad(1); string Selected() => (string)p.Get("_profSel"); string begins = Selected();
+            for (int i = 0; i < 6 && !Selected().StartsWith("comp:tab:"); i++) Pad(i % 2 == 0 ? 14 : 11); for (int i = 0; i < 4 && (string)p.Get("_profTab") != "replays"; i++) Pad(14);
+            Check(p.S.CurrentView == "profile" && (string)p.Get("_profTab") == "replays" && Selected() == "comp:tab:replays" && begins == (signedOut ? "community:signin" : "comp:tab:" + ((List<string>)p.Get("_profIds"))[0][9..]), $"the arrows lead from Profile to its Replays tab (an account to sign in to: {signedOut})", begins + " " + Selected() + " " + p.Get("_profTab"));
+            if (signedOut) Shot(memory, "profile-replays", W, H);
+            for (int i = 0; i < 20 && !Selected().StartsWith("profile:"); i++) Pad(i < 3 ? 13 : i % 2 == 0 ? 12 : 13); Check(Selected().StartsWith("profile:"), "and back to Save data and Privacy, which are there without an account too", Selected()); if (!signedOut) Shot(memory, "profile-no-account", W, H);
+            Pad(1); Check(p.S.CurrentView == "settings" && p.S.SettingsTitle == "Profile", "A opens them", p.S.CurrentView + p.S.SettingsTitle); Pad(0); if (p.S.InColumn) Pad(0); Check(p.S.CurrentView == "profile", "and B comes back to Profile", p.S.CurrentView); Pad(0); Check(p.S.CurrentView == "hub" && Chosen() == "home:profile", "and then to the menu", p.S.CurrentView + Chosen()); p.S.CloseInGame();
+        }
+        p.S.Community.AccountMode = true; p.S.OpenInGame(W, H, 1, pages.PadSource); Frame(); p.Set("_sel", Array.IndexOf(tiles, "home:play")); Frame(); Pad(1); for (int i = 0; i < 4 && Chosen() != "play:open:vanilla"; i++) Pad(14); Pad(1); for (int i = 0; i < 4; i++) Frame();
+        for (int i = 0; i < 4 && Chosen() != "play:vanilla:room"; i++) Pad(12); Pad(1); for (int i = 0; i < 4; i++) Frame(); Check(choices().Contains("play:room:host") && choices().Contains("play:room:join"), "signed out, Host and Join are under Way to play > Vanilla > Private room", string.Join(",", choices())); p.S.CloseInGame(); p.S.Community.AccountMode = false;
+        {   // SSBU Arena's settings, Remove among them: under Way to play > Ranked, also after an error
+            bool supported = p.S.ArenaSupported; var state = p.S.Arena.State; p.S.ArenaSupported = true; var error = ArenaChecks.States().Values.First(x => x is { Kind: OpenSmash.Core.Arena.ArenaStateKind.Error, Installed: true });
+            p.S.Arena.State = error; p.Call("ArenaSettingsUpdate"); p.S.OpenInGame(W, H, 22, pages.PadSource); Frame(); p.S.OpenPlayMenu("arena"); for (int i = 0; i < 4; i++) Frame(); Shot(memory, "ranked-error", W, H);
+            for (int i = 0; i < 8 && Chosen() != "play:arena:settings"; i++) Pad(i % 2 == 0 ? 12 : 14); bool there = Chosen() == "play:arena:settings"; Pad(1); Frame();
+            Check(there && p.S.CurrentView == "settings" && !p.S.InColumn && Hits().Any(h => h.Id.StartsWith("set:")), "after an error of SSBU Arena a controller reaches its settings from Ranked", there + p.S.CurrentView); Pad(0); Check(p.S.CurrentView == "play" && (string)p.Get("_playOpen") == "arena", "and B goes back there", p.S.CurrentView + p.Get("_playOpen")); p.S.CloseInGame();
+            (p.S.ArenaSupported, p.S.Arena.State) = (supported, state); p.Call("ArenaSettingsUpdate");
+        }
         p.S.GameRunning = false; p.S.Navigate("settings"); p.Frame(); Check(Hits().Any(h => h.Id == "nav:play") && Hits().Any(h => h.Id == "close"), "the launcher's window has its top bar"); p.Press(PhysicalKey.Escape); Check(p.S.CurrentView == "play", "and goes back to Play", p.S.CurrentView);
         void Click(string id)
         {
@@ -203,25 +225,28 @@ static class InGameChecks
         void Key(int code) { p.S.KeyInGame(code, true, 0); p.S.KeyInGame(code, false, 0); Frame(); }
         void Open(int by) { hub = false; asked.Clear(); p.S.OpenInGame(1920, 1080, by, pages.PadSource); Frame(); Frame(); }
         string Shown() => string.Join("|", p.S.CurrentView, p.Get("_profTab"), p.S.CurrentView == "settings" ? p.Get("_settingsTab") : "", p.Get("_playOpen"), p.S.InColumn, p.S.OnPadPage, string.Join(",", Hits().Select(h => h.Id).Distinct().Order()));
-        string[] tiles = ["home:replays", "home:mods", "home:pad", "home:settings", "home:online", "home:play", "home:news"]; string[] views = ["profile", "mods_home", "settings", "settings", "play", "play", "news"];
+        // (16 + n, its page, and its tile in the menu, where it has one: Replays, Controls, Settings and Online have buttons elsewhere in the game's menus only)
+        (int N, string View, string Tile)[] buttons = [(1, "profile", ""), (2, "mods_home", "home:mods"), (3, "settings", ""), (4, "settings", ""), (5, "play", ""), (6, "play", "home:play"), (7, "news", "home:news"), (11, "profile", "home:profile"), (12, "settings", "home:manage")];
         p.S.GameRunning = true; p.S.GameBegins();
-        for (int n = 1; n <= 7; n++)
+        Open(1); int chosen = 3; p.Set("_sel", chosen); p.S.CloseInGame();
+        foreach (var (n, view, its) in buttons)
         {
-            Open(1); p.S.Activate(tiles[n - 1]); Frame(); Frame(); string tile = Shown(); p.S.CloseInGame(); p.S.Navigate("settings"); p.S.Activate("tab:2");
-            Open(16 + n); Check(p.S.CurrentView == views[n - 1] && Shown() == tile && !hub, $"the game's button {n} opens the page of {tiles[n - 1]}", Shown() + " / " + tile);
+            string tile = ""; if (its != "") { Open(1); p.S.Activate(its); Frame(); Frame(); tile = Shown(); Key(27); p.Set("_sel", chosen); p.S.CloseInGame(); } p.S.Navigate("settings"); p.S.Activate("tab:2");
+            Open(16 + n); Check(p.S.CurrentView == view && (its == "" || Shown() == tile) && !hub, $"the game's button {n} opens its page{(its == "" ? "" : ", the one of " + its)}", Shown() + " / " + tile);
+            Check(n switch { 1 => (string)p.Get("_profTab") == "replays", 3 => p.S.OnPadPage && !p.S.InColumn, 4 => p.S.InColumn && p.S.SettingsTitle == "Settings", 5 => Hits().Any(h => h.Id == "play:room:host"), 12 => p.S.SettingsTitle == "Manage Install", _ => true }, "the right part of it", Shown());
             Key(27); Check(asked.SequenceEqual(["game:back"]) && !hub && !p.S.HasPrompt, "and Esc leads to the game, with no menu between", p.S.CurrentView + string.Join(",", asked)); p.S.CloseInGame();
             Open(16 + n); p.S.Activate(Hits().Last(h => h.Id is "nav:back" or "play:back").Id); Frame(); Check(asked.SequenceEqual(["game:back"]) && !hub, "and so does the arrow in the corner", p.S.CurrentView + string.Join(",", asked)); p.S.CloseInGame();
             Open(16 + n); p.S.GameWants.Add("mods"); Key(27); Check(p.S.HasPrompt && !asked.Contains("game:back") && !hub, "which asks when something needs a restart");
             Key(13); Check(asked.Contains("game:back") && !asked.Contains("game:again") && !p.S.HasPrompt, "with Later marked from the start: Enter takes it", string.Join(",", asked)); asked.Clear(); p.S.GameWants.Add("mods"); Key(27);
             p.S.Activate("modal:yes"); Check(asked.Contains("game:again"), "and restarts", string.Join(",", asked)); p.S.CloseInGame();
-            Open(1); Check(p.S.CurrentView == "hub" && (int)p.Get("_sel") == n - 1, "the main menu's button opens the menu after that", p.S.CurrentView); p.S.Activate(tiles[n - 1]); Frame(); Key(27); Check(p.S.CurrentView == "hub" && asked.Count == 0, "to which back leads again", p.S.CurrentView + string.Join(",", asked)); p.S.CloseInGame();
+            foreach (int by in new[] { 1, 0 }) { Open(16 + n); p.S.CloseInGame(); Open(by); Check(p.S.CurrentView == "hub" && (int)p.Get("_sel") == chosen, $"{(by == 1 ? "the main menu's button" : "Esc")} opens the menu after that, on the tile chosen there last", p.S.CurrentView + p.Get("_sel")); p.S.CloseInGame(); }
         }
         // what lies under a page goes up to that page first
         Open(18); p.S.Activate("hub:mods"); Frame(); Key(27); Check(p.S.CurrentView == "mods_home" && asked.Count == 0, "Your mods goes back to the Mods menu first", p.S.CurrentView); Key(27); Check(asked.Contains("game:back") && !hub, "and that one to the game"); p.S.CloseInGame();
         Open(22); p.S.OpenPlayMenu("vanilla"); Frame(); Key(27); Check(p.S.CurrentView == "play" && (string)p.Get("_playOpen") == "" && !asked.Contains("game:back"), "Vanilla goes back to the ways to play first", p.S.CurrentView + p.Get("_playOpen")); Key(27); Check(asked.Contains("game:back") && !hub, "and those to the game"); p.S.CloseInGame();
-        // Esc afterwards: the page that was open, and back from it leads to the menu
-        Open(23); p.S.CloseInGame(); Open(0); Check(p.S.CurrentView == "news", "Esc opens the page that was open last", p.S.CurrentView); Key(27); Check(p.S.CurrentView == "hub" && asked.Count == 0, "and back leads to the menu there", p.S.CurrentView); p.S.CloseInGame();
-        foreach (int by in new[] { 16, 30, 2, -1, int.MaxValue, int.MinValue }) { Open(0); p.S.Navigate("news"); p.S.CloseInGame(); Open(by); Check(p.S.CurrentView == "news", $"an opening of no known kind ({by}) is Esc's", p.S.CurrentView); p.S.CloseInGame(); }
+        // Esc afterwards: the menu, and from it the game
+        Open(23); p.S.CloseInGame(); Open(0); Check(p.S.CurrentView == "hub" && asked.Count == 0, "Esc opens the menu after a page", p.S.CurrentView); Key(27); Check(asked.SequenceEqual(["game:back"]), "and Esc again leads to the game", string.Join(",", asked)); p.S.CloseInGame();
+        foreach (int by in new[] { 16, 30, 2, -1, int.MaxValue, int.MinValue }) { Open(0); p.S.Navigate("news"); p.S.CloseInGame(); Open(by); Check(p.S.CurrentView == "hub", $"an opening of no known kind ({by}) is Esc's: the menu", p.S.CurrentView); p.S.CloseInGame(); }
         p.S.GameRunning = false;
     }
 
@@ -420,8 +445,8 @@ static class InGameChecks
         (W, H) = (1920, 1080);
 
         // Display: the rows in their sections, the ones few people touch only with the switch, which is the last and stays chosen
-        string[] plain = [.. new[] { "window", "window_size", "aspect", "screen:brightness", "render_scale", "pacing", "overlay", "hide_cursor", "volume", "show_advanced" }]; string[] more = OperatingSystem.IsWindows() ? ["renderer", "gpu"] : ["renderer"];
-        Open(8); Check(Rows().SequenceEqual(plain) && Heads().Where(h => h != "").SequenceEqual(["Window", "Picture", "Interface", "Advanced"]) && Array.IndexOf(Heads(), "Advanced") == 9, "Display has its rows under their headings", string.Join(",", Rows()) + "|" + string.Join(",", Heads()));
+        string[] plain = [.. new[] { "window", "window_size", "aspect", "screen:brightness", "render_scale", "pacing", "overlay", "hide_cursor", "volume", "menu_sounds", "ui_language", "language", "show_advanced" }]; string[] more = OperatingSystem.IsWindows() ? ["renderer", "gpu"] : ["renderer"];
+        Open(8); Check(Rows().SequenceEqual(plain) && Heads().Where(h => h != "").SequenceEqual(["Window", "Picture", "Interface", "Advanced"]) && Array.IndexOf(Heads(), "Advanced") == 12, "Display has its rows under their headings", string.Join(",", Rows()) + "|" + string.Join(",", Heads()));
         Check(Chosen() == "window", "it begins on the first", Chosen()); Key(Right); Check(p["window"] == "borderless" && p.Get("_editRow") is null, "an arrow alone changes nothing", p["window"]);
         Key(Enter); Key(Left); Check((string?)p.Get("_editRow") == "window" && p["window"] == "borderless", "A holds the row"); Shot(memory, "options-display-held", W, H);
         Key(Esc); Check(asked.Count == 0 && p["window"] == "borderless", "Esc puts it back and stays on the page", p["window"]); Key(Enter); Key(Left); Key(Enter);
@@ -477,7 +502,7 @@ static class InGameChecks
             Open(8); Check(!Rows().Any(levels.Contains), "a game that knows none of its levels has no rows for them", string.Join(",", Rows())); p.S.CloseInGame();
             memory.Write(GamePages.ValuesAt, 3); Is(0, 70, 0); Is(1, 12, 0); Is(2, 61, 0); Open(8); Check(!Rows().Any(levels.Contains), "nor has one that can't set them now");
             To("show_advanced"); Is(0, 70, 1); Is(1, 12, 1); Is(2, 61, 1); Frame();
-            Check(Rows().SequenceEqual([.. plain[..^1], .. levels, "show_advanced"]) && Chosen() == "show_advanced" && Heads().Count(h => h == "Interface") == 1, "once it can, they stand under Volume, and the chosen row stays it", string.Join(",", Rows()) + Chosen());
+            Check(Rows().SequenceEqual([.. plain[..^4], .. levels, .. plain[^4..]]) && Chosen() == "show_advanced" && Heads().Count(h => h == "Interface") == 1, "once it can, they stand under Volume, and the chosen row stays it", string.Join(",", Rows()) + Chosen());
             Check(levels.Select(k => p[k]).SequenceEqual(["70", "12", "61"]), "with the game's own numbers", string.Join(",", levels.Select(k => p[k])));
             To("game_music"); Frame(); Shot(memory, "options-display-levels", W, H); Check(Help() == "The same level as in Options > Sound.", "the line says whose level it is", Help());
             string file = p.Text("display.ini"); Key(Left); Check(asked.Count == 0 && p["game_music"] == "70", "an arrow alone changes nothing"); Key(Enter); Key(Left); Key(Left);
@@ -486,7 +511,7 @@ static class InGameChecks
             asked.Clear(); slow = true; foreach (int key in new[] { Enter, Right, Enter }) { p.S.KeyInGame(key, true, 0); p.S.FrameInGame(W, H, pages); } Check(asked.SequenceEqual(["game:value:0:75"]) && p["game_music"] == "75", "A keeps the new one", string.Join(",", asked) + p["game_music"]);
             p.S.FrameInGame(W, H, pages); Check(memory.ReadInt32(GamePages.ValuesAt + 4) == 70 && p["game_music"] == "75", "which stays while the game has not said it yet", p["game_music"]); Is(0, 75, 1); slow = false; Frame(); Check(asked.Count == 1 && p["game_music"] == "75" && p.Text("display.ini") == file && p.S.GameWants.Count == 0, "nothing is written here, and no restart wanted");
             Is(0, 37, 1); Frame(); Check(p["game_music"] == "37", "a level the game changes shows here", p["game_music"]); asked.Clear(); Key(Enter); Key(Enter); Key(Enter); Key(Esc); Check(asked.Count == 0, "held and let go without a step nothing is asked", string.Join(",", asked));
-            To("game_voices"); Key(Enter); Key(Right); asked.Clear(); Click(Id("hide_cursor")); Frame(); Check(asked.Contains("game:value:2:61"), "a click elsewhere puts a held level back", string.Join(",", asked));
+            To("game_voices"); Key(Enter); Key(Right); asked.Clear(); Click(Id("menu_sounds")); Frame(); Check(asked.Contains("game:value:2:61"), "a click elsewhere puts a held level back", string.Join(",", asked));
             To("game_effects"); Key(Enter); Key(Left); Check(asked[^1] == "game:value:1:7", "from 12 a step leads to 7", asked[^1]); asked.Clear(); p.S.CloseInGame(); Check(p.Get("_editRow") is null && asked.SequenceEqual(["game:value:1:12"]), "closed by a match the held level is put back too", string.Join(",", asked) + p.Get("_editRow"));
             Open(8); To("game_music"); Is(0, 37, 0); Is(1, 12, 0); Is(2, 61, 0); Frame(); Check(!Rows().Any(levels.Contains) && !asked.Any(a => a.StartsWith("game:value")), "and gone again they are when the game can't", string.Join(",", Rows()));
             Is(0, 100, 1); Is(1, 0, 1); Is(2, 50, 1); Frame(); To("game_voices"); Frame(); var track = Hits().Last(h => h.Id == "vol:game_music").R; asked.Clear(); double y = (track.Y + track.Height / 2) / H; double X(float part) => (track.X + track.Width * part) / W;
@@ -572,7 +597,13 @@ static class InGameChecks
 
         // Settings is what it was, on the category that belonged to the page
         string[] tabs = [.. ((Array)p.Get("_settingsTabs")).Cast<object>().Select(t => Of<string>(t, "Name"))]; Check(tabs.Take(5).SequenceEqual(["Game", "Display & Graphics", "Controls", "Online", "Privacy"]) && !Rows().Contains("show_advanced") && Rows().Contains("renderer") && tabs[(int)p.Get("_settingsTab")] == "Controls", "closed, Settings has its own pages again", string.Join(",", tabs) + p.Get("_settingsTab"));
-        Open(-16); Check(p.S.CurrentView == "settings" && Page() == "Settings" && p.S.InColumn && Hits().Count(h => h.Id.StartsWith("tab:")) >= 5, "and Esc in the game opens it there", Page()); Key(Esc); Check(p.S.CurrentView == "hub" && asked.Count == 0, "with the menu behind it", p.S.CurrentView); p.S.CloseInGame();
+        Open(-16); Check(p.S.CurrentView == "hub", "and Esc in the game opens the menu", p.S.CurrentView); p.S.CloseInGame();
+        // Settings has no tile in that menu: each of its rows is in Options, under Profile, under Manage Install or under Way to play
+        {
+            var parts = ((System.Collections.IDictionary)typeof(ClassicSurface).GetField("Parts", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!).Values.Cast<(string Page, string[] Rows)[]>().SelectMany(x => x).ToArray();
+            string[] homes = [.. new[] { "Display", "Controls", "Online" }.SelectMany(o => (((string, string[])[])table[o]!).SelectMany(r => r.Item2)), .. parts.SelectMany(x => x.Rows), .. parts.SelectMany(x => SettingCatalog.Keys(x.Page, SettingLaunchers.Avalonia)), "in_game"];
+            string[] lost = [.. SettingCatalog.Tabs.SelectMany(t => SettingCatalog.Keys(t, SettingLaunchers.Avalonia)).Except(homes)]; Check(lost.Length == 0, "no row of Settings is without a way to it in the game", string.Join(",", lost));
+        }
         foreach (int entry in new[] { 3, 4 }) { Open(8); p.S.CloseInGame(); Open(entry); Check(Page() == "Settings" && p.S.OnPadPage == (entry == 3) && p.S.InColumn == (entry == 4) && Hits().Count(h => h.Id.StartsWith("tab:")) >= 5, $"entry {entry} is as it was", Page()); p.S.CloseInGame(); }
 
         // a controller there: A, a direction, A, and B out of it; with a pad connected its own pages can be opened
@@ -624,12 +655,11 @@ static class InGameChecks
             // steps: with a second between two frames the page never saw its first frame put its beginning off, StartMotions, and this passed
             // while every real start of the page ended on Sign in)
             p.S.Community.Enabled = p.S.Community.AccountMode = true; p.S.GameRunning = true; p.S.GameBegins();
-            foreach (int by in new[] { 17, 1 })
+            foreach (string time in new[] { "the first time", "and again" })
             {
-                p.S.FrozenTime += 1; p.S.OpenInGame(1920, 1080, by, pages.PadSource); if (by == 1) { for (int i = 0; i < 30; i++) Frame(1 / 60.0); p.S.Activate("home:replays"); }
+                p.S.CloseInGame(); p.S.FrozenTime += 1; p.S.OpenInGame(1920, 1080, 17, pages.PadSource);
                 for (int i = 0; i < 4; i++) Frame(1 / 60.0); Wait(() => p.S.ReplayWork); for (int i = 0; i < 30; i++) Frame(1 / 60.0);
-                Check(p.S.CurrentView == "profile" && ((List<string>)p.Get("_profIds")).Contains("community:signin") && (string)p.Get("_profSel") == "comp:replay:0", $"Replays begins on the first match, not on Sign in ({by})", (string)p.Get("_profSel"));
-                if (by != 1) p.S.CloseInGame();
+                Check(p.S.CurrentView == "profile" && ((List<string>)p.Get("_profIds")).Contains("community:signin") && (string)p.Get("_profSel") == "comp:replay:0", $"Replays begins on the first match, not on Sign in ({time})", (string)p.Get("_profSel"));
             }
             Frame(1); Check((string)p.Get("_profSel") == "comp:replay:0", "and stays there", (string)p.Get("_profSel")); Shot(memory, "replays-list", 1920, 1080);
             p.S.KeyInGame(0x28, true, 0); Frame(1); Check((string)p.Get("_profSel") == "comp:replay:1", "and the arrows go on from there", (string)p.Get("_profSel"));

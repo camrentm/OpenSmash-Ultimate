@@ -143,6 +143,8 @@ public sealed partial class ClassicSurface
             if (Community.HasApp) items.Add(new("play:arena:board", "Leaderboard", "See who is on top."));
             items.Add(new("play:arena:settings", "Settings", "Change, update or remove SSBU Arena."));
         }
+        // (in the game no other tile leads to these settings, and Remove is among them)
+        else if (InGame && state is { Kind: ArenaStateKind.Error, Installed: true } && state.Offer != ArenaOffer.OpenSettings) items.Add(new("play:arena:settings", "Settings", "Change, update or remove SSBU Arena."));
         _rankedSays = line != "";
         return new("arena", "Ranked", "Play ranked 1v1 in SSBU Arena.", line, [.. items], detail, percent);
     }

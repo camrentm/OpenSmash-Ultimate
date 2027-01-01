@@ -100,7 +100,7 @@ public sealed partial class ClassicSurface
         float s = _s, top = HeaderH * s, bottom = H - StatusH * s;
         Color c = PageColor();
         var tabs = BoardTabs();
-        bool me = Community.AccountMode || Community.HasApp || Community.SignedIn, narrow = W < 860 * s;
+        bool me = HasCard || InGame, narrow = W < 860 * s;
         if (me && tabs.Count > 0 && narrow) tabs.Insert(0, "me");
         ProfileSelect(tabs, me, narrow);
         float split = ProfileSplit(W), margin = (narrow ? 30 : 40) * s;
@@ -119,8 +119,9 @@ public sealed partial class ClassicSurface
         using (new Scheme(ArtworkTheme, TileDark(c), Color.White, Slate)) PaintBoard(g, x, W - x - margin, y, bottom - 30 * s, tabs);
     }
 
+    bool HasCard => Community.AccountMode || Community.HasApp || Community.SignedIn;
     // How wide the card's side is: none in a narrow window, all of it without a leaderboard.
-    float ProfileSplit(int W) => W < 860 * _s || !(Community.AccountMode || Community.HasApp || Community.SignedIn) ? 0 : BoardTabs().Count == 0 ? W : Math.Clamp(W * .342f, 400 * _s, 460 * _s);
+    float ProfileSplit(int W) => W < 860 * _s || !(HasCard || InGame) ? 0 : BoardTabs().Count == 0 ? W : Math.Clamp(W * .342f, 400 * _s, 460 * _s);
     Color TileDark(Color c) => ArtworkTheme.Mix(c, Color.Black, .84f);
     Color TilePale(Color c) => ArtworkTheme.Mix(c, Color.White, .84f);
 
@@ -147,7 +148,7 @@ public sealed partial class ClassicSurface
         string tab = tabs.Contains(_boardTab) ? _boardTab : tabs.Count > 0 ? tabs[0] : "";
         _profTab = tab;
         var ids = tabs.Select(t => "comp:tab:" + t).ToList();
-        if (me && (!narrow || tab == "me" || tabs.Count == 0))
+        if (HasCard && me && (!narrow || tab == "me" || tabs.Count == 0))
         {
             if (!c.SignedIn) { if (c.Busy) ids.Add("community:cancel"); else if (c.Unreachable) ids.Add("community:retry:account"); else if (!c.Resuming) ids.Add("community:signin"); }
             else { if (c.AccountMode && c.AccountPage) ids.Add("community:manage"); ids.AddRange(["community:signout", "community:shown"]); if (CardOpens && c.Mastery is { } my) ids.AddRange(my.Fighters.Where(f => Mastery.FighterKeys.Contains(f.Fighter)).Select(f => "comp:mine:" + f.Fighter)); }

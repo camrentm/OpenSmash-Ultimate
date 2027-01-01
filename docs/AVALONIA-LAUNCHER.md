@@ -39,6 +39,20 @@ restart of the PC reads the program from the disk; leave it out when comparing t
 
 The layout helper only adds missing compatibility aliases. It never deletes old entrypoints or rewrites installer backends.
 
+## In the game
+
+Where the pages open in the game's window (`OpenSmash.Avalonia/Visuals/InGame.cs`), Esc in the game's menus always opens the OpenSmash
+menu (`Hub.cs`), on the tile chosen there last. It has the five tiles of the game's own OpenSmash row, in the same order: Mods, Way to play,
+Profile, Manage Install and News. The rest is reached from these places:
+
+- Replays: the Replays tab of Profile, and Vault > Replays in the game.
+- Settings: Options > Display (window, picture, sound, languages), Controls and Online in the game (`OptionsPages.cs`). Save data and
+  Privacy are on Profile, game files and the shaders under Manage Install (`SettingsParts.cs`), and "Open straight into the game" and SSBU Arena's
+  settings under Way to play.
+- A private room: Way to play, then Vanilla, Modded or HDR, then Private room, which asks for no sign-in. Online > Smash in the game has a button for it too.
+
+A new row of Settings needs one of these places as well: `--in-game` of `tests/desktop` checks that each has one.
+
 ## Windows
 
 - Started from anywhere, it opens the folder it is in, else the install a launcher on this PC set up

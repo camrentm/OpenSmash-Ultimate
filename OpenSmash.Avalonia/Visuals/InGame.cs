@@ -20,8 +20,8 @@ public sealed partial class ClassicSurface
 
     // ---- open and closed
 
-    /// <param name="by">what the game opened them with: 1 the main menu's button, 17 to 23 one of the game's own buttons, a tile of the menu
-    /// each (RowEntry), 24 to 26 the pages of its Options screen and 29 the page over a paused match (OptionsPages.cs), 27 and 28 Profile and Manage install (OpenRowPage), and Esc for everything else</param>
+    /// <param name="by">what the game opened them with: 1 the main menu's button, 17 to 23, 27 and 28 one of the game's own buttons,
+    /// a page each (Hub.cs RowPage), 24 to 26 the pages of its Options screen and 29 the page over a paused match (OptionsPages.cs), and Esc for everything else</param>
     internal void OpenInGame(int w, int h, int by, Func<IPadSource> pads)
     {
         if (InGame || IsInstaller) return;
@@ -35,15 +35,14 @@ public sealed partial class ClassicSurface
         _padFirst = by != 0 && _used != UsedLast.Pad; _menuScanAt = -1;
         if (by == 0 && _used == UsedLast.Mouse) _used = UsedLast.Keys;   // (Esc before anything was used here: the keys' signs, not none)   // (PadMenu.cs: Esc is a key, everything else may have been a controller)
         ReloadSettingsIfChanged(); AccountWants();
-        // The main menu's button opens the menu of these pages, and a button of the game's own row the page itself. Esc opens what was open
-        // last, and the first time Settings.
-        _fromRow = false; int entry = RowEntry(by);
-        if (entry >= 0) OpenEntry(entry); else if (OptionsEntry(by) is { Length: > 0 } options) OpenOptions(options); else if (OpenRowPage(by)) { } else if (by == 1 || _escOpens == Hub) OpenHub(); else if (_escOpens != "") Navigate(_escOpens);
+        // A button of the game's own row opens its page. Esc and the main menu's button open the menu of these pages, whatever was open last:
+        // the same press always leads to the same place.
+        _fromRow = false;
+        if (OptionsEntry(by) is { Length: > 0 } options) OpenOptions(options); else if (!OpenRowPage(by)) OpenHub();
         _leaving?.Dispose(); _leaving = null;   // (what the launcher's window showed last has no place here)
         _keys = true; _hover = ""; _pressed = ""; _pointerAt = null;
         SizeForGame(); InvalidateVisual();
     }
-    string _escOpens = "settings";   // (empty: the page that is still there)
 
     /// <summary>closed, by the player or because a match begins</summary>
     internal void CloseInGame()
@@ -56,11 +55,11 @@ public sealed partial class ClassicSurface
         (_behindGame, _startOn, _startAt) = (_shutBefore, _shutBefore, -9);
         if (_cardBefore) WindowFrame.UseCard(true); if (_scenes.Count > 0) DropPictures();
         _frame?.Dispose(); _frame = null;
-        if ((_escOpens = _view == Hub ? Hub : "") == Hub) Navigate("play");   // (the launcher's window has the top bar in its place)
+        if (_view == Hub) Navigate("play");   // (the launcher's window has the top bar in its place)
         InvalidateMeasure(); InvalidateVisual();
     }
     /// <summary>a new game</summary>
-    internal void GameBegins() { _escOpens = "settings"; GameWants.Clear(); _accountWaits = false; }
+    internal void GameBegins() { GameWants.Clear(); _accountWaits = false; }
 
     /// <summary>Settings > Game > Open straight into the game (config/launcher.ini in_game): off until it is switched on</summary>
     internal bool InGameChosen

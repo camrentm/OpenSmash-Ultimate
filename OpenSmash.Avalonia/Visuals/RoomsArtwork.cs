@@ -51,7 +51,7 @@ public sealed partial class ClassicSurface
             box.KeyDown += (_, e) =>
             {
                 if (e.Key == Key.Enter) { _ = RoomLaunch(false); e.Handled = true; }
-                else if (e.Key == Key.Escape) { Focus(); Navigate("settings"); e.Handled = true; }
+                else if (e.Key == Key.Escape) { Focus(); Navigate(ParentView); e.Handled = true; }
             };
             box.GotFocus += (_, _) => InvalidateVisual(); box.LostFocus += (_, _) => InvalidateVisual();
             LogicalChildren.Add(box); VisualChildren.Add(box);
