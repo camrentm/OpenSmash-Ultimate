@@ -27,6 +27,7 @@
 #include "host.h"
 #include "config_folder.h"
 #include "display.h"
+#include "frame_hooks.h"
 #include "gpu_backend.h"   /* (ShaderPrep) */
 #include "gpu_menu.h"
 #include "gpu_news.h"
@@ -690,7 +691,38 @@ static void live_look(int take)
 }
 
 int net_match_now(void);      /* (host.c: an online match set up or under way) */
-static int match_near(void) { return (game_fight_on() && !game_fight_stale()) || net_match_now(); }
+/* SSBU_PAGES_PAUSE=1, a trial: a match that is paused, so that the launcher's pages may open over it. The fighters' frame line
+ * stops in the game's own pause and its fight flag stays on. Paused is: the line ran in this fight and has not run for half a
+ * second. Without the switch the line is not watched for this, so a running match pays nothing. */
+static volatile u64 pause_line_at;
+static void pause_line(Cpu *c, const u64 args[8], void *unused)
+{
+    (void)c, (void)args, (void)unused;
+    if (game_fight_on())
+        pause_line_at = rt_now_ns();
+}
+static int fight_paused(void)
+{
+    static int watch = -1;
+    if (watch < 0)
+    {
+        const char *e = getenv("SSBU_PAGES_PAUSE");
+        watch = e && *e == '1' && frame_hook_add(FRAME_HOOK_LINE, 400, pause_line, NULL, NULL);
+    }
+    if (!watch)
+        return 0;
+    if (!game_fight_on())
+        pause_line_at = 0; /* (the next match has not run its line yet) */
+    const u64 at = pause_line_at;
+    return at && !game_fight_stale() && rt_now_ns() - at > 500000000ull;
+}
+/* In and around a match the pages stay shut. With SSBU_PAGES_PAUSE=1 not in a paused one outside a room: nothing runs there that
+ * their painting could slow, and a room's match goes on under any menu. */
+static int match_near(void)
+{
+    const int room = net_match_now(), paused = fight_paused(); /* (asked each frame: it is what follows the fight) */
+    return ((game_fight_on() && !game_fight_stale()) || room) && !(paused && !room);
+}
 
 static void open_menu(void);
 /* The player asked for the menu: the launcher's pages where they can be, the menu itself in and around a match (it is light, and
@@ -3824,6 +3856,7 @@ int menu_frame(int *overlay, int f3)
         combo_armed = 1;
     }
     int at = PAGES_AT_MENU, asked_at = (int)InterlockedExchange(&open_request, 0);
+    (void)fight_paused(); /* (each frame: a match that ended is forgotten before the next is set up) */
     if (asked_at && !open_ && !pages_up())
         toggle = 1, at = asked_at; /* (the game asked: opens as the Home button does, the press that asked not a press in it) */
     int shot = script_events() || (f3 && (open_ || pages_up()));

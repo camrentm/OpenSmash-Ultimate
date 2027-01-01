@@ -45,6 +45,8 @@
  *   livepicks      the same page over a running game (menu_picks_open, live), two modes: "ok"; livedone: "livedone
  *                  OK ONS" once it is answered, "livedone -1" before
  *   match 0|1      an online match set up or under way (net_match_now), then a frame: "ok"
+ *   line           the fighters' frame line runs once, for whoever watches it (SSBU_PAGES_PAUSE=1): "ok 1", "ok 0" nobody
+ *   later SECS     the clock is that much further: "ok"
  * With SSBU_PAGES set, the launcher's pages (runtime/gpu_pages.h) in place of the menu:
  *   show SECS      presents (menu_frame, then menu_draw) at 60 a second for that long: "show PRESENTS PICTURES"
  *   ask            the main menu's OpenSmash button pressed (menu_request_open; taken by the next present): "ok"
@@ -508,6 +510,9 @@ static void cmd_pad(const char *names, int n) {
 static int fight, net_match;
 int net_match_now(void) { return net_match; }   /* (host.c's, not linked here) */
 int game_fight_on(void) { return fight; }      /* (hle_fight_test.c's, not linked here) */
+/* (hle_each_frame.c's, not linked here: the fighters' frame line is run by the word "line") */
+static void (*line_hook)(Cpu *, const u64 *, void *);
+int frame_hook_add(int point, int order, FrameHookFn *before, FrameHookFn *after, void *ctx) { (void)order; (void)after; (void)ctx; if (point == FRAME_HOOK_LINE) line_hook = before; return 1; }
 int game_fight_stale(void) { return 0; }
 
 int main(int argc, char **argv) {
@@ -561,6 +566,8 @@ int main(int argc, char **argv) {
             say("ok");
         }
         else if (!strcmp(what, "fight")) { fight = atoi(line + 5); say("ok"); }
+        else if (!strcmp(line, "line")) { if (line_hook) line_hook(NULL, NULL, NULL); say("ok %d", line_hook != NULL); }
+        else if (!strcmp(what, "later") && sscanf(line, "later %lf", &secs) == 1) { clock_ahead += (u64)(secs * 1e9); say("ok"); }
         else if (!strcmp(what, "match")) { net_match = atoi(line + 5); frame(); say("ok"); }
         else if (!strcmp(what, "show") && sscanf(line, "show %lf", &secs) == 1) {
             u64 t0 = GetTickCount64(), presents = 0;

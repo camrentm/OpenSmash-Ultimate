@@ -340,6 +340,57 @@ class GamePages(unittest.TestCase):
         m.key('ESC')   # (a match under way: the light menu)
         self.assertEqual((self.pages(m)[0], self.menu(m)), (0, 1))
 
+    def test_a_paused_fight_can_have_the_pages(self):
+        """SSBU_PAGES_PAUSE=1, a trial: a match whose fighters have stood still for half a second is paused, and outside a room the
+        pages open over it. They close when it goes on, and a room's match keeps the light menu."""
+        l, m = self.start(SSBU_PAGES_PAUSE='1')
+
+        def menu():   # (with its rows read, so that more can be asked)
+            first = m.ask('rows').split()
+            for _ in range(int(first[4])):
+                m.answer(15)
+            return int(first[1])
+
+        def shut():
+            m.key('ESC')
+            self.assertEqual(menu(), 0)
+        m.ok('fight 1')
+        m.key('ESC')   # (set up, and no line yet: loading)
+        self.assertEqual((self.pages(m)[0], menu()), (0, 1))
+        shut()
+        self.assertEqual(m.ask('line'), 'ok 1')
+        m.ok('later 0.3')
+        m.key('ESC')   # (running)
+        self.assertEqual((self.pages(m)[0], menu()), (0, 1))
+        shut()
+        m.ok('later 0.6')
+        m.key('ESC')   # (paused)
+        self.assertEqual((self.pages(m)[0], menu()), (1, 0))
+        m.ask('line')   # (it goes on under them: shut, as when a match begins)
+        m.ok('frame 0')
+        self.assertEqual(self.pages(m)[0], 0)
+        m.ok('later 0.6')
+        m.ok('match 1')
+        m.key('ESC')   # (paused, but a room's)
+        self.assertEqual((self.pages(m)[0], menu()), (0, 1))
+        shut()
+        m.ok('match 0')
+        m.ok('fight 0')
+        m.ok('frame 0')
+        m.ok('fight 1')
+        m.ok('later 5')
+        m.key('ESC')   # (the next match, not yet running: the one before is forgotten)
+        self.assertEqual((self.pages(m)[0], menu()), (0, 1))
+
+    def test_a_fight_without_the_switch(self):
+        l, m = self.start()
+        menu = lambda: self.menu(m)
+        m.ok('fight 1')
+        self.assertEqual(m.ask('line'), 'ok 0')   # (nobody watches the line: a running match pays nothing)
+        m.ok('later 2')
+        m.key('ESC')
+        self.assertEqual((self.pages(m)[0], menu()), (0, 1))
+
     def test_a_fight_has_the_menu(self):
         l, m = self.start()
         m.ok('fight 1')
