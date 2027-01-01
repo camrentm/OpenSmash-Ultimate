@@ -777,6 +777,12 @@ class NoTicket(ClientTest):
                 self.assertIn('SIGN IN in the OpenSmash launcher, then join again', status)
                 self.assertNotIn('too old', status)
 
+    def test_signed_out_asks_seldom(self):
+        """Signed out, the official lobby refuses every join. The game asked again every 2 s; now once a minute."""
+        self.status()
+        with self.assertRaises(AssertionError):
+            self.fakes[-1].next(R.JOIN, wait=5.0)
+
     def test_signed_in(self):
         join, status = self.status(SSBU_ONLINE_TICKET='0123|Alpha|4102444800.sig')
         self.assertIn(b'0123|Alpha|4102444800.sig', join)

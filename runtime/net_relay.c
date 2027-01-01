@@ -2091,6 +2091,13 @@ static void send_join(void) {
     int official = official_relay();
     if (official) ticket_refresh();   /* (a renewed ticket, and its name) */
     InterlockedExchange(&no_ticket, official && !ticket[0]);   /* (a sign-in after the start: the file's ticket, said at once) */
+    if (official && !ticket[0]) {
+        /* Signed out, the official lobby refuses every join, and the game asked again every 2 s: about 300 times in 10
+         * minutes (measured). One a minute is enough to hear what the lobby says; a sign-in is seen by the ticket above. */
+        static u64 asked_at;
+        if (asked_at && now_ms() - asked_at < 60000) return;
+        asked_at = now_ms();
+    }
     header(p, T_JOIN);
     put64(p + 4, nonce);
     memcpy(p + 12, room, strlen(room));
