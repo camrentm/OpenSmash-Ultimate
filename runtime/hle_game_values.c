@@ -22,9 +22,9 @@
  *
  * The brightness is a byte of the same save, 0 to 100, at SAVE_BRIGHTNESS of system_data.bin. The options lie inside the whole save in
  * memory (told by its first 8 bytes, the file's size and format), and the byte there follows the slider of the game's own Brightness
- * screen as it moves (measured), while the file has it after OK. So that byte is what is read and set here. Tried in the real game: the number is
- * kept and the game's own screen shows it, but the picture only follows after a restart. What the game's slider does besides is not
- * known, so this is a trial behind SSBU_GAME_VALUES=brightness.
+ * screen as it moves (measured), while the file has it after OK. So that byte is what is read and set here. The byte alone changed the
+ * picture only after a restart (measured): the game's slider also writes a factor for the picture (shade_at), and so does this.
+ * Setting that factor is not tried in the real game yet, so this is a trial behind SSBU_GAME_VALUES=brightness.
  * =log says a second after a level was set whether the game has left it there (brightness_after). This is the television's; where the
  * handheld's lies is not known, and it is left alone.
  *
@@ -60,6 +60,8 @@ LONG system_saves(void);
 #define LEVELS_MADE 0x71053144d8ull
 #define MIXER 0x710593b438ull
 #define OPTIONS_KEPT 0x7105314510ull
+#define PICTURE 0x7105337ce8ull
+enum { SHADE = 0x9da0 };
 enum { SETS = 3, KINDS = 3, VALUES = PAGES_VALUES, RUMBLE = PAGES_VALUE_MENU_RUMBLE, BRIGHTNESS = PAGES_VALUE_BRIGHTNESS, KEPT_RUMBLE = 0x67, KEPT_LEVELS = 0x6a, LOOK_EVERY = 6, SURE = 5, LATE = 60 * 30 / LOOK_EVERY, SETTLED = 60 / LOOK_EVERY };
 static const u64 SETTER[KINDS] = {   /* (in the order of gpu_pages.h PAGES_VALUE_MUSIC) */
     0x7101d53de0ull, 0x7101d53f10ull, 0x7101d54020ull};
@@ -73,8 +75,7 @@ static const char *const NAME[VALUES] = {"music", "effects", "voices", "menu rum
 enum { SAVE_OPTIONS = 0x3c6030, SAVE_BRIGHTNESS = 0x424092, FILED = KEPT_LEVELS + 4 * SETS - 1 - KEPT_RUMBLE, FILE_TRIES = 60 };
 
 static int logs, sure, looks, late_told, given_up_;   /* (the game's thread) */
-/* (the brightness set from a page was tried in the real game: the number is kept, but the picture only follows after a restart. So it is
- * offered only with SSBU_GAME_VALUES=brightness, until what the game's own slider does besides is known.) */
+/* (a trial until the real game has shown the picture follow: only with SSBU_GAME_VALUES=brightness) */
 static int bright_on;
 static u8 held[VALUES];                               /* (a row of the page is held and not kept yet: not for the file) */
 static int bright_known, bright_age = -1;             /* (the looks since the brightness was set here, -1: told, or never set) */
@@ -114,11 +115,34 @@ static u64 kept_level(u64 kept, int set, int kind) { return kept + KEPT_LEVELS +
 static u32 file_place(int k) { return k == BRIGHTNESS ? SAVE_BRIGHTNESS : SAVE_OPTIONS + (k == RUMBLE ? KEPT_RUMBLE : KEPT_LEVELS + k); }
 static u64 kept_value(u64 kept, int k) { return kept - SAVE_OPTIONS + file_place(k); }   /* (the brightness: only where bright_there) */
 
-/* The options lie inside the whole save, and its brightness is one. */
+/* What darkens the picture: a factor the game keeps with its screen, 1 at 50, higher is darker. Its own slider writes the byte and
+ * this factor by this formula; the game makes it from the saved byte when it starts (read in its code, and measured: the byte alone
+ * changed the picture only after a restart). 0: not there now. */
+static float shade_of(int brightness) {
+    const float f = (float)(100 - brightness) * 0.01010101f + 0.48989904f;
+    return f < 0.5f ? 0.5f : f > 1.5f ? 1.5f : f;
+}
+static u64 shade_at(void) {
+    u64 at, rest;
+    if (!kernel_read64(PICTURE, &at) || !at || !kernel_read64(at + 8, &at) || !at || !kernel_read64(at, &at) || !at) return 0;
+    return !(at & 3) && kernel_read64((at + SHADE) & ~7ull, &rest) ? at + SHADE : 0;
+}
+static int shade_fits(int brightness) {
+    const u64 at = shade_at();
+    u64 around;
+    float f;
+    if (!at || !kernel_read64(at & ~7ull, &around)) return 0;
+    const u32 bits = (u32)(at & 4 ? around >> 32 : around);
+    memcpy(&f, &bits, 4);
+    const float off = f - shade_of(brightness);
+    return off > -0.004f && off < 0.004f;   /* (a step of the slider is 0.0101) */
+}
+/* The options lie inside the whole save, and its brightness is one. It is only known while the picture's factor is the one that this
+ * number gives: in handheld mode the game takes another byte, and nothing is set on a guess. */
 static int bright_there(u64 kept) {
     u64 head, around;
     return kept && kernel_read64(kept - SAVE_OPTIONS, &head) && head == SAVE_HEAD && kernel_read64(kept_value(kept, BRIGHTNESS) & ~7ull, &around) &&
-           ld8(kept_value(kept, BRIGHTNESS)) <= 100;
+           ld8(kept_value(kept, BRIGHTNESS)) <= 100 && shade_fits(ld8(kept_value(kept, BRIGHTNESS)));
 }
 
 static int mixer_there(void) {
@@ -213,9 +237,13 @@ static void set_rumble(u64 kept, int to) {
 }
 
 static void set_brightness(u64 kept, int to) {
-    const u64 at = kept_value(kept, BRIGHTNESS);
-    if (ld8(at) == to) return;
+    const u64 at = kept_value(kept, BRIGHTNESS), shade = shade_at();
+    if (ld8(at) == to || !shade) return;
+    const float f = shade_of(to);
+    u32 bits;
+    memcpy(&bits, &f, 4);
     st8(at, (u8)to);
+    st32(shade, bits);   /* (as the game's own slider does: the byte is only what it saves) */
     ours[BRIGHTNESS] = to;
     bright_age = 0;
 }

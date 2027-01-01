@@ -28,14 +28,16 @@ typedef void FrameHookFn(Cpu *c, const u64 args[8], void *ctx);
 enum { FRAME_HOOK_END };
 static struct { const char *build_id; } rt_module_main;
 /* the game's memory: the three places in its data, a heap, and two pieces of the whole save round the options in it: its head and its brightness */
-static u8 sets[0x40], page[0x100], mixer[0x10], heap[0x1000], head[8], bright[8];
+static u8 sets[0x40], page[0x100], mixer[0x10], heap[0x1000], head[8], bright[8], picture[8], shade[8];
 static int gone;
 enum { HEAP = 0x100000 };
 #define WHOLE (HEAP + 0x700ull - 0x3c6030)
 #define BRIGHT_AT (WHOLE + 0x424092)
+#define SCREEN 0x300000ull   /* (what the game draws with: the factor that darkens the picture is in it) */
 static u8 *at_(u64 a) {
-    const struct { u64 base, size; u8 *mem; } R[] = {{0x71053082c0ull, sizeof sets, sets}, {0x7105314480ull, sizeof page, page}, {0x710593b430ull, sizeof mixer, mixer}, {HEAP, sizeof heap, heap}, {WHOLE, sizeof head, head}, {BRIGHT_AT & ~7ull, gone ? 0 : sizeof bright, bright}};
-    for (int i = 0; i < 6; i++) if (a >= R[i].base && a + 8 <= R[i].base + R[i].size) return R[i].mem + (a - R[i].base);
+    const struct { u64 base, size; u8 *mem; } R[] = {{0x71053082c0ull, sizeof sets, sets}, {0x7105314480ull, sizeof page, page}, {0x710593b430ull, sizeof mixer, mixer}, {HEAP, sizeof heap, heap}, {WHOLE, sizeof head, head}, {BRIGHT_AT & ~7ull, gone ? 0 : sizeof bright, bright},
+                                                       {0x7105337ce8ull, sizeof picture, picture}, {SCREEN + 0x9da0, sizeof shade, shade}};
+    for (int i = 0; i < 8; i++) if (a >= R[i].base && a + 8 <= R[i].base + R[i].size) return R[i].mem + (a - R[i].base);
     return NULL;
 }
 static u8 *must(u64 a) { u8 *p = a >> 3 == BRIGHT_AT >> 3 && !gone ? bright + (a & 7) : at_(a); if (!p) { printf("a wrong address %llx\n", (unsigned long long)a); fflush(stdout); exit(3); } return p; }
@@ -93,6 +95,7 @@ static void frames(int n) {
         if (memcmp(&c, &was, sizeof c)) printf("the registers are not as the game left them\n");
     }
 }
+static float shade_as_the_game(int b) { float f = (100 - b) * 0.01010101f + 0.48989904f; return f < 0.5f ? 0.5f : f > 1.5f ? 1.5f : f; }
 static void level(int set, int kind, float v) { stf(LEVELS + 16 * set + 4 + 4 * kind, v); }
 static void kept(int set, int kind, int v) { st8(KEPT + 0x6a + 4 * set + kind, (u8)v); }
 int main(int argc, char **argv) {
@@ -107,6 +110,7 @@ int main(int argc, char **argv) {
     rt_module_main.build_id = "@KNOWN@";
     for (int i = 0; i < 14; i++) file[i] = ld8(KEPT + 0x67 + i);
     st8(BRIGHT_AT, 50); file_bright[0] = 50;
+    st64(0x7105337ce8ull, HEAP + 0xe00); st64(HEAP + 0xe08, HEAP + 0xe40); st64(HEAP + 0xe40, SCREEN); stf(SCREEN + 0x9da0, shade_as_the_game(50));
     int a = 0, b = 0, v = 0;
     for (char **w = argv + 1; *w; w++) {
         if (!strcmp(*w, "old")) rt_module_main.build_id = "00";
@@ -127,7 +131,10 @@ int main(int argc, char **argv) {
         else if (!strcmp(*w, "otherhead")) st64(WHOLE, 0x1c005b4af8ull);
         else if (!strcmp(*w, "gone")) gone = 1;
         else if (!strcmp(*w, "loadbright")) { st8(HEAP + 0x892, file_bright[0]); game_values_save_seen(HEAP + 0x800, 0x424000, 0x100, 0); }
-        else if (sscanf(*w, "slider=%d", &v) == 1) st8(BRIGHT_AT, (u8)v);
+        else if (sscanf(*w, "slider=%d", &v) == 1) { st8(BRIGHT_AT, (u8)v); stf(SCREEN + 0x9da0, shade_as_the_game(v)); }   /* (the game's own slider: both) */
+        else if (sscanf(*w, "byte=%d", &v) == 1) st8(BRIGHT_AT, (u8)v);   /* (the byte alone, as in handheld mode, where another one counts) */
+        else if (!strcmp(*w, "noscreen")) st64(0x7105337ce8ull, 0);
+        else if (!strcmp(*w, "shade")) printf("shade %.4f\n", ldf(SCREEN + 0x9da0));
         else if (sscanf(*w, "filebright=%d", &v) == 1) file_bright[0] = (u8)v;
         else if (!strcmp(*w, "bright")) printf("bright %d%s/%d file %d reads %d writes %d\n", now_[4], can_[4] ? "" : "-", bright[2], file_bright[0], bright_reads, bright_writes);
         else if (!strcmp(*w, "load")) game_values_save_seen(KEPT, 0x3c6030, 0x100, 0);
@@ -287,6 +294,17 @@ class GameValues(unittest.TestCase):
         self.assertEqual(log.count("[values] the save's file has it: brightness 65\n"), 1, log)
         self.assertNotIn('a second after', log)
         self.assertEqual(self.go('silent', 'whole', 'install', 60, 'ask4=0', 1, 'bright')[0][0], 'bright 0/0 file 50 reads 0 writes 0')   # (it needs no sound)
+
+    def test_the_brightness_darkens_the_picture(self):
+        """The game's slider writes the byte and a factor for the picture; the byte alone only counts at the next start. So both are set."""
+        out, _ = self.go('whole', 'install', 60, 'shade', 'ask4=25', 1, 'shade', 'bright', 'ask4=50', 1, 'shade', 'ask4=100', 1, 'shade', 'ask4=0', 1, 'shade')
+        self.assertEqual(out[:6], ['shade 0.9949', 'shade 1.2475', 'bright 25/25 file 50 reads 0 writes 0', 'shade 0.9949', 'shade 0.5000', 'shade 1.5000'])
+        for words in (('noscreen',), ('byte=30',)):   # (nothing to set it in; the picture has another number's, as in handheld mode)
+            with self.subTest(words):
+                out, log = self.go('whole', *words, 'install', 60, 'ask4=25', 60, 'bright', 'shade')
+                self.assertRegex(out[0], r'^bright 0-/(50|30) file 50 reads 0 writes 0$')
+                self.assertEqual(out[1], 'shade 0.9949')
+                self.assertNotIn("the game's brightness", log)
 
     def test_the_brightness_is_a_trial(self):
         """Set from a page the picture only followed after a restart, so the row is not offered unless it is asked for."""
