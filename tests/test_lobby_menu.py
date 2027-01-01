@@ -464,8 +464,10 @@ class Pages(MenuTest):
         self.assertEqual(m.page()[1], LOBBY_PAGE)
         drawn = m.draw()
         for i, name in enumerate(('Display', 'Controllers', 'Online', 'Game', 'Lobby', 'Mods', 'Experimental')):
-            self.assertIn(f'{i + 1} {name}', drawn)
-        self.assertIn('Up/Down: choose   Left/Right: change   A/Enter: select   L/R, Q/E or Tab: page   B/Esc: close', drawn)
+            self.assertIn(name, drawn)   # (down the left side, its number key before it)
+            self.assertIn(str(i + 1), drawn)
+        for key in ('A/Enter', 'B/Left', 'L/R, Q/E or Tab', 'Esc'):   # (the keys, on caps)
+            self.assertIn(key, drawn)
         for icon in ('L', 'R', 'Restart game', 'Quit game'):   # (the tab bar's buttons, and under the rows)
             self.assertIn(icon, drawn)
         m.key('PGDN')
@@ -492,7 +494,9 @@ class Pages(MenuTest):
         self.assertEqual(m.at()['label'], 'Frame pacing')   # (Viewtype is passed over at 16:9)
         m.key('DOWN', 1 + len(rate))
         self.assertEqual(m.at()['label'], 'Show advanced settings')
-        m.key('RIGHT')
+        m.key('RIGHT')   # (the arrows only move the cursor: nothing changes)
+        self.assertEqual(m.labels(), display)
+        m.key('ENTER')   # (an on/off row: A turns it)
         display = ['Window mode', 'Window size', 'Render scale', 'Aspect ratio', 'Viewtype', *renderer, 'Frame pacing', *rate,
                    'Show advanced settings', 'Hide mouse cursor', 'Timer position', 'Frames queued ahead', 'Show FPS'] + (['Graphics card'] if os.name == 'nt' else [])   # (the advanced rows under the switch)
         self.assertEqual(m.labels(), display)   # (in sections: Window, Picture, Smoothness, Graphics)
@@ -526,8 +530,10 @@ class Pages(MenuTest):
         m = self.menu()
         m.key('ESC')
         m.go_to('Show advanced settings')
-        m.key('RIGHT')
+        m.key('ENTER')
         m.go_to('Show FPS')
+        self.assertEqual(m.row('Show FPS')['value'], 'Off')
+        m.key('ENTER')   # (chosen, not turned: its Off is one of three)
         self.assertEqual(m.row('Show FPS')['value'], 'Off')
         seen = []
         for _ in range(3):
@@ -553,6 +559,9 @@ class Pages(MenuTest):
         self.assertIn('Vulkan on an AMD, NVIDIA or Intel card' if os.name == 'nt' else 'auto: Vulkan, and DXVK', m.row('Renderer')['help'])
         m.key('DOWN', sum(1 for r in m.rows()[:at] if r['kind'] != 0))   # (read-only rows are passed over: Viewtype at 16:9)
         self.assertEqual(m.at()['label'], 'Renderer')
+        m.key('RIGHT')   # (not chosen with A yet: nothing changes)
+        self.assertEqual(m.row('Renderer')['value'], own)
+        m.key('ENTER')   # (chosen: now Left / Right change it)
         m.key('RIGHT')
         self.assertEqual(m.row('Renderer')['value'], 'Direct3D 11' if os.name == 'nt' else 'DXVK')
         self.assertIn('renderer = direct3d11', (m.dir / 'display.ini').read_text())
@@ -575,6 +584,164 @@ class Pages(MenuTest):
         self.assertIn('choose a lobby in Online > Online mode', rows[0]['help'])
 
 
+class Rules(MenuTest):
+    """The launcher's controller rules: the arrows only move, A before a value changes, Left or B back to the pages' names."""
+    def where(self, m):
+        return tuple(int(v) for v in m.ask('where').split()[1:])
+
+    def test_left_and_b_go_to_the_pages_and_b_there_closes(self):
+        m = self.menu()
+        m.key('ESC')
+        self.assertEqual(self.where(m), (0, 0))   # (it opens on the page's rows)
+        m.key('LEFT')
+        self.assertEqual(self.where(m), (1, 0))
+        m.key('DOWN', 2)   # (there Up / Down show the next page)
+        self.assertEqual(m.page()[:2], (1, 2))
+        m.key('UP', 3)     # (round)
+        self.assertEqual(m.page()[:2], (1, PAGES - 1))
+        m.key('RIGHT')     # (to its rows)
+        self.assertEqual(self.where(m), (0, 0))
+        m.pad('B')         # (B: back to the names, the menu stays)
+        self.assertEqual((m.page()[0], self.where(m)), (1, (1, 0)))
+        m.pad('A')
+        self.assertEqual(self.where(m), (0, 0))
+        m.pad('B', 2)      # (and B on the names closes it)
+        self.assertEqual(m.page()[0], 0)
+
+    def test_nothing_changes_before_a(self):
+        m = self.menu()
+        m.key('ESC')
+        m.type('2')
+        m.go_to('Keyboard controls')
+        before = m.row('Keyboard controls')['value']
+        m.pad('RIGHT', 2)
+        self.assertEqual((m.row('Keyboard controls')['value'], self.where(m)), (before, (0, 0)))
+        m.pad('A')
+        self.assertEqual(self.where(m), (0, 1))
+        m.pad('DOWN')      # (while it is chosen the cursor stays)
+        self.assertEqual(m.at()['label'], 'Keyboard controls')
+        m.type('3')        # (and so does the page)
+        self.assertEqual(m.page()[1], 1)
+        m.pad('RIGHT')
+        self.assertNotEqual(m.row('Keyboard controls')['value'], before)
+        m.pad('LEFT')
+        self.assertEqual(m.row('Keyboard controls')['value'], before)
+        m.pad('B')         # (kept as it is; the cursor still on the row)
+        self.assertEqual((self.where(m), m.page()[0]), ((0, 0), 1))
+        m.pad('LEFT')      # (now Left moves again: to the pages' names)
+        self.assertEqual((self.where(m), m.row('Keyboard controls')['value']), ((1, 0), before))
+
+    def test_a_turns_a_switch_at_once(self):
+        m = self.menu()
+        m.key('ESC')
+        m.type('3')
+        m.go_to('Direct connections')
+        before = m.row('Direct connections')['value']
+        self.assertIn(before, ('On', 'Off'))
+        m.pad('A')
+        self.assertEqual((m.row('Direct connections')['value'], self.where(m)), ('Off' if before == 'On' else 'On', (0, 0)))
+
+    def test_picture_lists_the_shapes(self):
+        m = self.menu()
+        m.key('ESC')
+        out = m.dir / 'picture.txt'
+        n = int(m.ask('picture picture.txt 1280 720').split()[1])   # (in the folder it runs in)
+        lines = out.read_text(encoding='utf-8').splitlines()
+        self.assertEqual(len(lines), n)
+        self.assertTrue(any(line.startswith('S ') for line in lines))   # (the slanted bars)
+        self.assertTrue(any(line[0] in 'TF' and line.endswith(' Window mode') for line in lines))
+        self.assertTrue(all(line[0] in 'RQSTF' for line in lines))
+
+    def test_a_controller_does_not_walk_to_reset(self):
+        """The cursor of a controller passes the page's reset row; + asks its question. The keyboard still reaches it."""
+        m = self.menu()
+        m.key('ESC')
+        m.pad('R')   # (Controllers)
+        m.go_to('Keyboard keys...')
+        m.pad('A')
+        rows, on = set(), set()
+        for _ in range(40):
+            m.pad('DOWN')
+            rows.add(m.page()[2])
+            on.add(m.at()['label'])
+        self.assertNotIn('Reset keys to defaults', on)
+        self.assertEqual(len(rows), len(m.labels()) - 1)   # (every other row)
+        for _ in range(40):   # (on the last stop the reset row is in view under it, with its button)
+            if m.page()[2] == len(m.labels()) - 2:
+                break
+            m.pad('DOWN')
+        drawn = m.draw()
+        self.assertIn('Reset keys to defaults', drawn)
+        self.assertIn('+', drawn)
+        self.assertNotIn('Reset keyboard keys to defaults?', m.draw())
+        m.pad('PLUS')
+        self.assertIn('Reset keyboard keys to defaults?', m.draw())
+        m.pad('B')
+        self.assertNotIn('Reset keyboard keys to defaults?', m.draw())
+        m.key('UP')
+        m.go_to('Reset keys to defaults')   # (the keyboard's arrows: a stop as before)
+
+
+class PlainLook(MenuTest):
+    """SSBU_MENU_LOOK=plain: the menu as it was, its tabs and its keys; and both looks say the same."""
+    def plain(self, **kw):
+        return self.menu(SSBU_MENU_LOOK='plain', **kw)
+
+    def test_keys_as_before(self):
+        m = self.plain()
+        m.key('ESC')
+        drawn = m.draw()
+        self.assertIn('1 Display', drawn)
+        self.assertIn('Up/Down: choose   Left/Right: change   A/Enter: select   L/R, Q/E or Tab: page   B/Esc: close', drawn)
+        m.type('2')
+        m.go_to('Keyboard controls')
+        before = m.row('Keyboard controls')['value']
+        m.pad('RIGHT')   # (at once, with no A first)
+        self.assertNotEqual(m.row('Keyboard controls')['value'], before)
+        m.pad('LEFT')
+        self.assertEqual(m.row('Keyboard controls')['value'], before)
+        m.pad('A')       # (A steps it too)
+        self.assertNotEqual(m.row('Keyboard controls')['value'], before)
+        self.assertEqual(m.ask('where'), 'where 0 0')
+        m.pad('B')       # (and B closes the menu)
+        self.assertEqual(m.page()[0], 0)
+
+    def test_a_controller_walks_to_reset(self):
+        m = self.plain()
+        m.key('ESC')
+        m.pad('R')
+        m.go_to('Keyboard keys...')
+        m.pad('A')
+        m.pad('DOWN', len(m.labels()) - 2)
+        self.assertEqual(m.at()['label'], 'Reset keys to defaults')
+        m.pad('PLUS')    # (+ does nothing here)
+        self.assertNotIn('Reset keyboard keys to defaults?', m.draw())
+
+    def test_pointer_places_as_before(self):
+        m = self.plain()
+        m.key('ESC')
+        for x, y, page in ((round(218.5 + 1482 / PAGES * 3.5), 185, 3), (175, 185, 2), (1745, 185, 3)):   # (a tab, L, R)
+            m.ok(f'mouse {x} {y}')
+            m.ok('click L')
+            self.assertEqual(m.page()[1], page)
+
+    def test_both_looks_say_the_same(self):
+        """Every row's name on every page, and the help of the one under the cursor."""
+        for page in range(1, PAGES + 1):
+            told = []
+            for look in ('plain', ''):
+                m = self.menu(SSBU_MENU_LOOK=look, LOBBYMENUTEST_MODS=3)
+                m.key('ESC')
+                m.type(str(page))
+                labels, drawn = m.labels(), ' '.join(' '.join(m.draw()).split())
+                for label in labels[:6]:
+                    self.assertIn(label[:30], drawn)   # (a name longer than its bar is cut short; the help has it whole)
+                told.append((m.rows(), ' '.join(m.at()['help'].split())))
+                for word in m.at()['help'].split():
+                    self.assertIn(word, drawn)
+            self.assertEqual(*told)
+
+
 class Mouse(MenuTest):
     """The pointer on the menu. Places are menu_draw's at 1920 x 1080, where its scale is 1."""
     GAME_PAGE = 3
@@ -585,12 +752,12 @@ class Mouse(MenuTest):
 
     @staticmethod
     def tab(i):
-        return round(218.5 + 1482 / PAGES * (i + 0.5)), 185   # (the tabs across the top, sharing the bar between L and R)
+        return 190, 217 + 72 * i   # (the pages' names down the left side)
 
     @staticmethod
     def row_y(j):
-        assert j < 14   # (the rows that fit: the first ones, with nothing scrolled)
-        return int(262 + 50 * j)
+        assert j < 11   # (the rows that fit: the first ones, with nothing scrolled)
+        return int(211 + 60 * j)
 
     def index(self, m, label):
         rows = m.rows()   # (its place on the screen: the empty rows above it count)
@@ -619,7 +786,7 @@ class Mouse(MenuTest):
         y = self.row_y(self.index(m, 'Frame pacing'))
         self.click(m, 1500, y)   # (right of the value: forward)
         forward = re.search(r'pacing\s*=\s*(\w+)', m.file('display.ini')).group(1)
-        self.click(m, 805, y)    # (the value's left half: back)
+        self.click(m, 1030, y)   # (the value's left half: back)
         back = re.search(r'pacing\s*=\s*(\w+)', m.file('display.ini')).group(1)
         self.assertNotEqual(forward, back)
 
@@ -663,10 +830,10 @@ class Mouse(MenuTest):
         m.key('ESC')
         for page in (1, 5):
             m.type(str(page))
-            self.click(m, 1426, 978)   # (restart: under the rows, right; y 955 to 1001)
+            self.click(m, 1518, 1037)   # (restart: on the black band, right; y 1014 to 1060)
             self.assertIn('Start the game again?', m.draw())
             self.click(m, 900, 590)   # (no)
-            self.click(m, 1662, 978)   # (quit: right of it)
+            self.click(m, 1754, 1037)   # (quit: right of it)
             self.assertIn('Quit the game?', m.draw())
             self.click(m, 900, 590)   # (no)
             self.assertEqual(m.page()[:2], (1, page - 1))
@@ -674,9 +841,9 @@ class Mouse(MenuTest):
     def test_l_and_r_buttons(self):
         m = self.menu()
         m.key('ESC')
-        self.click(m, 175, 185)   # (R's twin at the left: L)
+        self.click(m, 98, 718)   # (under the pages' names: L)
         self.assertEqual(m.page()[1], PAGES - 1)
-        self.click(m, 1745, 185)   # (R)
+        self.click(m, 164, 718)   # (R, beside it)
         self.assertEqual(m.page()[1], 0)
 
     def test_text_grid(self):
@@ -798,8 +965,8 @@ class Pad(MenuTest):
         labels = m.labels()
         self.assertGreater(len(labels), 12)   # (more than fit)
         self.assertNotIn(labels[-1], m.draw())
-        m.pad('DOWN', len(labels) - 1)
-        self.assertEqual(m.at()['label'], labels[-1])
+        m.pad('DOWN', len(labels) - 2)   # (a controller's last stop: the reset row under it is +'s)
+        self.assertEqual(m.at()['label'], labels[-2])
         drawn = m.draw()
         self.assertIn(labels[-1], drawn)
         self.assertNotIn(labels[0], drawn)   # (scrolled past)
@@ -815,6 +982,8 @@ class Pad(MenuTest):
         m.key('ESC')
         m.pad('R')   # (Controllers)
         m.go_to('Keyboard controls')
+        self.assertNotIn('< Standard >', m.draw())   # (its arrows show once A has chosen it)
+        m.key('ENTER')
         self.assertIn('< Standard >', m.draw())
         m.key('RIGHT')
         self.assertIn('movement = ssf2', ini.read_text())
@@ -822,6 +991,7 @@ class Pad(MenuTest):
         m.key('RIGHT')
         self.assertIn('movement = leverless', ini.read_text())
         self.assertIn('< Leverless (WASD) >', m.draw())
+        m.key('ENTER')   # (kept: the cursor moves again)
         m.go_to('Keyboard keys...')
         m.pad('A')
         self.assertEqual(len(m.labels()), 28)   # (27, and MODY)
@@ -1008,6 +1178,17 @@ class PcModeSticks(MenuTest):
         m = self.sticks_page('2')
         self.assertIn('GameCube stick scaling', m.labels())
         self.assertEqual(m.row('Stick dead zone')['value'], '25%')
+
+    def test_y_puts_one_setting_back(self):
+        m = self.sticks_page('2')
+        ini = m.dir / 'controllers.ini'
+        m.go_to('Stick dead zone')
+        m.key('ENTER')
+        m.key('RIGHT')
+        m.key('ENTER')
+        self.assertIn('deadzone', ini.read_text())
+        m.pad('Y')   # (Y or Delete: this setting's default again, the others stay)
+        self.assertNotIn('deadzone', ini.read_text())   # (the stub controller does not read the file again: only the file is checked)
 
 
     def test_calibrate(self):
@@ -1206,7 +1387,9 @@ class Version(MenuTest):
     def test_setting_saved(self):
         m = self.menu()
         m.open_lobby()
+        m.key('ENTER')
         m.key('RIGHT')
+        m.key('ENTER')
         self.assertEqual(m.row('Netplay version')['value'], '3 (being tried out)')
         self.assertEqual(m.file('online_protocol.txt'), '3')
         self.assertIn('Restart now', m.labels())   # (next start)
@@ -1216,6 +1399,7 @@ class Version(MenuTest):
         self.assertEqual((r['value'], r['note'], r['kind']), ('3 (being tried out)', '', 1))
         self.assertIn('Restart now', m.labels())
         m.go_to('Netplay version')
+        m.key('ENTER')
         m.key('LEFT')
         self.assertEqual(m.file('online_protocol.txt'), '2')
         m.key('RIGHT')
@@ -1405,6 +1589,7 @@ class Region(MenuTest):
         self.assertIn('Server region', e.labels())
         self.assertNotIn('Epic', ' '.join(e.labels()))
         e.go_to('Online mode')
+        e.key('ENTER')
         e.key('LEFT')   # (the first choice: around to the last, Host a room; then LAN)
         e.key('LEFT')
         self.assertEqual((e.row('Online mode')['value'], e.file('online_server.txt')), ('LAN', 'lan'))
@@ -1416,6 +1601,7 @@ class Region(MenuTest):
         self.assertIn('Players on another region are not listed.', r['help'])
         self.assertEqual(m.labels().index('Server region'), m.labels().index('Online mode') + 1)
         m.go_to('Server region')
+        m.key('ENTER')
         for value, saved in (('Europe', 'eu'), ('North America East', 'na-east'), ('South America', 'sa'), ('Auto (Europe, 24 ms)', 'auto')):
             m.key('RIGHT')
             self.assertEqual((m.row('Server region')['value'], m.file('config/server_region.txt')), (value, saved))
@@ -1746,6 +1932,7 @@ class Lan(MenuTest):
         m.key('ESC')
         m.type('3')
         m.go_to('Online mode')
+        m.key('ENTER')
         for _ in range(5):
             if m.row('Online mode')['value'] == 'LAN':
                 break

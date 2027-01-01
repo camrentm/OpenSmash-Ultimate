@@ -9,9 +9,15 @@
  * of a pad's buttons), Online, Game, Lobby (the online lobby's room browser and matchmaking, in
  * netplay version 3: net.h).
  *
- * The pages are tabs across the top, switched with L / R (Q / E, Page Up / Page Down, Tab); a page's
- * rows are a list under them, scrolled when they don't fit, and under the list Restart game and Quit
- * game, which the cursor reaches past a page's last row (or above its first).
+ * It looks like the game's Options menu: a bright page, the pages' names down the left side, switched
+ * with L / R (Q / E, Page Up / Page Down, Tab); a page's rows are dark slanted bars beside them, scrolled
+ * when they don't fit, and at the bottom, on black, the selected row's help, the keys, and Restart game
+ * and Quit game, which the cursor reaches past a page's last row (or above its first). The arrows only
+ * move the cursor: A turns an on/off row, and chooses any other value before Left / Right change it; Left
+ * or B goes from the rows to the pages' names, where B closes the menu. The pointer changes a value with
+ * a click.
+ * SSBU_MENU_LOOK=plain: the look and the keys before that (a dark box with tabs across its top; Left / Right
+ * change the row's value at once, B closes the menu). The rows and texts are the same ones.
  *
  * Tests: SSBU_MENU_AT=<seconds> opens it then; SSBU_MENU_KEYS="<seconds>:<key>,..." presses
  * UP DOWN LEFT RIGHT ENTER ESC TAB BKSP DEL, the pad's A B Y L R PLUS, SHOT (a screenshot with
@@ -459,6 +465,8 @@ static Row *add(int id, int kind, int when, const char *label, const char *help)
 static int page, sel[P_PICKS + 1], top[P_PICKS + 1];
 static int pad_slot = -1;           /* the pad the Controllers page sets up */
 static int confirm;                 /* a row asking yes or no */
+static int on_pages;                /* the cursor is on the pages' names at the left, not on a row (not in the plain look) */
+static int adjusting;               /* the row (its id) whose value Left / Right change now: A chose it (0: none; not in the plain look) */
 static int foot, foot_page;         /* the cursor on Restart game (1) or Quit game (2), under foot_page's rows */
 static int editing, grid_r, grid_c; /* a text row being typed */
 static char edit_buf[1024];
@@ -839,6 +847,7 @@ static void open_menu(void)
     ngpus = gfx_adapter_names(gpus, 8);
 #endif
     confirm = editing = 0;
+    on_pages = adjusting = 0;
     capture_button = capture_key = -1;
     if (SUB_PAGE(page))
         page = P_PADS;
@@ -2200,6 +2209,35 @@ static void build(void)
 }
 
 static int selectable(const Row *r) { return r->kind != K_INFO; }
+/* SSBU_MENU_LOOK=plain: the menu as it looked, and its keys as they were, before it had the look of the game's Options. */
+static int look_plain(void)
+{
+    static int plain = -1;
+    if (plain < 0)
+    {
+        const char *e = getenv("SSBU_MENU_LOOK");
+        plain = e && !strcmp(e, "plain");
+    }
+    return plain;
+}
+/* The last press came from a controller (never set in the plain look). There a page's "Reset ... to defaults" row is no
+ * stop for the cursor (the launcher's rule: nothing to walk to that resets): + asks the row's question from anywhere on
+ * the page, and the row shows "+". The keyboard's arrows and the mouse keep the row. */
+static int by_pad;
+#define IS_RESET(id) ((id) == R_PAD_RESET || (id) == R_KEYS_RESET || (id) == R_REMAP_RESET || (id) == R_STICKS_RESET || (id) == R_RUMBLE_RESET)
+static int stop(const Row *r) { return selectable(r) && !(by_pad && IS_RESET(r->id)); }
+/* An on/off row (a mod's too): drawn as a switch, which A turns at once (the other choices are chosen with A first:
+ * launcher_keys). 0: not one, 1: off, 2: on. Show FPS has a third value behind its Off, so it is not one. */
+static int row_switch(const Row *r)
+{
+    if (r->kind != K_CHOICE || r->id == R_OVERLAY || r->id == R_PICK_CYCLE)
+        return 0;
+    if (r->id >= R_MOD_FIRST && r->id < R_MOD_FIRST + MENU_MODS)
+        return strcmp(r->value, "on") ? 1 : 2;
+    return !strcmp(r->value, on_off(1)) ? 2 : !strcmp(r->value, on_off(0)) ? 1 : 0; /* (not "off", which is one of several values where it is used) */
+}
+/* A turns it at once: a switch, or the code patches' row, which only flips. */
+static int row_flips(const Row *r) { return row_switch(r) || r->id == R_MOD_CODE; }
 
 /* UTF-8 text (the game's initial text can be any): its characters. */
 static size_t utf8_chars(const char *s)
@@ -3202,7 +3240,7 @@ static void move_sel(int dir)
     for (int k = 0; k < nrows; k++)
     {
         int i = cycle(*s, nrows, dir * (k + 1));
-        if (selectable(&rows[i]))
+        if (stop(&rows[i]))
         {
             *s = i;
             return;
@@ -3217,7 +3255,7 @@ static void move_cursor(int dir)
 {
     int first = -1, last = -1;
     for (int i = 0; i < nrows; i++)
-        if (selectable(&rows[i]))
+        if (stop(&rows[i]))
         {
             if (first < 0)
                 first = i;
@@ -3310,15 +3348,97 @@ static void mouse_hover(void)
         int i = hit_row(t);
         if (i >= 0)
         {
+            if (sel[page] != i)
+                adjusting = 0;
             sel[page] = i;
             foot = 0;
+            on_pages = 0;
         }
     }
     else if ((t->kind == HIT_RESTART || t->kind == HIT_QUIT) && !editing && !confirm)
     {
         foot = t->kind == HIT_RESTART ? 1 : 2;
         foot_page = page;
+        on_pages = 0;
     }
+}
+
+/* The launcher's rules for the keys, over the ones in event(): the arrows only move, A before a value changes, Left or B
+ * back to the pages' names. Returns 1 when the press is used up. Not in the plain look, nor on the game's page of
+ * switches (its help line says Left / Right switch, and there are no pages to go back to). */
+static int launcher_keys(Row *row, int ev, unsigned ch)
+{
+    const int a = ev == EV_A || ev == EV_ENTER || (ev == EV_CHAR && ch == ' ');
+    if (adjusting && (!row || row->id != adjusting || at_foot() || on_pages))
+        adjusting = 0;
+    if (adjusting)
+    { /* a value chosen with A: Left / Right change it (each change is saved as it is made), A or B leaves it as it is now */
+        if (ev == EV_LEFT || ev == EV_RIGHT)
+            change(row, ev == EV_RIGHT ? 1 : -1);
+        else if (a || ev == EV_B || ev == EV_BKSP)
+            adjusting = 0;
+        else if (ev == EV_ESC)
+        {
+            adjusting = 0;
+            close_menu();
+        }
+        return 1;
+    }
+    if (on_pages)
+    { /* on the pages' names: Up / Down show the next one, Right or A goes to its rows, B closes the menu */
+        int shown = SUB_PAGE(page) ? P_PADS : page;
+        if (ev == EV_UP || ev == EV_DOWN || ev == EV_NEXT || ev == EV_PREV)
+            page = cycle(shown, PAGES, ev == EV_DOWN || ev == EV_NEXT ? 1 : -1);
+        else if (ev == EV_RIGHT || a)
+            on_pages = 0;
+        else if (ev == EV_B || ev == EV_BKSP || ev == EV_ESC)
+            close_menu();
+        else if (ev == EV_CHAR && ch >= '1' && ch < '1' + PAGES)
+            page = (int)(ch - '1');
+        return 1;
+    }
+    if (a && row && row->kind == K_CHOICE && !row_flips(row) && !at_foot())
+    {
+        adjusting = row->id;
+        return 1;
+    }
+    switch (ev)
+    {
+    case EV_LEFT:
+        on_pages = 1;
+        foot = 0;
+        return 1;
+    case EV_RIGHT: /* (nowhere to go, and nothing changes by accident) */
+        return 1;
+    case EV_B:
+    case EV_BKSP:
+        if (SUB_PAGE(page))
+            return 0;
+        on_pages = 1;
+        foot = 0;
+        return 1;
+    case EV_DONE: /* (+: the page's reset, which asks first) */
+        for (int i = 0; i < nrows; i++)
+            if (IS_RESET(rows[i].id))
+                confirm = rows[i].id;
+        return 1;
+    case EV_DEL:
+        if (row && pad_slot >= 0 && pads[pad_slot].connected)
+        { /* (one setting of this controller back to its default, as its page's reset does for all of them) */
+            const char *key = row->id == R_PAD_LAYOUT ? "layout" : row->id == R_PAD_DEADZONE ? "deadzone" : row->id == R_PAD_RUMBLE ? "rumble"
+                              : row->id == R_PAD_TRIGGER ? "trigger_threshold" : row->id == R_PAD_DPAD ? "dpad_moves"
+                              : row->id == R_PAD_STICKTAUNT ? "stick_taunts" : NULL;
+            if (key)
+            {
+                char section[128];
+                pad_section(&pads[pad_slot], section, sizeof section);
+                settings_ini_set(pad_ini_path(), section, key, NULL);
+                pad_reload();
+            }
+        }
+        return 0;
+    }
+    return 0;
 }
 
 static void event(int ev, unsigned ch)
@@ -3388,6 +3508,8 @@ static void event(int ev, unsigned ch)
             return;
     }
     Row *row = sel[page] < nrows ? &rows[sel[page]] : NULL;
+    if (!look_plain() && page != P_PICKS && launcher_keys(row, ev, ch))
+        return;
     switch (ev)
     {
     case EV_UP:
@@ -3484,9 +3606,11 @@ static void mouse_press(int v)
     case HIT_PAGE:
         if (page != P_PICKS)
             page = h.a;
+        adjusting = 0;
         break;
     case HIT_PREV:
     case HIT_NEXT:
+        adjusting = 0;
         event(h.kind == HIT_PREV ? EV_PREV : EV_NEXT, 0);
         break;
     case HIT_YES:
@@ -3513,6 +3637,12 @@ static void mouse_press(int v)
             break;
         sel[page] = i;
         foot = 0;
+        on_pages = adjusting = 0;
+        if (!look_plain() && rows[i].kind == K_CHOICE)
+        { /* (the pointer changes a value at once: a click is as deliberate as A) */
+            change(&rows[i], x >= h.value_x && x < h.value_mid ? -1 : 1);
+            break;
+        }
         event(rows[i].kind == K_CHOICE && x >= h.value_x && x < h.value_mid ? EV_LEFT : rows[i].kind == K_CHOICE ? EV_RIGHT : EV_A, 0);
         break;
     }
@@ -4008,6 +4138,7 @@ int menu_frame(int *overlay, int f3)
         page = P_PICKS;
         sel[P_PICKS] = top[P_PICKS] = 0;
         confirm = foot = editing = 0;
+        on_pages = adjusting = 0;
         nav_held = nb;
         InterlockedExchange(&picks_state, 2);
     }
@@ -4035,6 +4166,7 @@ int menu_frame(int *overlay, int f3)
         InterlockedIncrement(&q_tail);
         if (now < capture_quiet)
             continue; /* (the key just bound: not also a press in the menu) */
+        by_pad = 0;
         if (v & 0x10000)
         {
             if (open_)
@@ -4146,6 +4278,7 @@ int menu_frame(int *overlay, int f3)
         for (u32 i = 0; i < sizeof MAP / sizeof *MAP && open_; i++)
             if (pressed & MAP[i].bit)
             {
+                by_pad = !look_plain();
                 event(MAP[i].ev, 0);
                 build();
             }
@@ -4236,10 +4369,46 @@ static void wrap(const char *s, int cols, char *out, size_t size) {
     ui_wrap(ui_text(s), cols, out, size);
 }
 
+/* The menu's colours: the launcher's Smash look (the game's Options menu): a bright page, slanted black-edged rows,
+ * purple for what is chosen, yellow for what is set (not in the plain look). */
+#define M_PAGE OVL_RGBA(239, 240, 245, 255)
+#define M_INK OVL_RGBA(36, 46, 56, 255)       /* a row's label bar, and every edge */
+#define M_TEXT OVL_RGBA(28, 30, 40, 255)      /* text on the page */
+#define M_SOFT OVL_RGBA(98, 102, 118, 255)    /* lesser text on the page */
+#define M_FIELD OVL_RGBA(221, 226, 234, 255)  /* a row's value side */
+#define M_PURPLE OVL_RGBA(126, 52, 214, 255)
+#define M_DEEP OVL_RGBA(70, 34, 130, 255)     /* purple text on the page */
+#define M_YELLOW OVL_RGBA(250, 204, 52, 255)
+#define M_BLACK OVL_RGBA(0, 0, 0, 255)
+#define M_WHITE OVL_RGBA(255, 255, 255, 255)
+
+/* A shape with a slanted right end: (x, y, w x h), its top edge `lean` longer than its bottom one. */
+static void slant(float x, float y, float w, float h, float lean, unsigned color)
+{
+    const float p[8] = {x, y, x + w + lean, y, x + w, y + h, x, y + h};
+    ovl_quad_soft(p, color);
+}
+
+/* A rectangle with a black edge `e` thick. */
+static void edged(float x, float y, float w, float h, float e, unsigned color)
+{
+    ovl_rect(x, y, w, h, M_BLACK);
+    ovl_rect(x + e, y + e, w - 2 * e, h - 2 * e, color);
+}
+
+/* The frame round what the cursor is on: yellow outside, black inside (the game's own). */
+static void cursor_frame(float x, float y, float w, float h, float s)
+{
+    /* (its yellow goes to orange and back, a beat every 1.2 s, as the game's cursor glows: a colour, nothing moves) */
+    float k = 0.5f - 0.5f * cosf(6.2831853f * (float)(GetTickCount64() % 1200) / 1200.0f);
+    ovl_rect(x - 9 * s, y - 9 * s, w + 18 * s, h + 18 * s, OVL_RGBA(250, (unsigned)(204 - 58 * k), (unsigned)(52 - 22 * k), 255));
+    ovl_rect(x - 5 * s, y - 5 * s, w + 10 * s, h + 10 * s, M_BLACK);
+}
+
 static void box(float x, float y, float w, float h, float s)
 {
     ovl_rect(x, y, w, h, OVL_RGBA(14, 16, 24, 245));
-    ovl_rect(x, y, w, 3 * s, OVL_RGBA(225, 60, 60, 255));
+    ovl_rect(x, y, w, 3 * s, look_plain() ? OVL_RGBA(225, 60, 60, 255) : M_PURPLE);
 }
 
 /* The message showing now (its time starting at the first look), or 0. */
@@ -4255,10 +4424,17 @@ static int toast_now(char *t, size_t size)
     return show;
 }
 
-/* A question or an editor over the menu: the menu dimmed, the box lighter and solid. */
+/* A question or an editor over the menu: the menu dimmed, the box white in the cursor's frame (plain: lighter and solid). */
 static void modal_box(float w, float h, float x, float y, float bw, float bh, float s)
 {
     nhits = 0; /* (what is behind it can't be pointed at) */
+    if (!look_plain())
+    {
+        ovl_rect(0, 0, w, h, OVL_RGBA(0, 0, 0, 150));
+        cursor_frame(x, y, bw, bh, s);
+        ovl_rect(x, y, bw, bh, M_PAGE);
+        return;
+    }
     ovl_rect(0, 0, w, h, OVL_RGBA(0, 0, 0, 120));
     ovl_rect(x, y, bw, bh, OVL_RGBA(30, 34, 48, 255));
     ovl_rect(x, y, bw, 3 * s, OVL_RGBA(225, 60, 60, 255));
@@ -4523,17 +4699,30 @@ static void draw_corner(float w, float s)
 static void mouse_button(float x, float y, float bw, float bh, float size, float s, int kind, unsigned color, const char *text)
 {
     const Hit *t = hit_add(x, y, bw, bh, kind, 0, 0);
+    if (!look_plain())
+    {
+        edged(x, y, bw, bh, 3 * s, hit_at(NULL) == t ? M_WHITE : M_YELLOW);
+        ovl_text_flat(x + 12 * s, y + (bh - size) / 2, size, M_TEXT, ui_text(text));
+        return;
+    }
     ovl_rect(x, y, bw, bh, hit_at(NULL) == t ? OVL_RGBA(55, 62, 90, 255) : OVL_RGBA(40, 45, 62, 255));
     ovl_text(x + 12 * s, y + (bh - size) / 2, size, color, ui_text(text));
 }
 
-/* A pad button's picture (L, R beside the tabs: they switch the pages), and the pointer's too. */
+/* A pad button's picture (L, R under the pages' names, plain: beside the tabs; they switch the pages), and the pointer's too. */
 static void button_icon(float x, float y, float bw, float bh, float s, int kind, const char *text)
 {
     const Hit *t = hit_add(x, y, bw, bh, kind, 0, 0);
+    float size = 30 * s;
+    if (!look_plain())
+    {
+        size = 26 * s;
+        ovl_rect(x, y, bw, bh, hit_at(NULL) == t ? M_PURPLE : M_INK);
+        ovl_text(x + (bw - text_w(text, size)) / 2, y + (bh - size) / 2, size, M_WHITE, text);
+        return;
+    }
     ovl_rect(x, y, bw, bh, hit_at(NULL) == t ? OVL_RGBA(100, 108, 140, 255) : OVL_RGBA(78, 84, 110, 255));
     ovl_rect(x, y + bh - 4 * s, bw, 4 * s, OVL_RGBA(40, 44, 60, 255));
-    float size = 30 * s;
     ovl_text(x + (bw - text_w(text, size)) / 2, y + (bh - 4 * s - size) / 2, size, OVL_RGBA(240, 240, 245, 255), text);
 }
 
@@ -4541,8 +4730,16 @@ static void button_icon(float x, float y, float bw, float bh, float s, int kind,
 static void foot_button(float x, float y, float bw, float bh, float s, int kind, int on, const char *text)
 {
     const Hit *t = hit_add(x, y, bw, bh, kind, 0, 0);
-    ovl_rect(x, y, bw, bh, on ? OVL_RGBA(225, 60, 60, 255) : hit_at(NULL) == t ? OVL_RGBA(55, 62, 90, 255) : OVL_RGBA(40, 45, 62, 255));
     float size = 26 * s;
+    if (!look_plain())
+    { /* (on the black band) */
+        if (on)
+            ovl_rect(x - 4 * s, y - 4 * s, bw + 8 * s, bh + 8 * s, M_WHITE);
+        ovl_rect(x, y, bw, bh, on ? M_YELLOW : hit_at(NULL) == t ? OVL_RGBA(92, 98, 116, 255) : OVL_RGBA(58, 62, 76, 255));
+        (on ? ovl_text_flat : ovl_text)(x + (bw - text_w(text, size)) / 2, y + (bh - size) / 2, size, on ? M_TEXT : M_WHITE, text);
+        return;
+    }
+    ovl_rect(x, y, bw, bh, on ? OVL_RGBA(225, 60, 60, 255) : hit_at(NULL) == t ? OVL_RGBA(55, 62, 90, 255) : OVL_RGBA(40, 45, 62, 255));
     ovl_text(x + (bw - text_w(text, size)) / 2, y + (bh - size) / 2, size, OVL_RGBA(240, 240, 245, 255), text);
 }
 
@@ -5240,6 +5437,160 @@ static void news_tab_draw(float w, float h, float s, float yoff)
     }
 }
 
+/* The line beside the title: a room's match goes on, a lobby refused, changes that wait for the next start, or nothing. Returns 1 in a room. */
+static int banner_text(char *out, size_t size)
+{
+    char status[512];
+    out[0] = 0;
+    net_status(status, sizeof status);
+    if (strstr(status, "Room:"))
+        snprintf(out, size, ui_text("You are in a netplay room: the game keeps running while this menu is open."));
+    else if (!strncmp(status, "Netplay: not signed in", 22))
+        ; /* (nobody tried to join: said at the press of Online, menu_lobby_refused, and on Online > Now) */
+    else if (!strncmp(status, "Netplay: ", 9) && strchr(status, '\n'))
+    { /* (refused, with what differs: its first line) */
+        const char *nl = strchr(status, '\n') + 1;
+        snprintf(out, size, ui_text("Can't join: %.*s (Online > Now)"), (int)strcspn(nl, "\n"), nl);
+    }
+    else if (restart_pending)
+        snprintf(out, size, ui_text("Some changes take effect when the game starts again: Game > Restart the game."));
+    return strstr(status, "Room:") != NULL;
+}
+
+/* How many rows show in `avail` (a row rh high), after the page is scrolled to where the cursor is (top[page]). */
+static int view_rows(float avail, float rh)
+{
+    /* (how many rows fit from row a: a section's name is slimmer than a row) */
+#define FIT_FROM(a, out)                                                      do                                                                        {                                                                             float used_ = 0;                                                          (out) = 0;                                                                for (int q_ = (a); q_ < nrows; q_++)                                      {                                                                             used_ += rows[q_].id == R_HEADER ? (q_ == 0 ? rh * 1.1f : rh * 1.7f) : rh;                       if (used_ > avail + 0.01f)                                                    break;                                                                (out)++;                                                              }                                                                     } while (0)
+    int fit;
+    int *t0 = &top[page];
+    if (*t0 < 0 || *t0 >= (nrows ? nrows : 1))
+        *t0 = 0;
+    FIT_FROM(*t0, fit);
+    if (fit < 1)
+        fit = 1;
+    if (wheel_free_page == page && wheel_free_sel != sel[page])
+        wheel_free_page = -1; /* (the cursor moved: the view follows it again) */
+    int free_view = wheel_free_page == page && wheel_free_sel == sel[page]; /* the wheel scrolled; the cursor has not moved since */
+    if (!free_view && sel[page] < *t0)
+        *t0 = sel[page];
+    /* (a controller's cursor stops above the page's reset row: on the last stop that row is in view too, for its "+") */
+    int keep = sel[page] + (by_pad && sel[page] + 1 < nrows && IS_RESET(rows[sel[page] + 1].id));
+    while (!free_view && keep >= *t0 + fit && *t0 < nrows - 1)
+    {
+        (*t0)++;
+        FIT_FROM(*t0, fit);
+        if (fit < 1)
+            fit = 1;
+    }
+    while (*t0 > 0)
+    { /* not further down than the last row at the bottom of the view */
+        int f2;
+        FIT_FROM(*t0 - 1, f2);
+        if (*t0 - 1 + f2 < nrows)
+            break;
+        (*t0)--;
+    }
+    FIT_FROM(*t0, fit);
+    if (fit < 1)
+        fit = 1;
+    view_fit = fit;
+    { /* the cursor cannot go onto a row that cannot be chosen: when only such rows are above the view, show the top of the page */
+        int above = 0;
+        for (int k = 0; k < *t0; k++)
+            above |= rows[k].kind != K_INFO;
+        if (!free_view && !above && sel[page] < fit)
+            *t0 = 0;
+    }
+#undef FIT_FROM
+    return fit;
+}
+
+static const char *row_value(const Row *r)
+{
+    return r->kind == K_TEXT || r->id == R_NET_NAME || r->id == R_NET_STATUS || r->id == R_MOD_CODE ? r->value : ui_text(r->value);
+}
+
+/* What the help line says: the selected row's help, or what Restart game or Quit game does (NULL: nothing). */
+static const char *help_text(char *full, size_t size)
+{
+    const char *help = at_foot() ? (foot == 1 ? "Starts the game again (for the settings with an amber square). A match in progress is lost."
+                                               : "Closes the game. A match in progress is lost.")
+                       : sel[page] < nrows ? rows[sel[page]].help : NULL;
+    if (help && !at_foot() && sel[page] < nrows && rows[sel[page]].when == W_RESTART && !rows[sel[page]].note[0])
+    { /* (the amber square at the row's right edge, in words) */
+        snprintf(full, size, "%s %s", help, ui_text("Takes effect when the game starts again."));
+        help = full;
+    }
+    return help;
+}
+
+/* The line of keys for the page shown: "KEY: what it does", three spaces between them. */
+static const char *page_keys(void)
+{
+    return page == P_REMAP  ? "Up/Down: choose   A/Enter: press a new control   Y/Delete: default   B/Backspace: back   Esc: close"
+           : page == P_KEYS   ? "Up/Down: choose   A/Enter: press a new key   Y/Delete: default   B/Backspace: back   Esc: close"
+           : page == P_INPUTS ? "The numbers update live   B/Backspace: back   Esc: close"
+           : page == P_PICKS && picks_live ? "Up/Down: choose   Left/Right, A/Enter: switch   A on Done: use   B/Esc: back"
+           : page == P_PICKS  ? "Up/Down: choose   Left/Right, A/Enter: switch   A on Play!: start   B/Esc: back"
+           : page == P_ASSIGN ? "A on a controller: its player (not on Back)   B/Backspace or A on Back: done   Esc: close"
+           : page == P_STICKS || page == P_RUMBLE || page == P_CUSTOM || page == P_CTRLS ? "Up/Down: choose   Left/Right: change   A/Enter: select   B/Backspace: back   Esc: close"
+           : "Up/Down: choose   Left/Right: change   A/Enter: select   L/R, Q/E or Tab: page   B/Esc: close";
+}
+
+/* A line of keys on the black band: each key on a light cap, what it does after it ("KEY: what it does", three spaces
+ * between them; a translation can have the wide colon). A line too long to end before x1 (a 4:3 window) is
+ * drawn smaller. */
+static void key_caps(float x, float y, float x1, float s, const char *line)
+{
+    const unsigned SOFT = OVL_RGBA(200, 204, 216, 255);
+    float ks = 22 * s, mid = y + 17 * s;
+    for (int draw = 0; draw < 2; draw++) /* (measured, then drawn) */
+    {
+        float at = x;
+        for (const char *p = line; *p;)
+        {
+            const char *end = strstr(p, "   "), *colon = strstr(p, ": "), *wide = strstr(p, "\xEF\xBC\x9A");
+            if (!end)
+                end = p + strlen(p);
+            int skip = 2;
+            if (wide && (!colon || wide < colon))
+                colon = wide, skip = 3;
+            char part[160];
+            if (colon && colon < end)
+            {
+                snprintf(part, sizeof part, "%.*s", (int)(colon - p), p);
+                float kw = (float)ui_text_columns(part) * ks / 2 + 16 * s;
+                if (draw)
+                {
+                    ovl_rect(at, mid - 17 * s, kw, 34 * s, OVL_RGBA(232, 234, 240, 255));
+                    ovl_text_flat(at + 8 * s, mid - ks / 2, ks, M_TEXT, part);
+                }
+                at += kw + 8 * s;
+                p = colon + skip;
+            }
+            snprintf(part, sizeof part, "%.*s", (int)(end - p), p);
+            if (draw)
+                ovl_text(at, mid - ks / 2, ks, SOFT, part);
+            at += (float)ui_text_columns(part) * ks / 2;
+            p = end;
+            while (*p == ' ')
+                p++;
+            if (*p)
+                at += 22 * s;
+        }
+        if (!draw && at > x1)
+        {
+            s *= (x1 - x) / (at - x);
+            ks = 22 * s;
+        }
+    }
+}
+
+static void page_draw(float w, float h, float s);
+static void page_draw_plain(float w, float h, float s);
+static void asked_draw(float w, float h, float s);
+
 void menu_draw(float w, float h)
 {
     if (wait_on)
@@ -5314,32 +5665,249 @@ void menu_draw(float w, float h)
     nhits = 0;
     draw_w = w;
     draw_h = h;
+    (look_plain() ? page_draw_plain : page_draw)(w, h, s);
+    if (confirm || cal_open || editing || capture_key >= 0 || capture_button >= 0)
+        asked_draw(w, h, s);
+}
+
+/* The page, in the look of the game's Options menu. */
+static void page_draw(float w, float h, float s)
+{
+    const int picks = page == P_PICKS;
+    const float edge = 56 * s;
+    const unsigned AMBER = OVL_RGBA(245, 170, 40, 255), RED = OVL_RGBA(205, 30, 45, 255);
+    /* the page: bright, over the whole picture; a purple band along its top, the title on black at its left */
+    ovl_rect(0, 0, w, h, M_PAGE);
+    {
+        const float band[8] = {0, 0, w, 0, w, 78 * s, 0, 168 * s}, black[8] = {0, 0, 470 * s, 0, 396 * s, 118 * s, 0, 150 * s};
+        ovl_quad_soft(band, M_PURPLE);
+        if (picks) /* (the game's page of switches: its own title, no pages beside it; it is answered or backed out of) */
+            ovl_text(edge, 62 * s, 38 * s, M_WHITE, picks_title);
+        else
+        {
+            ovl_quad_soft(black, M_BLACK);
+            ovl_text(52 * s, 40 * s, 48 * s, M_WHITE, ui_text("Settings"));
+            ovl_text(500 * s, 62 * s, 38 * s, M_WHITE, ui_text(PAGE_NAMES[SUB_PAGE(page) ? P_PADS : page])); /* (the page shown, on the band) */
+        }
+    }
+    char banner[600], t[480];
+    banner_text(banner, sizeof banner);
+    int have_toast = toast_now(t, sizeof t);
+    float msg_x = picks ? edge : 500 * s;
+    if (have_toast)
+        ovl_text(msg_x, 22 * s, 24 * s, M_WHITE, t); /* (a message, in the menu: here) */
+    else if (banner[0])
+        ovl_text(msg_x, 22 * s, 24 * s, M_YELLOW, banner);
+    { /* a legend in the top right corner: what the amber square on a row means (left out when a message would run into it) */
+        const char *key = ui_text("Takes effect on next start");
+        float ls = 22 * s, lw = text_w(key, ls), sq = 18 * s, lx0 = w - edge - lw - sq - 10 * s;
+        const char *msg = have_toast ? t : banner;
+        if (!picks && (!msg[0] || msg_x + text_w(msg, 24 * s) + 24 * s < lx0))
+        {
+            edged(lx0, 24 * s, sq, sq, 3 * s, AMBER);
+            ovl_text(lx0 + sq + 10 * s, 22 * s, ls, M_WHITE, key);
+        }
+    }
+    /* the pages: their names down the left side, the one shown on purple; under them the L and R buttons that switch them */
+    float cat_size = 32 * s, cat_h = 62 * s, cat_step = 72 * s, cat_x = edge, cat_y = 186 * s, cat_w = 0;
+    for (int i = 0; i < PAGES && !picks; i++)
+    {
+        float nw = text_w(PAGE_NAMES[i], cat_size);
+        cat_w = nw > cat_w ? nw : cat_w;
+    }
+    cat_w += 86 * s; /* (the page's number before its name, and the room round them) */
+    for (int i = 0; i < PAGES && !picks; i++)
+    {
+        int on = page == i || (SUB_PAGE(page) && i == P_PADS);
+        float y = cat_y + (float)i * cat_step;
+        const Hit *t = hit_add(cat_x, y, cat_w, cat_step, HIT_PAGE, i, 0);
+        if (on && on_pages) /* (the cursor is here, not on a row) */
+            cursor_frame(cat_x, y, cat_w - 10 * s, cat_h, s);
+        if (on)
+            slant(cat_x, y, cat_w - 20 * s, cat_h, 20 * s, M_PURPLE);
+        else if (hit_at(NULL) == t)
+            slant(cat_x, y, cat_w - 20 * s, cat_h, 20 * s, OVL_RGBA(218, 208, 240, 255));
+        char digit[8];
+        snprintf(digit, sizeof digit, "%d", i + 1); /* (the key that shows the page) */
+        ovl_rect(cat_x + 14 * s, y + 16 * s, 30 * s, 30 * s, on ? M_WHITE : M_INK);
+        ovl_text_flat(cat_x + 14 * s + (30 * s - 11 * s) / 2, y + 20 * s, 22 * s, on ? M_DEEP : M_WHITE, digit);
+        ovl_text_flat(cat_x + 60 * s, y + (cat_h - cat_size) / 2, cat_size, on ? M_WHITE : M_TEXT, ui_text(PAGE_NAMES[i]));
+    }
+    if (!picks)
+    {
+        float by = cat_y + (float)PAGES * cat_step + 6 * s, bw = 56 * s, bh = 44 * s;
+        button_icon(cat_x + 14 * s, by, bw, bh, s, HIT_PREV, "L");
+        button_icon(cat_x + 14 * s + bw + 10 * s, by, bw, bh, s, HIT_NEXT, "R");
+    }
+    /* the rows */
+    float rx = picks ? edge : cat_x + cat_w + 44 * s, ry = 186 * s, rw = w - edge - 26 * s - rx, rh = 60 * s, bar = 50 * s, size = 28 * s;
+    float band_y = h - 180 * s, help_y = band_y + 14 * s; /* (the help: four lines at most, in the languages the menu has) */
+    /* along the bottom, on black: the selected row's help and the keys; Restart game and Quit game, on every page (the
+     * cursor goes there past the last row) */
+    ovl_rect(0, band_y, w, h - band_y, M_BLACK);
+    ovl_rect(0, band_y, w, 5 * s, M_PURPLE);
+    float fb_w = 220 * s, fb_h = 46 * s, fb_y = h - 66 * s, quit_x = w - edge - fb_w, restart_x = quit_x - 16 * s - fb_w;
+    foot_button(restart_x, fb_y, fb_w, fb_h, s, HIT_RESTART, at_foot() && foot == 1, "Restart game");
+    foot_button(quit_x, fb_y, fb_w, fb_h, s, HIT_QUIT, at_foot() && foot == 2, "Quit game");
+    float avail = band_y - 22 * s - ry;
+    int fit = view_rows(avail, rh), *t0 = &top[page];
+    float vx = rx + rw * 0.43f, ycur = ry, lean = bar * 0.42f;
+    const char *on_text = ui_text("On"), *off_text = ui_text("Off");
+    for (int pass = 0; pass < 2; pass++) /* (the row under the cursor last: its frame lies over its neighbours' edges) */
+    {
+        ycur = ry;
+        for (int i = *t0; i < nrows && i < *t0 + fit; i++)
+        {
+            const Row *r = &rows[i];
+            float y = ycur;
+            ycur += r->id == R_HEADER ? (i == 0 ? rh * 1.1f : rh * 1.7f) : rh; /* (a section's name: space above it, but not at the top of the page) */
+            int on = i == sel[page] && !at_foot() && !on_pages;
+            int pick = r->kind != K_INFO; /* a row that cannot be chosen has no bar: plain text on the page */
+            float lx = rx + 20 * s, ty = y + (bar - size) / 2;
+            if (on != pass)
+                continue;
+            if (r->id == R_SPACER)
+            { /* an empty row, a line across its middle: the rows that can be chosen meet those that cannot */
+                ovl_rect(rx, y + bar / 2 - s, rw, 2 * s, OVL_RGBA(190, 194, 206, 255));
+                continue;
+            }
+            if (r->id == R_HEADER)
+            { /* a section's name: with space above it (not at the top of the page); not as the view's last line, its rows out of sight */
+                if (i == *t0 + fit - 1 && i < nrows - 1)
+                    continue;
+                ovl_text_flat(rx + 4 * s, y + (i == 0 ? 6 * s : 42 * s), 30 * s, M_DEEP, r->label);
+                continue;
+            }
+            char v[480];
+            int toggle = row_switch(r); /* an on/off row: a switch */
+            if (on && !toggle && r->kind == K_CHOICE && (picks || adjusting == r->id)) /* (Left / Right change it now) */
+                snprintf(v, sizeof v, "< %s >", row_value(r));
+            else
+                snprintf(v, sizeof v, "%s", toggle == 2 ? on_text : toggle ? off_text : row_value(r));
+            if (by_pad && IS_RESET(r->id) && !on)
+                snprintf(v, sizeof v, "+"); /* (its button on a controller: the cursor does not stop here) */
+            /* the right edge: a note in words; otherwise nothing for "now" (most rows) and a small amber square for "next start"
+             * (the help line says so in words) */
+            const char *tag = r->note[0] ? r->note : "";
+            float tag_size = 22 * s, tag_w = tag[0] ? text_w(tag, tag_size) : r->when == W_RESTART ? 18 * s : 0;
+            int room = (int)((rx + rw - 40 * s - tag_w - vx) / (size / 2)) - 1;
+            if (room > 0 && ui_text_columns(v) > room)
+            {
+                v[ui_prefix_bytes(v, room > 3 ? room - 3 : 0)] = 0;
+                strcat(v, "...");
+            }
+            float value_w = text_w(v, size);
+            Hit *t = hit_add(rx, y - 5 * s, rw, rh, HIT_ROW, r->id, 0);
+            snprintf(t->label, sizeof t->label, "%s", r->label);
+            t->value_x = vx;
+            t->value_mid = vx + value_w / 2; /* (a choice: its left half steps back, the rest forward) */
+            if (!pick)
+            { /* (a hairline under it: the eye follows the row from the label to its value) */
+                ovl_rect(rx, floorf(y + bar + 3 * s), rw, s < 1 ? 1 : floorf(s), OVL_RGBA(205, 208, 218, 255));
+                ovl_text_flat(lx, ty, size, M_SOFT, r->label);
+                ovl_text_flat(vx, ty, size, r->warn ? RED : M_SOFT, v);
+                if (tag[0])
+                    ovl_text_flat(rx + rw - 16 * s - tag_w, ty + 4 * s, tag_size, M_SOFT, tag);
+                continue;
+            }
+            /* a row to choose: its name white on a dark bar slanted at its end, its value on the light side; under the
+             * cursor the bar is purple, the value side white, in the cursor's frame */
+            int plain = !v[0] && !tag[0] && r->when != W_RESTART; /* (nothing beside the name: the bar runs the row's length) */
+            if (on)
+                cursor_frame(rx, y, rw, bar, s);
+            ovl_rect(rx, y, rw, bar, M_INK);
+            if (!plain)
+                ovl_rect(rx + 2 * s, y + 2 * s, rw - 4 * s, bar - 4 * s, on ? M_WHITE : M_FIELD);
+            if (plain)
+                ovl_rect(rx, y, rw, bar, on ? M_PURPLE : M_INK);
+            else
+                slant(rx, y, vx - 34 * s - lean - rx, bar, lean, on ? M_PURPLE : M_INK);
+            char name[sizeof r->label + 4];
+            snprintf(name, sizeof name, "%s", r->label);
+            int name_room = (int)(((plain ? rx + rw : vx - 34 * s - lean) - 12 * s - lx) / (size / 2));
+            if (name_room > 3 && ui_text_columns(name) > name_room)
+            { /* (a mod's or a controller's name longer than the bar: cut short, not run over the value) */
+                name[ui_prefix_bytes(name, name_room - 3)] = 0;
+                strcat(name, "...");
+            }
+            ovl_text(lx, ty, size, M_WHITE, name);
+            if (toggle)
+            { /* the switch: yellow with its knob at the right when on, grey with it at the left when off */
+                int is_on = toggle == 2;
+                float ow = text_w(on_text, size), fw = text_w(off_text, size), knob = bar - 20 * s;
+                float sw_w = (ow > fw ? ow : fw) + knob + 34 * s, sy = y + 6 * s, sh = bar - 12 * s;
+                edged(vx, sy, sw_w, sh, 3 * s, is_on ? M_YELLOW : OVL_RGBA(176, 182, 194, 255));
+                ovl_rect(is_on ? vx + sw_w - knob - 7 * s : vx + 7 * s, y + 10 * s, knob, knob, is_on ? M_INK : M_WHITE);
+                ovl_text_flat(is_on ? vx + 14 * s : vx + knob + 20 * s, ty, size, M_TEXT, v);
+                t->value_mid = vx; /* (a click anywhere on it turns it) */
+            }
+            else if (r->kind == K_CHOICE && v[0])
+            { /* what is set: on yellow, black-edged */
+                edged(vx, y + 6 * s, value_w + 28 * s, bar - 12 * s, 3 * s, M_YELLOW);
+                ovl_text_flat(vx + 14 * s, ty, size, M_TEXT, v);
+                t->value_mid = vx + 14 * s + value_w / 2;
+            }
+            else if (r->kind == K_TEXT)
+            { /* what is typed: in a box */
+                edged(vx, y + 6 * s, (value_w > 240 * s ? value_w : 240 * s) + 28 * s, bar - 12 * s, 3 * s, M_WHITE);
+                ovl_text_flat(vx + 14 * s, ty, size, r->warn ? RED : M_TEXT, v);
+            }
+            else
+                ovl_text_flat(vx, ty, size, r->warn ? RED : M_TEXT, v);
+            if (tag[0])
+                ovl_text_flat(rx + rw - 16 * s - tag_w, ty + 4 * s, tag_size, M_SOFT, tag);
+            else if (r->when == W_RESTART)
+                edged(rx + rw - 16 * s - tag_w, y + (bar - 18 * s) / 2, 18 * s, 18 * s, 3 * s, AMBER);
+        }
+    }
+    if (nrows > fit)
+    { /* a scroll bar at the right, outside the rows: the track the height of the visible rows, the thumb how much of the page shows and where */
+        float tx = rx + rw + 14 * s, tw = 10 * s, ty = ry, th = (float)fit * rh - 10 * s;
+        float thumb = th * (float)fit / (float)nrows;
+        if (thumb < 30 * s)
+            thumb = 30 * s;
+        float at = ty + (th - thumb) * (float)*t0 / (float)(nrows - fit);
+        ovl_rect(tx, ty, tw, th, OVL_RGBA(205, 208, 218, 255));
+        ovl_rect(tx, at, tw, thumb, M_PURPLE);
+    }
+    /* the selected row's help, and the keys */
+    char full[1700];
+    const char *help = help_text(full, sizeof full);
+    if (help)
+    {
+        char wrapped[1800];
+        wrap(help, (int)((w - 2 * edge) / (13 * s)), wrapped, sizeof wrapped);
+        int lines = 1;
+        for (const char *c = wrapped; *c; c++)
+            lines += *c == '\n';
+        ovl_text(edge, help_y, (lines > 4 ? 26 * s * 4 / (float)lines : 26 * s), M_WHITE, wrapped); /* (a 4:3 window: smaller, above the keys) */
+    }
+    /* the keys, for where the cursor is (each line's words as in page_keys, and no text of the launcher's: one of those
+     * here would join the game's text table, tools/localization.py) */
+    key_caps(edge, h - 52 * s, restart_x - 20 * s, s,
+             ui_text(adjusting  ? "Left/Right: change   A/Enter: keep"
+                     : on_pages ? "Up/Down: page   A/Enter: open   B/Esc: close"
+                     : page == P_STICKS || page == P_RUMBLE || page == P_CUSTOM || page == P_CTRLS ? "A/Enter: select   B/Backspace: back   Left: pages   Esc: close"
+                     : SUB_PAGE(page) || picks ? page_keys()
+                                               : "A/Enter: select   B/Left: back   L/R, Q/E or Tab: page   Esc: close"));
+}
+
+/* The page in the plain look (SSBU_MENU_LOOK=plain): a dark box, the pages as tabs across its top. */
+static void page_draw_plain(float w, float h, float s)
+{
     const unsigned WHITE = OVL_RGBA(240, 240, 245, 255), GREY = OVL_RGBA(150, 155, 170, 255), DIM = OVL_RGBA(110, 115, 130, 255),
                    AMBER = OVL_RGBA(245, 190, 90, 255), ACCENT = OVL_RGBA(225, 60, 60, 255);
     ovl_rect(0, 0, w, h, OVL_RGBA(0, 0, 0, 150));
     float px = w * 0.06f, py = h * 0.06f, pw = w * 0.88f, ph = h * 0.88f;
     box(px, py, pw, ph, s);
     ovl_text(px + 32 * s, py + 22 * s, 44 * s, WHITE, page == P_PICKS ? picks_title : ui_text("Settings"));
-    char banner[600] = "";
-    char status[512];
-    net_status(status, sizeof status);
-    if (strstr(status, "Room:"))
-        snprintf(banner, sizeof banner, ui_text("You are in a netplay room: the game keeps running while this menu is open."));
-    else if (!strncmp(status, "Netplay: not signed in", 22))
-        ; /* (nobody tried to join: said at the press of Online, menu_lobby_refused, and on Online > Now) */
-    else if (!strncmp(status, "Netplay: ", 9) && strchr(status, '\n'))
-    { /* (refused, with what differs: its first line) */
-        const char *nl = strchr(status, '\n') + 1;
-        snprintf(banner, sizeof banner, ui_text("Can't join: %.*s (Online > Now)"), (int)strcspn(nl, "\n"), nl);
-    }
-    else if (restart_pending)
-        snprintf(banner, sizeof banner, ui_text("Some changes take effect when the game starts again: Game > Restart the game."));
-    char t[480];
+    char banner[600], t[480];
+    int in_room = banner_text(banner, sizeof banner);
     int have_toast = toast_now(t, sizeof t);
     if (have_toast)
         ovl_text(px + 300 * s, py + 34 * s, 24 * s, WHITE, t); /* (a message, in the menu: here) */
     else if (banner[0])
-        ovl_text(px + 300 * s, py + 34 * s, 24 * s, strstr(status, "Room:") ? ACCENT : AMBER, banner);
+        ovl_text(px + 300 * s, py + 34 * s, 24 * s, in_room ? ACCENT : AMBER, banner);
     { /* a legend in the top right corner: what the amber square on a row means (left out when a message would run into it) */
         const char *key = ui_text("Takes effect on next start");
         float ls = 22 * s, lw = text_w(key, ls), sq = 14 * s, lx0 = px + pw - 32 * s - lw - sq - 10 * s;
@@ -5383,46 +5951,7 @@ void menu_draw(float w, float h)
     foot_button(restart_x, fb_y, fb_w, fb_h, s, HIT_RESTART, at_foot() && foot == 1, "Restart game");
     foot_button(quit_x, fb_y, fb_w, fb_h, s, HIT_QUIT, at_foot() && foot == 2, "Quit game");
     float avail = help_y - 16 * s - ry;
-    /* (how many rows fit from row a: a section's name is slimmer than a row) */
-#define FIT_FROM(a, out)                                                      do                                                                        {                                                                             float used_ = 0;                                                          (out) = 0;                                                                for (int q_ = (a); q_ < nrows; q_++)                                      {                                                                             used_ += rows[q_].id == R_HEADER ? (q_ == 0 ? rh * 1.1f : rh * 1.7f) : rh;                       if (used_ > avail + 0.01f)                                                    break;                                                                (out)++;                                                              }                                                                     } while (0)
-    int fit;
-    int *t0 = &top[page];
-    if (*t0 < 0 || *t0 >= (nrows ? nrows : 1))
-        *t0 = 0;
-    FIT_FROM(*t0, fit);
-    if (fit < 1)
-        fit = 1;
-    if (wheel_free_page == page && wheel_free_sel != sel[page])
-        wheel_free_page = -1; /* (the cursor moved: the view follows it again) */
-    int free_view = wheel_free_page == page && wheel_free_sel == sel[page]; /* the wheel scrolled; the cursor has not moved since */
-    if (!free_view && sel[page] < *t0)
-        *t0 = sel[page];
-    while (!free_view && sel[page] >= *t0 + fit && *t0 < nrows - 1)
-    {
-        (*t0)++;
-        FIT_FROM(*t0, fit);
-        if (fit < 1)
-            fit = 1;
-    }
-    while (*t0 > 0)
-    { /* not further down than the last row at the bottom of the view */
-        int f2;
-        FIT_FROM(*t0 - 1, f2);
-        if (*t0 - 1 + f2 < nrows)
-            break;
-        (*t0)--;
-    }
-    FIT_FROM(*t0, fit);
-    if (fit < 1)
-        fit = 1;
-    view_fit = fit;
-    { /* the cursor cannot go onto a row that cannot be chosen: when only such rows are above the view, show the top of the page */
-        int above = 0;
-        for (int k = 0; k < *t0; k++)
-            above |= rows[k].kind != K_INFO;
-        if (!free_view && !above && sel[page] < fit)
-            *t0 = 0;
-    }
+    int fit = view_rows(avail, rh), *t0 = &top[page];
     float vx = rx + rw * 0.40f, ycur = ry;
     for (int i = *t0; i < nrows && i < *t0 + fit; i++)
     {
@@ -5454,9 +5983,9 @@ void menu_draw(float w, float h)
         ovl_text(lx, y, size, !pick ? DIM : WHITE, r->label);
         char v[480];
         if (r->kind == K_CHOICE && on)
-            snprintf(v, sizeof v, "< %s >", (r->kind == K_TEXT || r->id == R_NET_NAME || r->id == R_NET_STATUS || r->id == R_MOD_CODE ? r->value : ui_text(r->value)));
+            snprintf(v, sizeof v, "< %s >", row_value(r));
         else
-            snprintf(v, sizeof v, "%s", (r->kind == K_TEXT || r->id == R_NET_NAME || r->id == R_NET_STATUS || r->id == R_MOD_CODE ? r->value : ui_text(r->value)));
+            snprintf(v, sizeof v, "%s", row_value(r));
         /* the right edge: a note in words; otherwise nothing for "now" (most rows) and a small amber square for "next start"
          * (the help line says so in words) */
         const char *tag = r->note[0] ? r->note : "";
@@ -5492,30 +6021,25 @@ void menu_draw(float w, float h)
     }
     /* the selected row's help, and the keys */
     ovl_rect(px + 20 * s, help_y - 8 * s, pw - 40 * s, 2 * s, OVL_RGBA(60, 66, 90, 255));
-    const char *help = at_foot() ? (foot == 1 ? "Starts the game again (for the settings with an amber square). A match in progress is lost."
-                                               : "Closes the game. A match in progress is lost.")
-                       : sel[page] < nrows ? rows[sel[page]].help : NULL;
+    char full[1700];
+    const char *help = help_text(full, sizeof full);
     if (help)
     {
-        char wrapped[1800], full[1700];
-        if (!at_foot() && sel[page] < nrows && rows[sel[page]].when == W_RESTART && !rows[sel[page]].note[0])
-        { /* (the amber square at the row's right edge, in words) */
-            snprintf(full, sizeof full, "%s %s", help, ui_text("Takes effect when the game starts again."));
-            help = full;
-        }
+        char wrapped[1800];
         wrap(help, (int)((pw - 80 * s) / (13 * s)), wrapped, sizeof wrapped);
         ovl_text(px + 36 * s, help_y + 4 * s, 26 * s, OVL_RGBA(200, 210, 230, 255), wrapped);
     }
-    ovl_text(px + 36 * s, py + ph - 44 * s, 22 * s, DIM, ui_text(
-             page == P_REMAP    ? "Up/Down: choose   A/Enter: press a new control   Y/Delete: default   B/Backspace: back   Esc: close"
-             : page == P_KEYS   ? "Up/Down: choose   A/Enter: press a new key   Y/Delete: default   B/Backspace: back   Esc: close"
-             : page == P_INPUTS ? "The numbers update live   B/Backspace: back   Esc: close"
-             : page == P_PICKS && picks_live ? "Up/Down: choose   Left/Right, A/Enter: switch   A on Done: use   B/Esc: back"
-             : page == P_PICKS  ? "Up/Down: choose   Left/Right, A/Enter: switch   A on Play!: start   B/Esc: back"
-             : page == P_ASSIGN ? "A on a controller: its player (not on Back)   B/Backspace or A on Back: done   Esc: close"
-             : page == P_STICKS || page == P_RUMBLE || page == P_CUSTOM || page == P_CTRLS ? "Up/Down: choose   Left/Right: change   A/Enter: select   B/Backspace: back   Esc: close"
-                                : "Up/Down: choose   Left/Right: change   A/Enter: select   L/R, Q/E or Tab: page   B/Esc: close"));
-    /* on top: a question, the text being typed, or a control being waited for */
+    ovl_text(px + 36 * s, py + ph - 44 * s, 22 * s, DIM, ui_text(page_keys()));
+
+}
+
+/* On top of the page: a question, the text being typed, or a control being waited for. */
+static void asked_draw(float w, float h, float s)
+{
+    const int plain = look_plain();
+    const unsigned WHITE = plain ? OVL_RGBA(240, 240, 245, 255) : M_TEXT, GREY = plain ? OVL_RGBA(150, 155, 170, 255) : M_SOFT,
+                   DIM = plain ? OVL_RGBA(110, 115, 130, 255) : M_SOFT, AMBER = plain ? OVL_RGBA(245, 190, 90, 255) : M_DEEP;
+    float (*const text)(float, float, float, unsigned, const char *) = plain ? ovl_text : ovl_text_flat; /* (dark letters on the bright box go without a shadow) */
     if (confirm)
     {
         float bw = 820 * s;
@@ -5542,8 +6066,8 @@ void menu_draw(float w, float h)
             lines2 += *c == '\n';
         float extra = (float)(lines2 - 1) * 30 * s, bh = 200 * s + extra, bx = (w - bw) / 2, by = (h - bh) / 2;
         modal_box(w, h, bx, by, bw, bh, s);
-        ovl_text(bx + 36 * s, by + 34 * s, 34 * s, WHITE, ui_text(q));
-        ovl_text(bx + 36 * s, by + 84 * s, 26 * s, GREY, wrapped2);
+        text(bx + 36 * s, by + 34 * s, 34 * s, WHITE, ui_text(q));
+        text(bx + 36 * s, by + 84 * s, 26 * s, GREY, wrapped2);
         mouse_button(bx + 24 * s, by + 128 * s + extra, text_w("A / Enter: yes", 26 * s) + 24 * s, 50 * s, 26 * s, s, HIT_YES, AMBER, "A / Enter: yes");
         mouse_button(bx + 300 * s, by + 128 * s + extra, text_w("B / Esc: no", 26 * s) + 24 * s, 50 * s, 26 * s, s, HIT_NO, AMBER, "B / Esc: no");
     }
@@ -5553,7 +6077,7 @@ void menu_draw(float w, float h)
         int reach = pad && pad->cal_phase == PAD_CAL_REACH, done = pad ? cal_done(pad) : 0;
         float bw = 900 * s, bh = 520 * s, bx = (w - bw) / 2, by = (h - bh) / 2;
         modal_box(w, h, bx, by, bw, bh, s);
-        ovl_text(bx + 36 * s, by + 34 * s, 34 * s, WHITE, ui_text(reach ? "Roll both sticks around their edge" : "Let go of both sticks"));
+        text(bx + 36 * s, by + 34 * s, 34 * s, WHITE, ui_text(reach ? "Roll both sticks around their edge" : "Let go of both sticks"));
         for (int k = 0; k < 2 && pad; k++)
         {
             float cx = bx + bw * (k ? 0.72f : 0.28f), cy = by + 240 * s, r = 120 * s;
@@ -5574,13 +6098,16 @@ void menu_draw(float w, float h)
     {
         float bw = 900 * s, bh = 600 * s, bx = (w - bw) / 2, by = (h - bh) / 2, cs = 56 * s;
         modal_box(w, h, bx, by, bw, bh, s);
-        ovl_text(bx + 36 * s, by + 28 * s, 30 * s, GREY, editing == R_OSK ? osk_title : ui_text(editing == R_NET_NAME ? "Your name"
+        text(bx + 36 * s, by + 28 * s, 30 * s, plain ? GREY : M_DEEP, editing == R_OSK ? osk_title : ui_text(editing == R_NET_NAME ? "Your name"
                                                                                     : editing == R_NET_CODE   ? (net.mode == NET_HOST ? "Room name" : "Lobby code")
                                                                                                               : "Server (host:port)"));
         char t[80];
         snprintf(t, sizeof t, "%s_", edit_buf);
-        ovl_rect(bx + 30 * s, by + 72 * s, bw - 60 * s, 56 * s, OVL_RGBA(16, 18, 26, 255));
-        ovl_text(bx + 44 * s, by + 82 * s, 34 * s, WHITE, t);
+        if (plain)
+            ovl_rect(bx + 30 * s, by + 72 * s, bw - 60 * s, 56 * s, OVL_RGBA(16, 18, 26, 255));
+        else
+            edged(bx + 30 * s, by + 72 * s, bw - 60 * s, 56 * s, 3 * s, M_WHITE);
+        text(bx + 44 * s, by + 82 * s, 34 * s, WHITE, t);
         float gx = bx + (bw - GRID_COLS * cs) / 2, gy = by + 160 * s;
         for (int r = 0; r < GRID_ROWS; r++)
             for (int c = 0; c < grid_cols(r); c++)
@@ -5599,10 +6126,10 @@ void menu_draw(float w, float h)
                 }
                 int on = r == grid_r && c == grid_c;
                 hit_add(cx, gy + r * cs, cw + 6 * s, cs, HIT_GRID, r, c);
-                ovl_rect(cx, gy + r * cs, cw, cs - 6 * s, on ? OVL_RGBA(225, 60, 60, 255) : OVL_RGBA(40, 45, 62, 255));
-                ovl_text(cx + (cw - text_w(cell, 30 * s)) / 2, gy + r * cs + 10 * s, 30 * s, WHITE, cell);
+                ovl_rect(cx, gy + r * cs, cw, cs - 6 * s, on ? (plain ? OVL_RGBA(225, 60, 60, 255) : M_PURPLE) : plain ? OVL_RGBA(40, 45, 62, 255) : M_FIELD);
+                text(cx + (cw - text_w(cell, 30 * s)) / 2, gy + r * cs + 10 * s, 30 * s, on ? M_WHITE : WHITE, cell);
             }
-        ovl_text(bx + 36 * s, by + bh - 52 * s, 22 * s, DIM, ui_text("Type, then Enter (Esc: cancel). Pad: A types, B deletes, + done, L cancels."));
+        text(bx + 36 * s, by + bh - 52 * s, 22 * s, DIM, ui_text("Type, then Enter (Esc: cancel). Pad: A types, B deletes, + done, L cancels."));
     }
     else if (capture_key >= 0)
     {
@@ -5611,11 +6138,11 @@ void menu_draw(float w, float h)
         modal_box(w, h, bx, by, bw, bh, s);
         char t[480];
         snprintf(t, sizeof t, ui_text("Press the key for %s"), pad_key_label(capture_key));
-        ovl_text(bx + 36 * s, by + 34 * s, 34 * s, WHITE, t);
-        ovl_text(bx + 36 * s, by + 84 * s, 26 * s, GREY, ui_text(KEYS));
+        text(bx + 36 * s, by + 34 * s, 34 * s, WHITE, t);
+        text(bx + 36 * s, by + 84 * s, 26 * s, GREY, ui_text(KEYS));
         ULONGLONG now = GetTickCount64();
         snprintf(t, sizeof t, ui_text("Esc: cancel   (%d s)"), capture_until > now ? (int)((capture_until - now + 999) / 1000) : 0);
-        ovl_text(bx + 36 * s, by + 140 * s, 26 * s, AMBER, t);
+        text(bx + 36 * s, by + 140 * s, 26 * s, AMBER, t);
     }
     else if (capture_button >= 0)
     {
@@ -5624,12 +6151,12 @@ void menu_draw(float w, float h)
         char t[480];
         PadInfo *pad = pad_slot >= 0 ? &pads[pad_slot] : NULL;
         snprintf(t, sizeof t, ui_text("Press the control for %s"), pad_button_name(capture_button));
-        ovl_text(bx + 36 * s, by + 34 * s, 34 * s, WHITE, t);
+        text(bx + 36 * s, by + 34 * s, 34 * s, WHITE, t);
         snprintf(t, sizeof t, "on %.60s", pad ? pad->name : "the controller");
-        ovl_text(bx + 36 * s, by + 84 * s, 26 * s, GREY, t);
+        text(bx + 36 * s, by + 84 * s, 26 * s, GREY, t);
         ULONGLONG now = GetTickCount64();
         snprintf(t, sizeof t, ui_text("Esc: cancel   (%d s)"), capture_until > now ? (int)((capture_until - now + 999) / 1000) : 0);
-        ovl_text(bx + 36 * s, by + 140 * s, 26 * s, AMBER, t);
+        text(bx + 36 * s, by + 140 * s, 26 * s, AMBER, t);
     }
 }
 

@@ -22,6 +22,11 @@
  *                  lines "row ID KIND|LABEL|VALUE|NOTE|HELP"
  *                  (a HELP of several lines on one, " / " between them)
  *   draw           the menu drawn at 1920 x 1080: "draw N", then N lines, the text drawn
+ *   where          a frame, then "where PAGES ADJUSTING" (PAGES: 1 the cursor is on the pages' names; ADJUSTING: 1 a
+ *                  row's value was chosen with A, so Left / Right change it)
+ *   picture FILE [W H]  a frame, then the menu drawn at W x H (1920 x 1080) into FILE, a line a shape or text
+ *                  ("R x y w h colour", "Q"/"S" (soft) and 8 corner numbers, "T x y size colour text", "F" the same without its shadow): "picture N"
+ *   cost N         N frames of the menu (input and drawing; the overlay's calls are counted and dropped) timed: "cost NANOSECONDS_A_FRAME"
  *   mouse X Y [W H] the pointer moved to X, Y in a window of W x H (1920 x 1080), after a draw, then a frame: "ok"
  *   click L|R      a button pressed, after a draw, then a frame: "ok"
  *   wheel U|D      a wheel notch, then a frame: "ok"
@@ -184,9 +189,29 @@ void display_set_window_height(int height) { (void)height; }
 int gfx_renderer(void) { return RENDERER_D3D11; }
 int audio_master_volume(void) { return 100; }                 /* (ipc_audio.c: the master volume) */
 void audio_set_master_volume(int percent) { (void)percent; }
-/* (hle_mod_switch.c: no mods here) */
-int mods_switch_list(ModSwitch *out, int max, int *code) { (void)out; (void)max; *code = -1; return 0; }
-int mods_switch_set(const char *name, int on) { (void)name; (void)on; return 0; }
+/* (hle_mod_switch.c: no mods here, or with LOBBYMENUTEST_MODS=<n> n made-up mods, every third one off; a switch turned stays turned) */
+static int fake_mod_on[40], fake_mods = -1;
+int mods_switch_list(ModSwitch *out, int max, int *code) {
+    static const char *const TITLES[] = {"Made-up stage pack", "Another costume", "Longer names of a mod that somebody made up", "Menu music"};
+    if (fake_mods < 0) {
+        const char *e = getenv("LOBBYMENUTEST_MODS");
+        fake_mods = e ? atoi(e) : 0;
+        if (fake_mods > 40) fake_mods = 40;
+        for (int i = 0; i < fake_mods; i++) fake_mod_on[i] = i % 3 != 2;
+    }
+    *code = -1;
+    for (int i = 0; i < fake_mods && i < max; i++) {
+        snprintf(out[i].name, sizeof out[i].name, "made-up-%d", i + 1);
+        snprintf(out[i].title, sizeof out[i].title, "%s %d", TITLES[i % 4], i + 1);
+        out[i].on = fake_mod_on[i];
+    }
+    return fake_mods < max ? fake_mods : max;
+}
+int mods_switch_set(const char *name, int on) {
+    int i = 0;
+    if (sscanf(name, "made-up-%d", &i) == 1 && i >= 1 && i <= fake_mods) { fake_mod_on[i - 1] = on; return 1; }
+    return 0;
+}
 int mods_switch_state(char *msg, size_t n) { if (msg && n) msg[0] = 0; return MODS_SWITCH_IDLE; }
 int mods_running_count(void) { return 0; }
 int rt_code_patches_on(void) { return 0; }
@@ -276,10 +301,12 @@ int ldn_in_network(u32 ip) { (void)ip; return 0; }
 void ldn_listing(u32 seq, u32 owner, const u8 *info) { (void)seq; (void)owner; (void)info; }
 void ldn_list_end(u32 seq) { (void)seq; }
 
-/* The overlay: the text the menu draws, kept while "draw" asks for it. */
-static char drawn[64][700];
+/* The overlay: the text the menu draws, kept while "draw" asks for it; and, while "picture" asks, every shape and
+ * line of text with its place, size and colour, a line each in the file it names (tools/dev/menu_pictures.py paints them). */
+static char drawn[128][700];
 static int ndrawn, drawing;
-static FILE *shapes;
+static FILE *shapes, *picture;
+static int npicture;
 static struct { unsigned dark, alpha; float rise; } faded;   /* (fade: what the frame drew) */
 static unsigned char (*canvas)[3];                             /* (shot) */
 enum { CANVAS_W = 960, CANVAS_H = 540 };
@@ -296,8 +323,9 @@ void ovl_rect(float x, float y, float w, float h, unsigned color) {
         for (int j = (int)y; j < (int)(y + h); j++) for (int i = (int)x; i < (int)(x + w); i++) put_pixel(i, j, c, 0);
     }
     if (shapes) fprintf(shapes, "R %.1f %.1f %.1f %.1f %08x\n", x, y, w, h, color);
+    if (picture) { fprintf(picture, "R %.3f %.3f %.3f %.3f %08x\n", x, y, w, h, color); npicture++; }
 }
-float ovl_text(float x, float y, float size, unsigned color, const char *s) {
+static float picture_text(char kind, float x, float y, float size, unsigned color, const char *s) {
     if (shapes) {   /* (its lines one by one; the return is the y below the last, as gpu_overlay.c's) */
         for (;; s++) {
             size_t n = strcspn(s, "\n");
@@ -308,10 +336,24 @@ float ovl_text(float x, float y, float size, unsigned color, const char *s) {
         }
     }
     if (drawing && ndrawn < (int)(sizeof drawn / sizeof *drawn)) snprintf(drawn[ndrawn++], sizeof drawn[0], "%s", s);
+    if (picture) {   /* (the text last on its line: '\n' and '\\' escaped) */
+        fprintf(picture, "%c %.3f %.3f %.3f %08x ", kind, x, y, size, color);
+        for (const char *c = s; *c; c++) { if (*c == '\n') fputs("\\n", picture); else if (*c == '\\') fputs("\\\\", picture); else fputc(*c, picture); }
+        fputc('\n', picture);
+        npicture++;
+    }
+    for (const char *c = s; *c; c++) if (*c == '\n') y += size;   /* (gpu_overlay.c's: the y below the text) */
     return y + size;
 }
-void ovl_quad(const float p[8], unsigned color) { (void)p; (void)color; }
-void ovl_quad_soft(const float p[8], unsigned color) { (void)p; (void)color; }
+float ovl_text(float x, float y, float size, unsigned color, const char *s) { return picture_text('T', x, y, size, color, s); }
+float ovl_text_flat(float x, float y, float size, unsigned color, const char *s) { return picture_text('F', x, y, size, color, s); }
+static void picture_quad(char kind, const float p[8], unsigned color) {
+    if (!picture) return;
+    fprintf(picture, "%c %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %08x\n", kind, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], color);
+    npicture++;
+}
+void ovl_quad(const float p[8], unsigned color) { picture_quad('Q', p, color); }
+void ovl_quad_soft(const float p[8], unsigned color) { picture_quad('S', p, color); }
 void ovl_image(const unsigned char *rgba, unsigned w, unsigned h, unsigned version, float sx, float sy, float sw, float sh, float x, float y,
                float dw, float dh) {
     (void)rgba; (void)w; (void)h; (void)version; (void)sx; (void)sy; (void)sw; (void)sh; (void)x; (void)y; (void)dw; (void)dh;
@@ -410,6 +452,18 @@ static void cmd_draw(void) {
         one_line(drawn[i], t, sizeof t);
         say("%s", t);
     }
+}
+
+static void cmd_picture(const char *line) {
+    char file[400];
+    int w = 1920, h = 1080;
+    if (sscanf(line, "picture %399s %d %d", file, &w, &h) < 1 || !(picture = fopen(file, "w"))) { say("error"); return; }
+    frame();
+    npicture = 0;
+    menu_draw((float)w, (float)h);
+    fclose(picture);
+    picture = NULL;
+    say("picture %d", npicture);
 }
 
 static void cmd_toast(void) {
@@ -546,6 +600,15 @@ int main(int argc, char **argv) {
         } else if (!strcmp(what, "frame") && sscanf(line, "frame %lf", &secs) == 1) { frames(secs); say("ok"); }
         else if (!strcmp(what, "rows")) cmd_rows();
         else if (!strcmp(what, "draw")) cmd_draw();
+        else if (!strcmp(what, "picture")) cmd_picture(line);
+        else if (!strcmp(what, "cost")) {
+            int n = 100000;
+            sscanf(line, "cost %d", &n);
+            u64 t0 = rt_now_ns();
+            for (int i = 0; i < n; i++) { frame(); menu_draw(1920, 1080); }
+            say("cost %.1f", (double)(rt_now_ns() - t0) / n);
+        }
+        else if (!strcmp(what, "where")) { frame(); say("where %d %d", on_pages, adjusting != 0); }
         else if (!strcmp(what, "toast")) cmd_toast();
         else if (!strcmp(line, "wait off")) { int c = menu_shader_wait(NULL); frame(); say("wait %d %d", c, menu_blocks_input()); }
         else if (sscanf(line, "home %d", &n) == 1) {   /* pad 1's Home button held (1) or let go (0) */
