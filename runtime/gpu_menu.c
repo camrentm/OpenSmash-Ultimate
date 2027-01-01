@@ -5201,6 +5201,8 @@ void menu_draw(float w, float h)
     net_status(status, sizeof status);
     if (strstr(status, "Room:"))
         snprintf(banner, sizeof banner, ui_text("You are in a netplay room: the game keeps running while this menu is open."));
+    else if (!strncmp(status, "Netplay: not signed in", 22))
+        ; /* (nobody tried to join: said at the press of Online, menu_lobby_refused, and on Online > Now) */
     else if (!strncmp(status, "Netplay: ", 9) && strchr(status, '\n'))
     { /* (refused, with what differs: its first line) */
         const char *nl = strchr(status, '\n') + 1;
