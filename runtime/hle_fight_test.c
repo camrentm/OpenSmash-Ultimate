@@ -168,10 +168,25 @@ static void data_flag(int on) {
     }
     if (was && (!on || left)) { was = 0; perf_fight_flag(0, 0, ~0u); }
 }
+/* (gpu_menu.c, SSBU_PAGES_PAUSE=1: the 3-2-1 is in the fight's scene, what comes after a fight is not) Whether the scene now
+ * is the one the last fight had: 1 or 0, and -1 before any fight or where the scene cannot be read. Looked at four times a
+ * second on the game's thread and kept here, as the flag is. That all matches have one scene is what stale_look saw; that the
+ * results screen has another is a guess. */
+static volatile LONG fight_scene_now = -1;
+int game_fight_scene(void) { return (int)fight_scene_now; }
+static void scene_look(int fighting) {
+    static u32 frame;
+    static u64 scene[2];
+    u64 now[2];
+    if (++frame % 15 || !scene_name(now)) return;
+    if (fighting) { scene[0] = now[0]; scene[1] = now[1]; }
+    if (scene[0]) InterlockedExchange(&fight_scene_now, now[0] == scene[0] && now[1] == scene[1]);
+}
 static void fight_flag_hook(Cpu *c, const u64 args[8], void *unused) {
     (void)c; (void)args; (void)unused;
     LONG on = ready_go(), was = InterlockedExchange(&fight_flag, on);
     stale_look((int)on);
+    scene_look(on && !flag_stale);
     data_flag(on && !flag_stale);   /* (a pre-release's fight by fight, over too once its scene has been left; fight_flag, which the rest of the runtime reads, is the game's own) */
     /* (only a ready-go that stays cleared ends the fight: one cleared on a predicted frame, or by a "GAME!" a rollback
      * undoes, is set again at the next frame end and takes the end back) */

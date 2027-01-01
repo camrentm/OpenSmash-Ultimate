@@ -1150,11 +1150,26 @@ static int vblank_tick(int mult) {
      * or locked one, measured on a hidden desktop at 240 Hz: the loop below then ended by the times alone, half a refresh early
      * by its rounding, 3.5 refreshes a tick, and the game ran at 68.6 frames a second, logic and all). Three in a row cannot be
      * real ones, which are a whole refresh apart. The clock paces the frames then, and the refreshes are tried again every two
-     * seconds. */
+     * seconds: one wait a tick, still paced by the clock, and only three real ones in a row bring display pacing back. (The
+     * first try went straight back to it after the two seconds, took the one wait of a first tick for a refresh, and so
+     * alternated every two seconds with a short frame each time: 60.5 frames a second, measured.) */
     static LONGLONG absent_until;
-    static int absent_told;
-    if (absent_until && t0.QuadPart < absent_until) { last = 0; InterlockedExchange(&vblank_hz, 0); return 0; }
-    absent_until = 0;
+    static int absent_told, absent_real;
+    if (absent_until) {
+        if (t0.QuadPart >= absent_until) {
+            int real = SUCCEEDED(IDXGIOutput_WaitForVBlank(output));
+            QueryPerformanceCounter(&t1);
+            real = real && t1.QuadPart - t0.QuadPart >= period / 8;
+            absent_real = real ? absent_real + 1 : 0;
+            if (!real) absent_until = t1.QuadPart + 2 * freq.QuadPart;
+        }
+        if (absent_real < 3) { last = 0; InterlockedExchange(&vblank_hz, 0); return 0; }
+        absent_until = 0;
+        absent_real = absent_told = 0;
+        last = 0;
+        fprintf(stderr, "[display] the monitor's refreshes are back: display pacing\n");
+        QueryPerformanceCounter(&t0);
+    }
     int at_once = 0;
     LARGE_INTEGER before = t0;
     for (;;) {
@@ -1166,6 +1181,7 @@ static int vblank_tick(int mult) {
             if (!absent_told) fprintf(stderr, "[display] the monitor's refreshes are not arriving (the desktop is not shown?): clock pacing until they do\n");
             absent_told = 1;
             absent_until = t1.QuadPart + 2 * freq.QuadPart;
+            absent_real = 0;
             last = 0;
             InterlockedExchange(&vblank_hz, 0);
             return 0;
@@ -1178,7 +1194,6 @@ static int vblank_tick(int mult) {
      * whose vblanks do not match its rate: clock pacing from then on, below) */
     over_budget = over ? over_budget + 1 : 0;
     if (over_budget >= 3) failed = 1;
-    if (absent_told && !failed) { absent_told = 0; fprintf(stderr, "[display] the monitor's refreshes are back: display pacing\n"); }
     QueryPerformanceCounter(&t1);
     last = t1.QuadPart;
     /* (a wait that took too long - a stall, not a monitor that cannot be waited for - goes to clock pacing as before, without

@@ -105,6 +105,7 @@ void menu_toast_for(const char *text, unsigned ms) { toast_for(text, ms); }   /*
 
 int game_fight_on(void);      /* (hle_fight_test.c) */
 int game_fight_stale(void);
+int game_fight_scene(void);  /* (1: the scene is the last fight's, 0: another, -1: not known) */
 int menu_too_old(void)
 {
     char why[300], t[480];
@@ -717,18 +718,12 @@ static int fight_paused(void)
     if (!watch)
         return 0;
     /* The fighters are there and run before the fight flag is set: the 3-2-1, which is the match already and keeps the light
-     * menu. After a fight they run on without the flag as well, and that is no countdown. (A guess: that they do so on the
-     * results screen was not measured; if not, nothing changes there.) */
-    static int was_on, over;
+     * menu. They run on the results screen too (measured: the light menu came there), which is another scene than the fight's,
+     * so after the first fight only the fight's own scene counts (hle_fight_test.c game_fight_scene). */
     const int on = game_fight_on();
     const u64 line = line_at, now = rt_now_ns();
     const int runs = line && now - line < 500000000ull;
-    if (was_on && !on)
-        over = 1;
-    else if (!runs)
-        over = 0;
-    was_on = on;
-    fight_starting = runs && !on && !over;
+    fight_starting = runs && !on && game_fight_scene() != 0;
     if (!on)
         pause_line_at = 0; /* (the next match has not run its line yet) */
     const u64 at = pause_line_at;

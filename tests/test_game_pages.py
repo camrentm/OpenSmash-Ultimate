@@ -385,7 +385,7 @@ class GamePages(unittest.TestCase):
 
     def test_the_countdown_keeps_the_light_menu(self):
         """SSBU_PAGES_PAUSE=1: the fighters run before the fight flag is set, in the 3-2-1, and the pages stay shut there as in the
-        match. After a fight they may run on without the flag, and that is no countdown."""
+        match. On the results screen they run too, in another scene than the fight's, and that is no countdown."""
         l, m = self.start(SSBU_PAGES_PAUSE='1')
 
         def menu():
@@ -402,8 +402,16 @@ class GamePages(unittest.TestCase):
         m.ask('line')
         m.ok('frame 0')
         m.ok('fight 0')
+        m.ok('scene 1')
         m.ask('line')
-        m.key('ESC')   # (after the fight)
+        m.key('ESC')   # (the fight's scene still: the next 3-2-1, or "GAME!")
+        self.assertEqual((self.pages(m)[0], menu()), (0, 1))
+        m.key('ESC')
+        self.assertEqual(menu(), 0)
+        m.ok('later 2')
+        m.ok('scene 0')
+        m.ask('line')
+        m.key('ESC')   # (the results screen: another scene)
         self.assertEqual((self.pages(m)[0], menu()), (1, 0))
         self.assertEqual(l.said()[-1][::3], (OPEN, 0))
 

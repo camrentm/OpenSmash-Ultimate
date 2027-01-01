@@ -515,6 +515,8 @@ int game_fight_on(void) { return fight; }      /* (hle_fight_test.c's, not linke
 static void (*line_hook)(Cpu *, const u64 *, void *);
 int frame_hook_add(int point, int order, FrameHookFn *before, FrameHookFn *after, void *ctx) { (void)order; (void)after; (void)ctx; if (point == FRAME_HOOK_LINE) line_hook = before; return 1; }
 int game_fight_stale(void) { return 0; }
+static int fight_scene = -1;
+int game_fight_scene(void) { return fight_scene; }
 
 int main(int argc, char **argv) {
     settings_args(argc, argv);   /* (--online: the lobby from online_server.txt, as Play SSBU.bat starts the game) */
@@ -567,6 +569,7 @@ int main(int argc, char **argv) {
             say("ok");
         }
         else if (!strcmp(what, "fight")) { fight = atoi(line + 5); say("ok"); }
+        else if (!strcmp(what, "scene")) { fight_scene = atoi(line + 5); say("ok"); }   /* (game_fight_scene: 1, 0 or -1) */
         else if (!strcmp(what, "hid")) { unsigned long long b = strtoull(line + 4, NULL, 16); menu_pause_combo(0, &b); say("hid %llx", b); }
         else if (!strcmp(line, "line")) { if (line_hook) line_hook(NULL, NULL, NULL); say("ok %d", line_hook != NULL); }
         else if (!strcmp(what, "later") && sscanf(line, "later %lf", &secs) == 1) { clock_ahead += (u64)(secs * 1e9); say("ok"); }
