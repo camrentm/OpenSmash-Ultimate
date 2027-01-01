@@ -168,10 +168,10 @@ static void data_flag(int on) {
     }
     if (was && (!on || left)) { was = 0; perf_fight_flag(0, 0, ~0u); }
 }
-/* (gpu_menu.c, SSBU_PAGES_PAUSE=1: the 3-2-1 is in the fight's scene, what comes after a fight is not) Whether the scene now
+/* (gpu_menu.c: a fight that ended is forgotten once its scene has been left) Whether the scene now
  * is the one the last fight had: 1 or 0, and -1 before any fight or where the scene cannot be read. Looked at four times a
- * second on the game's thread and kept here, as the flag is. That all matches have one scene is what stale_look saw; that the
- * results screen has another is a guess. */
+ * second on the game's thread and kept here, as the flag is. All matches have one scene, and it stays from the versus
+ * picture to the end of the results screen (measured); the selects between two matches are others. */
 static volatile LONG fight_scene_now = -1;
 int game_fight_scene(void) { return (int)fight_scene_now; }
 static void scene_look(int fighting) {

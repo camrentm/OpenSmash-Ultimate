@@ -692,13 +692,14 @@ static void live_look(int take)
 }
 
 int net_match_now(void);      /* (host.c: an online match set up or under way) */
-/* SSBU_PAGES_PAUSE=1, a trial: a match that is paused, so that the launcher's pages may open over it. The fighters' frame line
- * stops in the game's own pause and its fight flag stays on. Paused is: the line ran in this fight and has not run for half a
- * second. Without the switch the line is not watched for this, so a running match pays nothing. */
+/* A match that is paused, so that the launcher's pages may open over it (SSBU_PAGES_PAUSE=0: not, as before). The fighters'
+ * frame line stops in the game's own pause and its fight flag stays on. Paused is: the line ran in this fight and has not run
+ * for half a second. With the switch at 0 the line is not watched. */
 static volatile u64 pause_line_at, pause_seen_at; /* (seen: when the match was last known paused) */
 static volatile LONG pause_own;                  /* (paused now, and no room's) */
 static volatile u64 line_at;                     /* (the line's last run, in a fight or not) */
 static int fight_starting;                       /* (fight_paused: the 3-2-1) */
+static volatile u64 pause_again_until;           /* (menu_pause_combo is pausing a match again: the held pair waits for it until then) */
 static void pause_line(Cpu *c, const u64 args[8], void *unused)
 {
     (void)c, (void)args, (void)unused;
@@ -713,17 +714,25 @@ static int fight_paused(void)
     if (watch < 0)
     {
         const char *e = getenv("SSBU_PAGES_PAUSE");
-        watch = e && *e == '1' && frame_hook_add(FRAME_HOOK_LINE, 400, pause_line, NULL, NULL);
+        watch = !(e && *e == '0') && frame_hook_add(FRAME_HOOK_LINE, 400, pause_line, NULL, NULL);
     }
     if (!watch)
         return 0;
     /* The fighters are there and run before the fight flag is set: the 3-2-1, which is the match already and keeps the light
-     * menu. They run on the results screen too (measured: the light menu came there), which is another scene than the fight's,
-     * so after the first fight only the fight's own scene counts (hle_fight_test.c game_fight_scene). */
-    const int on = game_fight_on();
+     * menu. They run on after the fight too, to the end of the results screen, in the same scene (measured: its name does not
+     * change from the versus picture to the results). So a fight that has ended is remembered until that scene has been left,
+     * which the selects between two matches do, and what runs meanwhile is no countdown. A scene that cannot be read forgets
+     * it at once: the light menu then, as in the 3-2-1. */
+    static int was_on, over;
+    const int on = game_fight_on(), scene = game_fight_scene();
     const u64 line = line_at, now = rt_now_ns();
     const int runs = line && now - line < 500000000ull;
-    fight_starting = runs && !on && game_fight_scene() != 0;
+    if (was_on && !on)
+        over = 1;
+    if (scene <= 0 || on)
+        over = 0;
+    was_on = on;
+    fight_starting = runs && !on && !over;
     if (!on)
         pause_line_at = 0; /* (the next match has not run its line yet) */
     const u64 at = pause_line_at;
@@ -736,11 +745,11 @@ static int fight_paused(void)
 /* (hle_hid.c, the game's thread, what the game is about to see of a pad) Minus and Plus held for a second open the pages, but Plus
  * is also the game's pause button: over a paused match the hold would resume it first. So while such a match is paused and Minus
  * is down, the game is not shown Plus. Where Plus came a moment before Minus and has resumed the match already, the game is shown
- * it let go and pressed once more, which pauses again. Only with SSBU_PAGES_PAUSE=1, and never in a room. */
+ * it let go and pressed once more, which pauses again. Not with SSBU_PAGES_PAUSE=0, and never in a room. */
 void menu_pause_combo(u32 id, u64 *buttons)
 {
     enum { PLUS = 1 << 10, MINUS = 1 << 11 };
-    static int step;
+    static int step, tries;
     static u32 who;
     static u64 since;
     const int plus = (*buttons & PLUS) != 0, minus = (*buttons & MINUS) != 0;
@@ -751,10 +760,14 @@ void menu_pause_combo(u32 id, u64 *buttons)
     {
         if (!plus || !minus || !pause_seen_at)
             return;
+        tries = 0;
         if (pause_own)
             step = 3;
         else if (now - pause_seen_at < 400000000ull && game_fight_on() && !net_match_now())
-            step = 1; /* (resumed by this very press) */
+        {
+            step = tries = 1; /* (resumed by this very press) */
+            pause_again_until = now + 3000000000ull;
+        }
         else
             return;
         who = id;
@@ -769,16 +782,21 @@ void menu_pause_combo(u32 id, u64 *buttons)
     else if (step == 2)
     {
         if (now - since > 60000000ull)
-            step = 3;
+            step = 3, since = now;
     }
     else
     {
         *buttons &= ~(u64)PLUS;
+        /* (measured once: the press right after the resume did not pause. A guess at why: the game takes no pause for a
+         * moment after one ends. So it is pressed again while the match still runs, twice at most, and long enough after the
+         * last that a pause would have been seen.) */
+        if (tries && tries < 3 && plus && minus && !pause_own && now - since > 700000000ull)
+            step = 1, since = now, tries++;
         if (!plus)
-            step = 0;
+            step = 0, pause_again_until = 0;
     }
 }
-/* In and around a match the pages stay shut. With SSBU_PAGES_PAUSE=1 not in a paused one outside a room: nothing runs there that
+/* In and around a match the pages stay shut. Not in a paused one outside a room (SSBU_PAGES_PAUSE=0: there too): nothing runs there that
  * their painting could slow, and a room's match goes on under any menu. */
 static int match_near(void)
 {
@@ -3908,7 +3926,8 @@ int menu_frame(int *overlay, int f3)
     {
         if (!combo_since)
             combo_since = now;
-        if (now - combo_since >= 1000)
+        const u64 again = pause_again_until;
+        if (now - combo_since >= 1000 && !(again && rt_now_ns() < again && !pause_own)) /* (not while its match is being paused again) */
         {
             toggle = 1;
             combo_armed = 0;

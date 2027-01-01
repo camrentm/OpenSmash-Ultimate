@@ -45,7 +45,7 @@
  *   livepicks      the same page over a running game (menu_picks_open, live), two modes: "ok"; livedone: "livedone
  *                  OK ONS" once it is answered, "livedone -1" before
  *   match 0|1      an online match set up or under way (net_match_now), then a frame: "ok"
- *   line           the fighters' frame line runs once, for whoever watches it (SSBU_PAGES_PAUSE=1): "ok 1", "ok 0" nobody
+ *   line           the fighters' frame line runs once, for whoever watches it (not with SSBU_PAGES_PAUSE=0): "ok 1", "ok 0" nobody
  *   later SECS     the clock is that much further: "ok"
  *   hid HEX        what the game is shown of pad 1's buttons HEX (menu_pause_combo): "hid HEX"
  * With SSBU_PAGES set, the launcher's pages (runtime/gpu_pages.h) in place of the menu:
