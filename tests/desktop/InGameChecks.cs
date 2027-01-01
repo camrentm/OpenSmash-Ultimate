@@ -221,7 +221,7 @@ static class InGameChecks
         Open(22); p.S.OpenPlayMenu("vanilla"); Frame(); Key(27); Check(p.S.CurrentView == "play" && (string)p.Get("_playOpen") == "" && !asked.Contains("game:back"), "Vanilla goes back to the ways to play first", p.S.CurrentView + p.Get("_playOpen")); Key(27); Check(asked.Contains("game:back") && !hub, "and those to the game"); p.S.CloseInGame();
         // Esc afterwards: the page that was open, and back from it leads to the menu
         Open(23); p.S.CloseInGame(); Open(0); Check(p.S.CurrentView == "news", "Esc opens the page that was open last", p.S.CurrentView); Key(27); Check(p.S.CurrentView == "hub" && asked.Count == 0, "and back leads to the menu there", p.S.CurrentView); p.S.CloseInGame();
-        foreach (int by in new[] { 16, 29, 2, -1, int.MaxValue, int.MinValue }) { Open(0); p.S.Navigate("news"); p.S.CloseInGame(); Open(by); Check(p.S.CurrentView == "news", $"an opening of no known kind ({by}) is Esc's", p.S.CurrentView); p.S.CloseInGame(); }
+        foreach (int by in new[] { 16, 30, 2, -1, int.MaxValue, int.MinValue }) { Open(0); p.S.Navigate("news"); p.S.CloseInGame(); Open(by); Check(p.S.CurrentView == "news", $"an opening of no known kind ({by}) is Esc's", p.S.CurrentView); p.S.CloseInGame(); }
         p.S.GameRunning = false;
     }
 
@@ -564,6 +564,11 @@ static class InGameChecks
         Key(Enter); p.S.MouseInGame(.03, .5, 0); Frame(); p.S.MouseInGame(.03, .5, 1); p.S.MouseInGame(.03, .5, 2); Frame(); Check(p.Get("_openDropdownKey") is null && p["keyboard_player"] == "2", "a click beside an open list closes it", p["keyboard_player"]); asked.Clear();
         Key(Esc); Check(asked.SequenceEqual(["game:back"]), "Esc to the game", string.Join(",", asked)); p.S.CloseInGame();
         Open(9); To("page:keys"); Key(Enter); p.S.CloseInGame(); Check(!p.S.OnPadPage || p.S.InColumn, "closed from there it leaves Settings as it was"); Open(9); Check(Page() == "Options/Controls" && !p.S.OnPadPage, "and opens on its rows the next time", Page()); p.S.CloseInGame();
+        // Over a paused match (entry 13): one page with what can be changed there, and no row that leads to a screen of the game's.
+        memory.Write(GamePages.ValuesAt, 6); for (int i = 0; i < 6; i++) { memory.Write(GamePages.ValuesAt + 4 + 8 * i, 1); memory.Write(GamePages.ValuesAt + 8 + 8 * i, 1); }
+        Open(13); Frame(); Check(p.S.CurrentView == "settings" && Page() == "Options/Pause" && Alone(), "entry 13 opens Options > Pause, with nothing beside it", p.S.CurrentView + Page());
+        Check(!Rows().Any(r => r.StartsWith("screen:")) && Rows().Contains("game_radar") && Rows().Contains("game_music") && Rows().Contains("page:keys") && Rows().Contains("overlay"), "with the game's values and no screen of the game's", string.Join(",", Rows()));
+        Shot(memory, "options-pause", W, H); asked.Clear(); Key(Esc); Check(asked.SequenceEqual(["game:back"]), "Esc goes back to the pause", string.Join(",", asked)); p.S.CloseInGame(); memory.Write(GamePages.ValuesAt, 0); Open(9); p.S.CloseInGame();   // (Settings opens where the last tile's page was)
 
         // Settings is what it was, on the category that belonged to the page
         string[] tabs = [.. ((Array)p.Get("_settingsTabs")).Cast<object>().Select(t => Of<string>(t, "Name"))]; Check(tabs.Take(5).SequenceEqual(["Game", "Display & Graphics", "Controls", "Online", "Privacy"]) && !Rows().Contains("show_advanced") && Rows().Contains("renderer") && tabs[(int)p.Get("_settingsTab")] == "Controls", "closed, Settings has its own pages again", string.Join(",", tabs) + p.Get("_settingsTab"));

@@ -694,12 +694,17 @@ int net_match_now(void);      /* (host.c: an online match set up or under way) *
 /* SSBU_PAGES_PAUSE=1, a trial: a match that is paused, so that the launcher's pages may open over it. The fighters' frame line
  * stops in the game's own pause and its fight flag stays on. Paused is: the line ran in this fight and has not run for half a
  * second. Without the switch the line is not watched for this, so a running match pays nothing. */
-static volatile u64 pause_line_at;
+static volatile u64 pause_line_at, pause_seen_at; /* (seen: when the match was last known paused) */
+static volatile LONG pause_own;                  /* (paused now, and no room's) */
+static volatile u64 line_at;                     /* (the line's last run, in a fight or not) */
+static int fight_starting;                       /* (fight_paused: the 3-2-1) */
 static void pause_line(Cpu *c, const u64 args[8], void *unused)
 {
     (void)c, (void)args, (void)unused;
+    const u64 now = rt_now_ns();
+    line_at = now;
     if (game_fight_on())
-        pause_line_at = rt_now_ns();
+        pause_line_at = now;
 }
 static int fight_paused(void)
 {
@@ -711,17 +716,79 @@ static int fight_paused(void)
     }
     if (!watch)
         return 0;
-    if (!game_fight_on())
+    /* The fighters are there and run before the fight flag is set: the 3-2-1, which is the match already and keeps the light
+     * menu. After a fight they run on without the flag as well, and that is no countdown. (A guess: that they do so on the
+     * results screen was not measured; if not, nothing changes there.) */
+    static int was_on, over;
+    const int on = game_fight_on();
+    const u64 line = line_at, now = rt_now_ns();
+    const int runs = line && now - line < 500000000ull;
+    if (was_on && !on)
+        over = 1;
+    else if (!runs)
+        over = 0;
+    was_on = on;
+    fight_starting = runs && !on && !over;
+    if (!on)
         pause_line_at = 0; /* (the next match has not run its line yet) */
     const u64 at = pause_line_at;
-    return at && !game_fight_stale() && rt_now_ns() - at > 500000000ull;
+    const int paused = at && !game_fight_stale() && now - at > 500000000ull;
+    InterlockedExchange(&pause_own, paused && !net_match_now());
+    if (paused)
+        pause_seen_at = rt_now_ns();
+    return paused;
+}
+/* (hle_hid.c, the game's thread, what the game is about to see of a pad) Minus and Plus held for a second open the pages, but Plus
+ * is also the game's pause button: over a paused match the hold would resume it first. So while such a match is paused and Minus
+ * is down, the game is not shown Plus. Where Plus came a moment before Minus and has resumed the match already, the game is shown
+ * it let go and pressed once more, which pauses again. Only with SSBU_PAGES_PAUSE=1, and never in a room. */
+void menu_pause_combo(u32 id, u64 *buttons)
+{
+    enum { PLUS = 1 << 10, MINUS = 1 << 11 };
+    static int step;
+    static u32 who;
+    static u64 since;
+    const int plus = (*buttons & PLUS) != 0, minus = (*buttons & MINUS) != 0;
+    const u64 now = rt_now_ns();
+    if (step && id != who)
+        return;
+    if (!step)
+    {
+        if (!plus || !minus || !pause_seen_at)
+            return;
+        if (pause_own)
+            step = 3;
+        else if (now - pause_seen_at < 400000000ull && game_fight_on() && !net_match_now())
+            step = 1; /* (resumed by this very press) */
+        else
+            return;
+        who = id;
+        since = now;
+    }
+    if (step == 1)
+    {
+        *buttons &= ~(u64)PLUS;
+        if (now - since > 60000000ull)
+            step = 2, since = now;
+    }
+    else if (step == 2)
+    {
+        if (now - since > 60000000ull)
+            step = 3;
+    }
+    else
+    {
+        *buttons &= ~(u64)PLUS;
+        if (!plus)
+            step = 0;
+    }
 }
 /* In and around a match the pages stay shut. With SSBU_PAGES_PAUSE=1 not in a paused one outside a room: nothing runs there that
  * their painting could slow, and a room's match goes on under any menu. */
 static int match_near(void)
 {
     const int room = net_match_now(), paused = fight_paused(); /* (asked each frame: it is what follows the fight) */
-    return ((game_fight_on() && !game_fight_stale()) || room) && !(paused && !room);
+    return ((game_fight_on() && !game_fight_stale()) || room || fight_starting) && !(paused && !room);
 }
 
 static void open_menu(void);
@@ -730,6 +797,8 @@ static void open_menu(void);
 static void player_opens(int at)
 {
     InterlockedExchange(&screen_asked, 0); /* (one that nobody took is not for the next time) */
+    if (at == PAGES_AT_MENU && pause_own)
+        at = PAGES_AT_ENTRY + 13; /* (over a paused match: the page made for it) */
     if (!match_near() && pages_open(at))
         live_look(0);
     else

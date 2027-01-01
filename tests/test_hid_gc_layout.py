@@ -72,6 +72,7 @@ static void door_wait(u32 id,u64*b,i32*lx,i32*ly) { (void)id;(void)b;(void)lx;(v
 static void door_press(u32 id,u64*b) { (void)id;(void)b; }   /* (SSBU_SHOP_MENU's A on the main menu: off) */
 static void door_row(u32 id,u64*b) { (void)id;(void)b; }     /* (SSBU_MENU_ROWS, our row in the game's Options: off) */
 static void door_give(u32 id,u64*b,i32*lx,i32*ly,i32*rx,i32*ry) { (void)id;(void)b;(void)lx;(void)ly;(void)rx;(void)ry; }     /* (a page of ours that leads to a screen of the game's: none) */
+static void menu_pause_combo(u32 id,u64*b) { (void)id;(void)b; }     /* (no paused match) */
 '''
         harness += source[begin:end]
         harness += r'''

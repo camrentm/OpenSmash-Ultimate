@@ -47,6 +47,7 @@
  *   match 0|1      an online match set up or under way (net_match_now), then a frame: "ok"
  *   line           the fighters' frame line runs once, for whoever watches it (SSBU_PAGES_PAUSE=1): "ok 1", "ok 0" nobody
  *   later SECS     the clock is that much further: "ok"
+ *   hid HEX        what the game is shown of pad 1's buttons HEX (menu_pause_combo): "hid HEX"
  * With SSBU_PAGES set, the launcher's pages (runtime/gpu_pages.h) in place of the menu:
  *   show SECS      presents (menu_frame, then menu_draw) at 60 a second for that long: "show PRESENTS PICTURES"
  *   ask            the main menu's OpenSmash button pressed (menu_request_open; taken by the next present): "ok"
@@ -566,6 +567,7 @@ int main(int argc, char **argv) {
             say("ok");
         }
         else if (!strcmp(what, "fight")) { fight = atoi(line + 5); say("ok"); }
+        else if (!strcmp(what, "hid")) { unsigned long long b = strtoull(line + 4, NULL, 16); menu_pause_combo(0, &b); say("hid %llx", b); }
         else if (!strcmp(line, "line")) { if (line_hook) line_hook(NULL, NULL, NULL); say("ok %d", line_hook != NULL); }
         else if (!strcmp(what, "later") && sscanf(line, "later %lf", &secs) == 1) { clock_ahead += (u64)(secs * 1e9); say("ok"); }
         else if (!strcmp(what, "match")) { net_match = atoi(line + 5); frame(); say("ok"); }

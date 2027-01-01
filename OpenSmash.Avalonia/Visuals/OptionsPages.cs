@@ -19,7 +19,9 @@ public sealed partial class ClassicSurface
 
     // The game says 24 to 26 for them, in this order (runtime/gpu_pages.h, PAGES_NOTE_OPEN), after the entries of its OpenSmash row (Hub.cs RowEntry).
     const int OptionsFrom = 24;
-    static string OptionsEntry(int by) => by >= OptionsFrom && by < OptionsFrom + OptionsPages.Length ? OptionsPages[by - OptionsFrom] : "";
+    // 29 is the page over a paused match, which no tile has: what can be changed there, and nothing that leads to a screen of the game's.
+    const int OptionsPause = 29; const string PausePage = "Pause";
+    static string OptionsEntry(int by) => by == OptionsPause ? PausePage : by >= OptionsFrom && by < OptionsFrom + OptionsPages.Length ? OptionsPages[by - OptionsFrom] : "";
 
     const string AdvancedSwitch = "show_advanced";   // (display.ini's, which the Display page of the game's Esc menu has too: gpu_menu.c R_ADVANCED)
     static readonly Dictionary<string, (string Section, string[] Keys)[]> OptionsRows = new()
@@ -34,6 +36,11 @@ public sealed partial class ClassicSurface
         [
             ("Profile", ["screen:online", "name"]), ("Connection", ["lobby", "room_server", "room_nickname", "room_password", "room_format", "region", "code", "server", "direct"]),
             ("In game", ["net_ping", "online_delay"]),
+        ],
+        [PausePage] =
+        [
+            ("Audio", ["volume", "game_music", "game_effects", "game_voices"]), ("Display", [GameBrightness, GameRadar, "overlay"]),
+            ("Controller", ["page:layout", "page:sticks", GameRumble]), ("Keyboard", ["page:keys"]),
         ],
     };
 

@@ -366,6 +366,7 @@ class GamePages(unittest.TestCase):
         m.ok('later 0.6')
         m.key('ESC')   # (paused)
         self.assertEqual((self.pages(m)[0], menu()), (1, 0))
+        self.assertEqual(l.said()[-1][::3], (OPEN, 16 + 13))   # (the page made for a pause)
         m.ask('line')   # (it goes on under them: shut, as when a match begins)
         m.ok('frame 0')
         self.assertEqual(self.pages(m)[0], 0)
@@ -381,6 +382,63 @@ class GamePages(unittest.TestCase):
         m.ok('later 5')
         m.key('ESC')   # (the next match, not yet running: the one before is forgotten)
         self.assertEqual((self.pages(m)[0], menu()), (0, 1))
+
+    def test_the_countdown_keeps_the_light_menu(self):
+        """SSBU_PAGES_PAUSE=1: the fighters run before the fight flag is set, in the 3-2-1, and the pages stay shut there as in the
+        match. After a fight they may run on without the flag, and that is no countdown."""
+        l, m = self.start(SSBU_PAGES_PAUSE='1')
+
+        def menu():
+            first = m.ask('rows').split()
+            for _ in range(int(first[4])):
+                m.answer(15)
+            return int(first[1])
+        m.ask('line')
+        m.key('ESC')   # (3-2-1)
+        self.assertEqual((self.pages(m)[0], menu()), (0, 1))
+        m.key('ESC')
+        self.assertEqual(menu(), 0)
+        m.ok('fight 1')
+        m.ask('line')
+        m.ok('frame 0')
+        m.ok('fight 0')
+        m.ask('line')
+        m.key('ESC')   # (after the fight)
+        self.assertEqual((self.pages(m)[0], menu()), (1, 0))
+        self.assertEqual(l.said()[-1][::3], (OPEN, 0))
+
+    def test_minus_and_plus_over_a_paused_fight(self):
+        """Plus is the game's pause button too. While a match outside a room is paused and Minus is down, the game is not shown
+        Plus, so the hold that opens the pages does not resume it. A Plus that resumed it a moment before Minus came is shown
+        pressed once more, which pauses again."""
+        l, m = self.start(SSBU_PAGES_PAUSE='1')
+        both, minus = 'hid c00', 'hid 800'
+        self.assertEqual(m.ask(both), both)   # (no match)
+        m.ok('fight 1')
+        m.ask('line')
+        m.ok('frame 0')
+        self.assertEqual(m.ask(both), both)   # (running, never paused)
+        m.ok('later 0.6')
+        m.ok('frame 0')
+        self.assertEqual(m.ask(both), minus)   # (paused)
+        self.assertEqual(m.ask('hid 400'), 'hid 0')   # (Minus let go first: Plus stays held back until it is let go too)
+        self.assertEqual(m.ask('hid 0'), 'hid 0')
+        self.assertEqual(m.ask('hid 400'), 'hid 400')   # (Plus alone resumes as ever)
+        self.assertEqual(m.ask('hid 0'), 'hid 0')
+        m.ask('line')   # (resumed by Plus, Minus a moment later)
+        m.ok('frame 0')
+        self.assertEqual(m.ask(both), minus)   # (let go)
+        m.ok('later 0.07')
+        self.assertEqual(m.ask(both), minus)
+        m.ok('later 0.07')
+        self.assertEqual(m.ask(both), both)   # (pressed once more)
+        self.assertEqual(m.ask(both), minus)   # (and held back until let go)
+        self.assertEqual(m.ask('hid 0'), 'hid 0')
+        m.ok('later 0.6')
+        m.ok('match 1')
+        m.ok('frame 0')
+        m.ok('later 1')
+        self.assertEqual(m.ask(both), both)   # (a room's match: as ever)
 
     def test_a_fight_without_the_switch(self):
         l, m = self.start()
