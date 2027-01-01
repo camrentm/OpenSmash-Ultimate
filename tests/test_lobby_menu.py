@@ -679,6 +679,21 @@ class Rules(MenuTest):
         self.assertIn('B or Enter: then press the key for this. X or Delete: its default again.', text)
         self.assertNotIn('A or Enter', text)
 
+    def test_a_question_names_the_printed_letters(self):
+        """The quit question's yes and no: on an Xbox pad by position the printed letters are the other way round."""
+        m = self.menu()
+        for key in ('ESC', 'UP', 'RIGHT', 'ENTER'):
+            m.key(key)
+        drawn = m.draw()
+        self.assertIn('A / Enter: yes', drawn)
+        self.assertIn('B / Esc: no', drawn)
+        m.ok('raw 0')   # (the stand-in pad, an Xbox one, is connected)
+        m.pad('LEFT')
+        drawn = m.draw()
+        self.assertIn('B / Enter: yes', drawn)
+        self.assertIn('A / Esc: no', drawn)
+        self.assertNotIn('A / Enter: yes', drawn)
+
     def test_a_controller_does_not_walk_to_reset(self):
         """The cursor of a controller passes the page's reset row; + asks its question. The keyboard still reaches it."""
         m = self.menu()

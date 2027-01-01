@@ -4710,17 +4710,23 @@ static void draw_corner(float w, float s)
     ovl_text(x + pad, y + (bh - 4 * s - size) / 2, size, OVL_RGBA(240, 240, 245, 255), t);
 }
 
+static void printed_words(char *text);
 static void mouse_button(float x, float y, float bw, float bh, float size, float s, int kind, unsigned color, const char *text)
 {
     const Hit *t = hit_add(x, y, bw, bh, kind, 0, 0);
+    /* (a question's "A / Enter: yes" and "B / Esc: no": on an Xbox pad by position the printed letters are the other way
+     * round, and a player who pressed the printed B for no said yes. In both looks.) */
+    char said[160];
+    snprintf(said, sizeof said, "%s", ui_text(text));
+    printed_words(said);
     if (!look_plain())
     {
         edged(x, y, bw, bh, 3 * s, hit_at(NULL) == t ? M_WHITE : M_YELLOW);
-        ovl_text_flat(x + 12 * s, y + (bh - size) / 2, size, M_TEXT, ui_text(text));
+        ovl_text_flat(x + 12 * s, y + (bh - size) / 2, size, M_TEXT, said);
         return;
     }
     ovl_rect(x, y, bw, bh, hit_at(NULL) == t ? OVL_RGBA(55, 62, 90, 255) : OVL_RGBA(40, 45, 62, 255));
-    ovl_text(x + 12 * s, y + (bh - size) / 2, size, color, ui_text(text));
+    ovl_text(x + 12 * s, y + (bh - size) / 2, size, color, said);
 }
 
 /* A pad button's picture (L, R under the pages' names, plain: beside the tabs; they switch the pages), and the pointer's too. */
@@ -5571,7 +5577,8 @@ static void printed_letters(char *part)
     }
 }
 /* The same in a sentence of a help line, where a lone A can also be a word ("A match in progress is lost."): only a letter
- * that is pressed ("Press A on the controller", "then A or Enter") or stands before "or" or "on" ("A or Enter", "A on Done").
+ * that is pressed ("Press A on the controller", "then A or Enter") or stands before "or", "on", a slash or a colon ("A or Enter",
+ * "A on Done", "A / Enter: yes", "A: search again").
  * These are the English patterns; a translation that words it otherwise keeps the game's letters. */
 static void printed_words(char *text)
 {
@@ -5581,10 +5588,11 @@ static void printed_words(char *text)
         return;
     for (char *c = text; *c; c++)
     {
-        if (!strchr("ABXY", *c) || (c != text && c[-1] != ' ' && c[-1] != '\n') || (c[1] != ' ' && c[1] != '\n'))
+        if (!strchr("ABXY", *c) || (c != text && c[-1] != ' ' && c[-1] != '\n') || (c[1] != ' ' && c[1] != '\n' && c[1] != ':'))
             continue;
         const int pressed = c - text >= 6 && (!strncmp(c - 6, "Press ", 6) || !strncmp(c - 6, "press ", 6) || !strncmp(c - 5, "then ", 5));
-        if (pressed || !strncmp(c + 2, "or ", 3) || !strncmp(c + 2, "on ", 3))
+        if (pressed || c[1] == ':' || !strncmp(c + 2, "or ", 3) || !strncmp(c + 2, "on ", 3) || !strncmp(c + 2, "/ ", 2) ||
+            !strncmp(c + 2, "types", 5) || !strncmp(c + 2, "deletes", 7)) /* (the text box: "Pad: A types, B deletes") */
             *c = *c == 'A' ? 'B' : *c == 'B' ? 'A' : *c == 'X' ? 'Y' : *c == 'Y' ? 'X' : *c;
     }
 }
@@ -5844,6 +5852,7 @@ static void page_draw(float w, float h, float s)
                 const int kind = news_pad_kind(&labels, key, sizeof key);
                 snprintf(v, sizeof v, "%s", kind == PADK_XBOX ? "Press Start" : kind == PADK_PS ? "Press Options" : "Press +");
             }
+            printed_words(v); /* (a room's " - A: join") */
             /* the right edge: a note in words; otherwise nothing for "now" (most rows) and a small amber square for "next start"
              * (the help line says so in words) */
             const char *tag = r->note[0] ? r->note : "";
@@ -6189,7 +6198,10 @@ static void asked_draw(float w, float h, float s)
                 ovl_rect(cx, gy + r * cs, cw, cs - 6 * s, on ? (plain ? OVL_RGBA(225, 60, 60, 255) : M_PURPLE) : plain ? OVL_RGBA(40, 45, 62, 255) : M_FIELD);
                 text(cx + (cw - text_w(cell, 30 * s)) / 2, gy + r * cs + 10 * s, 30 * s, on ? M_WHITE : WHITE, cell);
             }
-        text(bx + 36 * s, by + bh - 52 * s, 22 * s, DIM, ui_text("Type, then Enter (Esc: cancel). Pad: A types, B deletes, + done, L cancels."));
+        char keys[240];
+        snprintf(keys, sizeof keys, "%s", ui_text("Type, then Enter (Esc: cancel). Pad: A types, B deletes, + done, L cancels."));
+        printed_words(keys);
+        text(bx + 36 * s, by + bh - 52 * s, 22 * s, DIM, keys);
     }
     else if (capture_key >= 0)
     {
