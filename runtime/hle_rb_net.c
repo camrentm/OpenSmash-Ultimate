@@ -13,6 +13,8 @@ typedef struct Remote {
     RbnPad guess[RBN_RING]; uint32_t guess_at[RBN_RING];   /* the guess a frame ran on, until its real pad comes */
     uint32_t newest;                                   /* every frame up to this one received */
     uint32_t gone;                                     /* (v0.9.2) gone from the fight after this frame: none from then on, 0: here */
+    RbnPad hint; uint32_t hint_at;                     /* (HINT) what its controller held, for the frames from hint_at on (0: none) */
+    uint8_t guess_hint[RBN_RING];                      /* the guess was the hint's */
     int gone_none;                                     /* gone before its first pad (cutoff 0; gone is then 1): none of its pads is real */
 } Remote;
 #define SAMPLES 32
@@ -84,6 +86,15 @@ RbnPad rbn_local(uint32_t frame, RbnPad now) {
     }
     return local_at[frame & MASK] == frame ? local_pad[frame & MASK] : none;
 }
+RbnPad rbn_local_would(RbnPad now) {
+    RbnPad p = rbn_rest(now);
+    int16_t *v[4] = {&p.lx, &p.ly, &p.rx, &p.ry};
+    for (int k = 0; k < 4; k++) {
+        int16_t x = *v[k];
+        if (x && x < 32767 && x > -32767 && abs((int)x - (int)N.hyst[k]) <= RBN_HYST) *v[k] = N.hyst[k];
+    }
+    return p;
+}
 int rbn_local_get(uint32_t frame, RbnPad *out) {
     if (!frame || frame > local_newest || local_at[frame & MASK] != frame) return 0;
     *out = local_pad[frame & MASK];
@@ -91,6 +102,13 @@ int rbn_local_get(uint32_t frame, RbnPad *out) {
 }
 uint32_t rbn_local_newest(void) { return local_newest; }
 
+long long rbn_hint_right, rbn_hint_wrong;
+void rbn_hint(const RbnHint *h) {
+    if (h->player < 0 || h->player >= nplayers || h->player == local_player || !h->frame) return;
+    Remote *r = &remote[h->player];
+    if (h->frame <= r->newest || h->frame > r->newest + RBN_RING || h->frame < r->hint_at) return;   /* (its real pad is here, or a newer hint) */
+    r->hint = rbn_rest(h->pad); r->hint_at = h->frame;
+}
 long long rbn_miss[5];   /* wrong guesses: buttons; left stick only; right stick only; triggers only; of the sticks', under 2048 apart */
 void rbn_remote(int p, uint32_t frame, RbnPad pad) {
     if (p < 0 || p >= nplayers || p == local_player || !frame) return;
@@ -111,6 +129,7 @@ void rbn_remote(int p, uint32_t frame, RbnPad pad) {
             else rbn_miss[3]++;
             if (d && d < 2048) rbn_miss[4]++;
         }
+        if (r->guess_hint[frame & MASK]) { if (rbn_same(g, &pad)) rbn_hint_right++; else rbn_hint_wrong++; }
         if (!rbn_same(&r->guess[frame & MASK], &pad) && (!mismatch || frame < mismatch)) mismatch = frame;
         r->guess_at[frame & MASK] = 0;
     }
@@ -127,7 +146,12 @@ RbnPad rbn_get(int p, uint32_t frame, int *guessed) {
     if (r->at[frame & MASK] == frame) return r->pad[frame & MASK];
     /* not here yet: the newest real pad before it, held (a re-run of the frame guesses again, maybe better) */
     RbnPad g = none;
-    for (uint32_t f = frame - 1; f && f + RBN_RING > frame; f--) if (r->at[f & MASK] == f) { g = r->pad[f & MASK]; break; }
+    uint32_t from = 0;
+    for (uint32_t f = frame - 1; f && f + RBN_RING > frame; f--) if (r->at[f & MASK] == f) { g = r->pad[f & MASK]; from = f; break; }
+    /* (HINT: its controller since then, where that is newer than the newest real pad) */
+    int hinted = r->hint_at && frame >= r->hint_at && from < r->hint_at;
+    if (hinted) g = r->hint;
+    r->guess_hint[frame & MASK] = (uint8_t)hinted;
     r->guess[frame & MASK] = g; r->guess_at[frame & MASK] = frame;
     if (guessed) *guessed = 1;
     return g;
@@ -235,6 +259,24 @@ int rbn_parse(const uint8_t *b, size_t len, RbnMsg *m) {
     return i == m->count;
 }
 
+size_t rbn_hint_build(uint8_t *b, size_t cap, const RbnHint *h) {
+    if (cap < RBN_HINT_BYTES || h->player < 0 || h->player >= RBN_PLAYERS || !h->frame) return 0;
+    b[0] = RBN_MSG_HINT; b[1] = (uint8_t)h->player; b[2] = b[3] = 0;
+    put32(b + 4, h->frame);
+    put64(b + 8, h->pad.buttons);
+    put16(b + 16, (uint16_t)h->pad.lx); put16(b + 18, (uint16_t)h->pad.ly); put16(b + 20, (uint16_t)h->pad.rx);
+    put16(b + 22, (uint16_t)h->pad.ry); put16(b + 24, (uint16_t)h->pad.lt); put16(b + 26, (uint16_t)h->pad.rt);
+    return RBN_HINT_BYTES;
+}
+int rbn_hint_parse(const uint8_t *b, size_t len, RbnHint *h) {
+    if (len != RBN_HINT_BYTES || b[0] != RBN_MSG_HINT || b[1] >= RBN_PLAYERS || !get32(b + 4)) return 0;
+    h->player = b[1]; h->frame = get32(b + 4);
+    h->pad.buttons = get64(b + 8);
+    h->pad.lx = (int16_t)get16(b + 16); h->pad.ly = (int16_t)get16(b + 18); h->pad.rx = (int16_t)get16(b + 20);
+    h->pad.ry = (int16_t)get16(b + 22); h->pad.lt = (int16_t)get16(b + 24); h->pad.rt = (int16_t)get16(b + 26);
+    return 1;
+}
+
 size_t rbn_hello_build(uint8_t *b, size_t cap, const RbnHello *h) {
     if (cap < RBN_HELLO_BYTES || h->player < -1 || h->player >= RBN_PLAYERS) return 0;   /* (-1: a joiner with no number yet) */
     memset(b, 0, RBN_HELLO_BYTES);
@@ -291,11 +333,20 @@ int rbn_online_delay_for_rtt(double rtt_ms) {
     int d = (int)(one_way / (1000.0 / 60) + 0.5) - 2;
     return d < 2 ? 2 : d > RBN_ONLINE_DELAY_MAX ? RBN_ONLINE_DELAY_MAX : d;
 }
+int rbn_auto_less(void) {
+    const char *e = getenv("SSBU_RB_AUTO_LESS"); int v = e && *e ? atoi(e) : 2;
+    return v < 0 ? 0 : v > 5 ? 5 : v;
+}
 int rbn_auto_v5_delay(long eff_us, int bump, int old) {
-    int d = rbad_v4_frames(eff_us, 1000) + (bump > 0 ? (bump > 2 ? 2 : bump) : 0);
+    int d = rbad_v4_frames(eff_us, 1000) - rbn_auto_less();
     if (d < 2) d = 2;
+    d += bump > 0 ? (bump > 2 ? 2 : bump) : 0;
     if (d > RBAD_V4_MAX) d = RBAD_V4_MAX;
     return old > d ? old : d;
+}
+int rbn_own_delay(int setting, int agreed) {
+    if (setting < 0) return agreed;
+    return setting < 1 ? 1 : setting > RBN_ONLINE_DELAY_MAX ? RBN_ONLINE_DELAY_MAX : setting;
 }
 int rbn_hello_parse(const uint8_t *b, size_t len, RbnHello *h) {
     /* (a version 1 hello, 16 bytes, is read far enough to say which version the other game speaks) */
