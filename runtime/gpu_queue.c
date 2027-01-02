@@ -220,7 +220,8 @@ void gpu_queue_submit(u32 channel, const u64 *entries, u32 count, u32 syncpoint,
     j->fence = fence;
     j->fast = rb_fast > 0;
     j->tick = gpu_lat_on ? vi_lat_tick() : 0;
-    j->hide = gpu_hide_fast == 2 ? rb_fast > 1 : j->fast && gpu_hide_fast;   /* (2, a net catch-up: all but its last frame, the one shown) */
+    int vi_pipe_on(void);   /* (ipc_vi.c, SSBU_VI_PIPE: a rollback's last frame run again isn't shown either) */
+    j->hide = gpu_hide_fast == 2 ? rb_fast > (vi_pipe_on() ? 0 : 1) : j->fast && gpu_hide_fast;   /* (2, a net catch-up: all but its last frame, the one shown) */
     j->entries = count <= INLINE ? j->inline_entries : malloc(sizeof *entries * count);
     if (!j->entries) { j->entries = j->inline_entries; j->count = count = 0; }
     memcpy(j->entries, entries, sizeof *entries * count);   /* (the driver reuses its array) */

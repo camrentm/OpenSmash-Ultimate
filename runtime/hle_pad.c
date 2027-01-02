@@ -2049,6 +2049,7 @@ static DWORD WINAPI input_thread(LPVOID unused) {
         if (usb_ignore) usb_poll(fresh, names, info);
         if (ble_on) ble_poll(fresh, names, info);
         publish(fresh, names, info);
+        {   void rb_pad_hint(void); rb_pad_hint(); }   /* (hle_rb_core.c, SSBU_RB_HINTS) */
         LARGE_INTEGER due = {.QuadPart = -10000};   /* 1 ms */
         if (timer && SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE)) WaitForSingleObject(timer, 50);
         else Sleep(1);
