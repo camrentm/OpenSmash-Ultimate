@@ -393,6 +393,31 @@ static void call_paths(FILE *f) {
     free(c);
 }
 
+/* The functions of the program seen running, the most sampled first, then those only seen calling them: an order file for
+ * the link (tools/cc.py link_order, SSBU_LINK_ORDER). path: the profile's, its .txt made .ord. */
+static void write_order(const Sample *s, U32 n, char *path) {
+    U32 cap = n, nc = 0;
+    for (U32 i = 0; i < nstacks; i++) cap += stacks[i].depth;
+    Count *c = malloc(sizeof *c * (cap ? cap : 1));
+    char *dot = strrchr(path, '.');
+    if (!c || !dot || strlen(dot) != 4) { free(c); return; }
+    strcpy(dot, ".ord");
+    FILE *f = fopen(path, "w");
+    if (!f) { free(c); return; }
+    /* (a caller counts as nothing, so that it comes after every function that was sampled itself) */
+    for (U32 i = 0; i < n; i++) if (s[i].name) c[nc++] = (Count){{s[i].name, 0, 0}, s[i].count};
+    for (U32 i = 0; i < nstacks; i++)
+        for (U32 d = 0; d < stacks[i].depth; d++) {
+            U32 k = symbol_of(stacks[i].pc[d]);
+            if (k) c[nc++] = (Count){{k, 0, 0}, 0};
+        }
+    nc = tally(c, nc);
+    for (U32 i = 0; i < nc; i++) fprintf(f, "%s\n", key_name(c[i].key[0]));
+    fclose(f);
+    fprintf(stderr, "[profile] %u functions' order written to %s\n", nc, path);
+    free(c);
+}
+
 static void report(U64 total, U64 busy) {
     char path[MAX_PATH], name[64];
     SYSTEMTIME st;
@@ -450,6 +475,7 @@ static void report(U64 total, U64 busy) {
     if (f != stderr) {
         fclose(f);
         fprintf(stderr, "[profile] written to %s\n", path);
+        write_order(s, n, path);
     }
     free(e); free(s); free(per_module);
 }
