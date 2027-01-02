@@ -57,6 +57,14 @@ public sealed partial class MainWindow
         catch (Exception) { }   // (the game is over, or the clipboard will not take it: the code is in the file, as the game says)
     }
 
+    /// <summary>the code once more, asked for on the page over a match (Visuals/MatchRows.cs)</summary>
+    async Task CopyHostedCode()
+    {
+        if (Surface.HostedCode is not { Length: > 0 } code) return;
+        if (Clipboard == null) throw new InvalidOperationException("The clipboard is not available.");
+        await Clipboard.SetTextAsync(code); Surface.CodeCopied();
+    }
+
     // OPENSMASH_ROOM_LOCAL=1, for trying Host and Join on one PC: the room listens on this PC alone, the router is not asked for
     // anything and the clipboard is left as it is.
     static bool RoomStaysHere => Environment.GetEnvironmentVariable("OPENSMASH_ROOM_LOCAL") == "1";

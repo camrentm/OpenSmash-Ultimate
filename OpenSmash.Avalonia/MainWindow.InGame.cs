@@ -77,7 +77,7 @@ public sealed partial class MainWindow
 
     // What is only looked at, or done beside the game. Everything else needs it closed.
     static bool BesideGame(string id) => id is "newsagain" or "newslink" or "project:ready" or "play:stop" or "settings:remap" or "settings:pads" or "mods:refresh" or "act:open" or "act:logs"
-        or "act:setup" or "act:check" or "act:share" or "mods:set" or "mods:copycode" or "mods:export" or "mods:stop" or "shaders:why" or "update:check" or "update:report" or "storage:refresh" or "room:playing" or "room:over"
+        or "act:setup" or "act:check" or "act:share" or "mods:set" or "mods:copycode" or "mods:export" or "mods:stop" or "shaders:why" or "update:check" or "update:report" or "storage:refresh" or "room:playing" or "room:over" or "room:copycode"
         or "replay:mode:off" or "hdr:page" or "hdr:room" or "hdr:about" or "hdr:details" or "hdr:cancel"
         or "arena:look" or "arena:board" or "arena:settings" or "arena:details" or "arena:logs" or "arena:rumble" or "arena:signin" or "arena:cancel" || id.StartsWith("community:") || id.StartsWith("modfolder:");
     // What Action does something for, and so can't do beside a game unless BesideGame lists it. Anything else that is pressed is the page's own.

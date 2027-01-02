@@ -97,6 +97,7 @@ void InitializeSettings() {
             _settings = SettingCatalog.For(SettingLaunchers.Avalonia).Select(SettingRow)
                 .Append(new Setting { Key = AdvancedSwitch, Label = "Advanced settings", Values = ["1", "0"], Labels = ["On", "Off"] })
                 .Concat(OptionsOpeners.Select(o => new Setting { Key = o.Key, Label = o.Label, Action = "options:" + o.Key }))
+                .Concat(MatchRows.Select(r => new Setting { Key = r.Key, Label = r.Label, Action = r.Key }))   // (only on the pages over a match: MatchRows.cs)
                 .Concat(GameLevels.Select(GameLevelRow)).ToArray();   // (only on Options > Display and Controls in the game: OptionsPages.cs. Settings here shows every row)
             AddArenaSettings();   // (Windows, while SSBU Arena is installed: its tab, ArenaSettingsArtwork.cs)
             // (filled here: the interface languages, and the lobby list - "host" only while the game's menu has it set)
@@ -169,6 +170,7 @@ void InitializeSettings() {
         {
             if (s.Key.StartsWith("arena")) return ArenaSettingOn(s.Key);
             if (s.Key is "page:layout" or "page:sticks") return PadThere;   // (OptionsPages.cs)
+            if (InMatchPage && s.Key == "online_delay") return true;   // (there it is only listed where it counts: MatchRows.cs)
             if (s.Key == "unlock_fighters") return _iniValues.GetValueOrDefault("complete_save", "on") == "off";   // (Complete save unlocks them: CompleteSave.cs CompleteIn)
             if (s.Key == "preload_shaders") return Project?.IsBuilt == true;
             if (s.Key == "window_size") return _iniValues.GetValueOrDefault("window", SettingDefaults.Of("window")) == "windowed";   // (as the game's own menu: gpu_menu.c R_SIZE)
@@ -187,6 +189,7 @@ void InitializeSettings() {
         {
             if (s.Key == "preload_shaders") return "Compile shaders";
             if (s.Key == "game_files") return "Open setup";
+            if (s.Key.StartsWith("do:")) return MatchButton(s.Key);   // (MatchRows.cs)
             if (s.Key.StartsWith("arena_") || IsArenaRow(s.Key) && s.Action != null) return ArenaSettingButton(s.Key);
             string v = _iniValues.GetValueOrDefault(s.Key, s.Text || s.Slider || s.Values.Length == 0 ? "" : s.Values[0]);
             if (s.Key == "region" && Project != null && SettingDefaults.RegionShown(Project.Root, v) is { } region) return region;   // (an install's own official server)

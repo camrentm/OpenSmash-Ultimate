@@ -52,6 +52,7 @@ public sealed partial class ClassicSurface
         DropGameLevels();   // (GameValues.cs)
         GameButtons = null;
         InGame = _fromRow = false; DropMenuPads(); _gamePads = null; GameWants.Clear(); LeaveOptions();   // (OptionsPages.cs)
+        StopAskEnds();   // (a question about the match goes with its page: MatchRows.cs)
         (_behindGame, _startOn, _startAt) = (_shutBefore, _shutBefore, -9);
         if (_cardBefore) WindowFrame.UseCard(true); if (_scenes.Count > 0) DropPictures();
         _frame?.Dispose(); _frame = null;
@@ -59,7 +60,7 @@ public sealed partial class ClassicSurface
         InvalidateMeasure(); InvalidateVisual();
     }
     /// <summary>a new game</summary>
-    internal void GameBegins() { GameWants.Clear(); _accountWaits = false; }
+    internal void GameBegins() { GameWants.Clear(); _accountWaits = false; _gameBegan = DateTime.UtcNow; }
 
     /// <summary>Settings > Game > Open straight into the game (config/launcher.ini in_game): off until it is switched on</summary>
     internal bool InGameChosen
@@ -197,7 +198,7 @@ public sealed partial class ClassicSurface
     internal readonly HashSet<string> GameWants = [];
     // What the game takes over while it runs (runtime/gpu_menu.c LIVE_KEYS, and controllers.ini), and what is only the launcher's.
     static readonly HashSet<string> LiveSettings = ["window", "window_size", "width", "height", "pacing", "render_scale", "aspect", "hide_cursor", "overlay", "volume", "ui_language", AdvancedSwitch,
-        "keyboard_player", "background", "menu_sounds", "reports", "setup_reports", "telemetry", "in_game", "room_server", "room_nickname", "room_format", "room_password"];
+        "keyboard_player", "background", "menu_sounds", "online_delay" /* (read again all through an online match: hle_online_delay.c) */, "reports", "setup_reports", "telemetry", "in_game", "room_server", "room_nickname", "room_format", "room_password"];
     void GameNeeds(string key) { if (InGame && !LiveSettings.Contains(key)) GameWants.Add(key); }
 
     // Signing in or out on Profile is known to the launcher at once, but not always to the game (MainWindow.Account.cs AccountAndGame). It can

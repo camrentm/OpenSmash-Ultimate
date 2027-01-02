@@ -2,6 +2,7 @@ using System.IO.MemoryMappedFiles;
 using System.IO.Pipes;
 using System.Reflection;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Threading;
 using OpenSmash;
 using OpenSmash.Core;
@@ -593,8 +594,45 @@ static class InGameChecks
         memory.Write(GamePages.ValuesAt, 6); for (int i = 0; i < 6; i++) { memory.Write(GamePages.ValuesAt + 4 + 8 * i, 1); memory.Write(GamePages.ValuesAt + 8 + 8 * i, 1); }
         Open(13); Frame(); Check(p.S.CurrentView == "settings" && Page() == "Options/Pause" && Alone(), "entry 13 opens Options > Pause, with nothing beside it", p.S.CurrentView + Page());
         Check(!Rows().Any(r => r.StartsWith("screen:")) && Rows().Contains("game_radar") && Rows().Contains("game_music") && Rows().Contains("page:keys") && Rows().Contains("overlay"), "with the game's values and no screen of the game's", string.Join(",", Rows()));
-        Shot(memory, "options-pause", W, H); asked.Clear(); Key(Esc); Check(asked.SequenceEqual(["game:back"]), "Esc goes back to the pause", string.Join(",", asked)); p.S.CloseInGame(); Open(14); Frame(); Check(Page() == "Options/Settings" && Alone() && !Rows().Any(r => r.StartsWith("screen:")) && Rows().Contains("game_radar") && Rows().Contains("page:keys"), "entry 14, over a match that runs, opens the same rows as Options > Settings", Page() + string.Join(",", Rows())); Shot(memory, "options-match", W, H); p.S.CloseInGame(); memory.Write(GamePages.ValuesAt, 0);
-        Open(9); p.S.CloseInGame();   // (Settings opens where the last tile's page was)
+        Shot(memory, "options-pause", W, H); asked.Clear(); Key(Esc); Check(asked.SequenceEqual(["game:back"]), "Esc goes back to the pause", string.Join(",", asked)); p.S.CloseInGame(); Open(14); Frame(); Check(Page() == "Options/Settings" && Alone() && !Rows().Any(r => r.StartsWith("screen:")) && Rows().Contains("game_radar") && Rows().Contains("page:keys"), "entry 14, over a match that runs, opens the same rows as Options > Settings", Page() + string.Join(",", Rows())); Shot(memory, "options-match", W, H); p.S.CloseInGame();
+        {   // its last rows: the delay, the code of a room that is hosted here, and a way to start the game again or end it, which ask first
+            string file = Path.Combine(p.Root, "netplay_address.txt"); const string made = "Give your friends this room code to join: 60N00-7G9KW (or the address 193.80.7.129:39420)\n"; string lobby = p["lobby"];
+            void Lobby(string to) { Open(10); p.S.ChangeSetting("lobby", to); p.S.GameWants.Clear(); p.S.CloseInGame(); }
+            Open(14); Check(Rows()[^3..].SequenceEqual(["online_delay", "do:restart", "do:quit"]) && Heads().Where(h => h != "").ToArray()[^2..].SequenceEqual(["Online", "Game"]), "it ends with the input delay, Restart and Quit", string.Join(",", Rows()) + "|" + string.Join(",", Heads()));
+            Check(Visible()[^2..].Select(r => Of<string>(r, "Label")).SequenceEqual(["Restart game", "Quit game"]) && !Rows().Any(r => r is "lobby" or "renderer"), "under their names, with no row that waits for a restart", string.Join(",", Visible().Select(r => Of<string>(r, "Label"))) + UiLocale.Language);
+            To("online_delay"); asked.Clear(); Key(Right); Check(p["online_delay"] == "auto" && asked.Count == 0, "an arrow alone leaves the delay"); Check(Help() == "Frames before your inputs count. Fewer is quicker but can stutter.", "which needs no restart", Help());
+            Key(Enter); Key(Down); Key(Enter); Check(p["online_delay"] == "0" && p.Text("online_delay.txt").Trim() == "0" && asked.SequenceEqual(["game:settings"]) && p.S.GameWants.Count == 0, "A and a choice set it in the game's own file, without a restart", p["online_delay"] + string.Join(",", asked));
+            foreach (var (key, title, yes, does) in new[] { ("do:restart", "Restart the game?", "Restart", "game:again"), ("do:quit", "Quit the game?", "Quit", "game:quit") })
+            {
+                To(key); Frame(); if (key == "do:quit") Shot(memory, "options-match-game", W, H); asked.Clear(); Key(Enter); object? box = p.Get("_modalShown");
+                Check(box != null && asked.Count == 0 && Of<string>(box, "Title") == title && Of<string>(box, "Body") == "A match in progress is lost." && Of<string>(box, "Yes") == yes && Of<string>(box, "No") == "No", $"{key} asks first");
+                if (key == "do:quit") { Frame(); Shot(memory, "options-match-quit", W, H); }
+                Key(Enter); Check(!p.S.HasPrompt && asked.Count == 0 && p.S.InGame && Chosen() == key, "No is marked from the start: Enter takes it", string.Join(",", asked) + Chosen());
+                Key(Enter); Key(Esc); Check(!p.S.HasPrompt && asked.Count == 0 && p.S.InGame && Chosen() == key, "and Esc is No, back on the row", string.Join(",", asked));
+                Key(Enter); Key(Right); Key(Enter); Check(asked.SequenceEqual([does]) && !p.S.HasPrompt, "the other answer does it", string.Join(",", asked));
+                Key(Enter); p.S.CloseInGame(); Check(!p.S.HasPrompt, "closed by the game, the page takes its question along"); Open(14);
+            }
+            {   // (a controller: A is bit 1, B bit 0)
+                memory.WriteArray(GamePages.PadsAt, "Pad"u8.ToArray(), 0, 3); memory.WriteArray(GamePages.PadsAt + 96, "xbox360"u8.ToArray(), 0, 7); memory.Write(GamePages.PadsAt + 160, 1); Frame();
+                void Press(int bit) { memory.Write(GamePages.PadsAt + 164, 0u); Frame(); memory.Write(GamePages.PadsAt + 164, 1u << bit); Frame(); memory.Write(GamePages.PadsAt + 164, 0u); Frame(); }
+                for (int i = 0; i < 20 && Chosen() != "do:quit"; i++) Press(12); asked.Clear(); Press(1); Check(p.S.HasPrompt && asked.Count == 0, "A on a controller asks", Chosen()); Press(0); Check(!p.S.HasPrompt && asked.Count == 0 && p.S.InGame && Chosen() == "do:quit", "B is No", string.Join(",", asked));
+                Press(1); Press(1); Check(!p.S.HasPrompt && asked.Count == 0, "A twice ends nothing", string.Join(",", asked)); Press(1); Press(14); Press(1); Check(asked.SequenceEqual(["game:quit"]), "A, right and A quit", string.Join(",", asked));
+                asked.Clear(); Press(0); Check(asked.SequenceEqual(["game:back"]), "and B on the rows goes back to the match", string.Join(",", asked)); memory.Write(GamePages.PadsAt + 160, 0); Frame(); p.S.CloseInGame();
+            }
+            Open(13); Check(Rows()[^3..].SequenceEqual(["online_delay", "do:restart", "do:quit"]), "Options > Pause has them too", string.Join(",", Rows())); p.S.CloseInGame();
+            // the code: only of a room that this game hosts
+            File.WriteAllText(file, made); Open(14); Check(!Rows().Contains("do:code"), "no code without a room of one's own"); p.S.CloseInGame();
+            p.S.PrivatePlay = PrivatePlay.Environment(true, ""); File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddHours(-1)); Open(14); Check(!Rows().Contains("do:code"), "nor one that the last game wrote"); p.S.CloseInGame();
+            var copies = new List<string>(); void Copies(string id) { if (id == "room:copycode") copies.Add(id); } p.S.ActionRequested += Copies;
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(1)); Open(14); Check(Rows()[^4..].SequenceEqual(["online_delay", "do:code", "do:restart", "do:quit"]) && p.S.HostedCode == "60N00-7G9KW", "a host has a row for the code", string.Join(",", Rows()) + p.S.HostedCode);
+            To("do:code"); Frame(); Check(Help() == "Send it only to people you trust: it holds your internet address." && p.Shown("do:code") == "Copy code", "with what it holds said", Help() + p.Shown("do:code")); Shot(memory, "options-match-code", W, H);
+            Key(Enter); Check(copies.Count == 1 && !p.S.HasPrompt, "A asks for the copy", string.Join(",", copies)); typeof(MainWindow).GetMethod("Action", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(p.Window, [copies[0]]); Dispatcher.UIThread.RunJobs(); var read = Avalonia.Controls.TopLevel.GetTopLevel(p.S)!.Clipboard!.TryGetTextAsync(); for (int i = 0; i < 100 && !read.IsCompleted; i++) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(10); }
+            Check(read.IsCompleted && read.Result == "60N00-7G9KW", "onto the clipboard", read.IsCompleted ? read.Result ?? "" : "no answer"); Dispatcher.UIThread.RunJobs(); Check(p.Shown("do:code") == "Code copied", "and the row says so", p.Shown("do:code")); for (int i = 0; i < 5; i++) Frame(); Check(p.Shown("do:code") == "Copy code", "for a moment"); p.S.CloseInGame(); p.S.ActionRequested -= Copies;
+            p.S.PrivatePlay = PrivatePlay.Environment(false, "60N00-7G9KW"); Open(14); Check(!Rows().Contains("do:code") && Rows().Contains("online_delay"), "a guest has the delay and no code"); p.S.CloseInGame(); p.S.PrivatePlay = null;
+            Lobby("offline"); Open(14); Check(!Rows().Contains("online_delay") && !Rows().Contains("do:code") && Rows()[^1] == "do:quit", "offline there is no Online group", string.Join(",", Rows())); p.S.CloseInGame(); Lobby(lobby); File.Delete(file);
+            Check(!Visible().Any(r => Of<string>(r, "Key").StartsWith("do:")), "Settings' own pages have none of them");
+        }
+        memory.Write(GamePages.ValuesAt, 0); Open(9); p.S.CloseInGame();   // (Settings opens where the last tile's page was)
 
         // Settings is what it was, on the category that belonged to the page
         string[] tabs = [.. ((Array)p.Get("_settingsTabs")).Cast<object>().Select(t => Of<string>(t, "Name"))]; Check(tabs.Take(5).SequenceEqual(["Game", "Display & Graphics", "Controls", "Online", "Privacy"]) && !Rows().Contains("show_advanced") && Rows().Contains("renderer") && tabs[(int)p.Get("_settingsTab")] == "Controls", "closed, Settings has its own pages again", string.Join(",", tabs) + p.Get("_settingsTab"));
@@ -721,7 +759,11 @@ static class InGameChecks
         Later(1); Check(p.S.StartingGame && !Cancels(), "no Cancel while the old game closes"); var stops = new List<string>(); p.S.ActionRequested += stops.Add; p.S.Activate("play:stop"); p.Press(PhysicalKey.Escape); Check(stops.Count == 0 && !p.S.StartStopping, "and Esc does not stop it either", string.Join(",", stops));
         p.S.GameRunning = false; p.S.StartingGame = false; p.S.CoverGame(); Later(1); Check(!Cancels(), "nor between the two games");
         p.S.StartingGame = true; Later(1); Check(!Cancels(), "nor while the next one starts: this window stands in the game's place, and a game has no Cancel");
-        p.S.StartingGame = false; On("_endAsked", false); On("_goingOn", false); On("_pages", null); pages.Dispose();
+        // (what the last row of the page over a match asks for: the game is told to end, and nothing starts after it)
+        On("_endAsked", false); On("_goingOn", false); p.S.Covers = p.S.StartingGame = false; p.S.GameRunning = true; p.S.OpenInGame(1920, 1080, 30, pages.PadSource); Frame(); int told = memory.ReadInt32(12);
+        typeof(MainWindow).GetMethod("GameAction", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(p.Window, ["game:quit"]); object? Has(string name) => typeof(MainWindow).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(p.Window);
+        Check(memory.ReadInt32(12) == told + 1 && memory.ReadInt32(GamePages.OrdersAt + told % GamePages.Orders * 16) == (int)GamePages.Order.Quit && (string?)Has("_afterGame") == "close" && Has("_goingOn") is false && !p.S.InGame && !p.S.StartingGame, "Quit tells the game to end, and no game follows", $"{memory.ReadInt32(12) - told} {Has("_afterGame")} {Has("_goingOn")}");
+        p.S.GameRunning = false; p.S.StartingGame = false; On("_endAsked", false); On("_goingOn", false); On("_pages", null); pages.Dispose();
     }
 
     // (the picture that was finished last)

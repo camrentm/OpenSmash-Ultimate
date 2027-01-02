@@ -30,6 +30,7 @@ public sealed partial class ClassicSurface
     [
         ("Audio", ["volume", "game_music", "game_effects", "game_voices"]), ("Display", [GameBrightness, GameRadar, "overlay"]),
         ("Controller", ["page:layout", "page:sticks", GameRumble]), ("Keyboard", ["page:keys"]),
+        ("Online", ["online_delay", MatchCode]), ("Game", [MatchRestart, MatchQuit]),   // (MatchRows.cs. No lobby, mods or experimental rows: they wait for a restart or do nothing in a match)
     ];
     static readonly Dictionary<string, (string Section, string[] Keys)[]> OptionsRows = new()
     {
@@ -65,6 +66,7 @@ public sealed partial class ClassicSurface
     double _screenAsked = -9;   // (a second press before the game has closed the page would open the screen twice)
     bool OpensFromOptions(string key)
     {
+        if (MatchRowDoes(key)) return true;   // (MatchRows.cs)
         if (_options == "" || Array.Find(OptionsOpeners, o => o.Key == key) is not { Key: not null } to) return false;
         if (to.Screen == 0) { OptionsInto(to.Label); return true; }
         if (Now - _screenAsked is >= 0 and < 2) return true;
@@ -113,6 +115,7 @@ public sealed partial class ClassicSurface
             _tabsBeside = _settingsTabs;
             _settings.First(s => s.Key == AdvancedSwitch).Label = InWords("Show advanced settings", "Advanced settings");
             (_options, _optionsUnder, _settingsOpen, _sideColumn, _settingsScroll, _playWay, _screenAsked) = (page, "", true, false, 0, null, -9);
+            MatchRowsOpen();   // (MatchRows.cs)
             _settingsTabs = [OptionsTab()]; _padThere = Project != null && MenuPads(Project.Root).Pads().Count > 0;
             var rows = GetVisibleSettings(); _sel = RowNear(rows, 0, rows.Length, 0);
             FollowPadPage();   // (ControllerArtwork.cs)
@@ -133,7 +136,7 @@ public sealed partial class ClassicSurface
     }
 
     bool AdvancedShown => _iniValues.GetValueOrDefault(AdvancedSwitch, "0") == "1";
-    bool OptionsHides(string key) => GameLevelOf(key) is >= 0 and var level && !_gameCan[level] || key == "screen:brightness" && _gameCan[GameLevelOf(GameBrightness)] || !GameScreens && key.StartsWith("screen:") || _options == "Display" && key is "renderer" or "gpu" && !AdvancedShown;
+    bool OptionsHides(string key) => GameLevelOf(key) is >= 0 and var level && !_gameCan[level] || key == "screen:brightness" && _gameCan[GameLevelOf(GameBrightness)] || !GameScreens && key.StartsWith("screen:") || InMatchPage && MatchHides(key) || _options == "Display" && key is "renderer" or "gpu" && !AdvancedShown;
     // The rows it shows come over the switch, which stays the chosen one.
     void AdvancedTurned()
     {
@@ -151,6 +154,7 @@ public sealed partial class ClassicSurface
     string OptionsHelp(string key)
     {
         if (Array.Find(OptionsOpeners, o => o.Key == key).Help is { } line) return UiLocale.Text(line);
+        if (key.StartsWith("do:")) return UiLocale.Text(MatchHelp(key));   // (MatchRows.cs)
         if (GameLevelOf(key) >= 0) return UiLocale.Text(GameLevelHelp(key));   // (GameValues.cs)
         const string waits = "Applies after a restart."; string help = SettingHelp(key);
         return LiveSettings.Contains(key) || help == waits ? UiLocale.Text(help) : help == "" ? UiLocale.Text(waits) : UiLocale.Text(help) + " " + UiLocale.Text(waits);
