@@ -756,11 +756,11 @@ void vi_pipe_pass(int ahead) {
     int game_fight_on(void);
     int live = game_fight_on() && !pipe_unfit && !ahead && !speed_mode && rt_refresh_mult == 1;
     if (live != pipe_live) {
+        fit_reset = 1;
         fprintf(stderr, "[display] SSBU_VI_PIPE: %s (so far %lld passes, %lld waits given up, %lld frame ends that found no free buffer)\n",
                 live ? "on, a fight" : "off", pipe_passes, pipe_timeouts, pipe_blocked);
         queue_lock();
         pipe_live = live; pipe_token = pipe_need = pipe_loaded = 0;
-        fit_reset = 1;
         ll_count = ll_next = ll_draw_count = ll_draw_next = 0;   /* (low_latency measures again: other spans) */
         queue_unlock();
     }
