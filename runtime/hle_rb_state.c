@@ -2441,6 +2441,7 @@ static void step(const char *what) {   /* (a load's progress, for a crash in the
     fflush(stderr);
 }
 
+static int save_log_on(void);   /* (SSBU_RB_SAVE_LOG, below) */
 /* A save at the safe point: 1 saved, 0 not (no hold), 2 a load came back here (to the state this
  * call saved). (noinline: its frame is the one a load returns into) */
 /* (run-ahead: rb_save_home_only) A parked thread on a job's fiber, not its own. */
