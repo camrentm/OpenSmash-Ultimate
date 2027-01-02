@@ -4873,6 +4873,17 @@ int rb_lite_skip(Cpu *c, int group) { return lite_skipped_now(c, group); }
  * frames run again: what the collector costs here. */
 static int skipf_bits = -1, gc_rerun = -1;
 static long long skipf_n[6];
+/* Run-ahead's hidden frame R is the real one, and the frame shown after it is thrown away at the load: what a frame run
+ * again may leave out has to run in R. rb_fast alone took R for a frame run again, so these functions and the collector
+ * never ran in a frame that was kept. SSBU_RA_REAL=0: as before. SSBU_RA_GC_MS=<ms> (default 0.15, as SSBU Arena's
+ * SSBU_RB_GC_MS): the collector's time in R; none in the frames thrown away. */
+static int ra_real_hidden(void), ra_thrown(void);   /* (run-ahead, below) */
+static double ra_gc_ms = -1, ra_gc_spent[2]; static long long ra_gc_steps[2]; static u64 ra_gc_L;   /* ([0] in R, [1] in frames thrown away) */
+static int ra_real_on(void) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("SSBU_RA_REAL"), *m = getenv("SSBU_RA_GC_MS"); on = !(e && *e == '0'); ra_gc_ms = m && *m ? atof(m) : 0.15; }
+    return on;
+}
 /* (round 6) The collector in a real frame fills the time the frame has left, by the clock: a tick with a rollback that got
  * shorter was given back to it (the frame's last part went from 0.7 to 2.2 ms as the load and the frames run again shrank).
  * SSBU_RB_GC_CATCH=0: none in the real frame that ends a catch-up either (the frame the player waits for; the frames after
@@ -4881,11 +4892,25 @@ static int gc_catch = -1; static double gc_cap_ms = -1;
 int rb_skipf(Cpu *c, int which) {
     if (skipf_bits < 0) { const char *e = getenv("SSBU_RB_SKIPF"); skipf_bits = e && *e ? (int)strtol(e, NULL, 0) : 53; }   /* (53: all but bits 1 and 3. Was all six, 63, since v0.5.0 round 7; 0: none. Skipping bit 3 (7101357e20) in re-run frames made the name tag above the fighter bounce in rollback room matches; bit 1 (71022dec30) also stays running, as skipping it was the v0.5.0 stutter, see #508) */
     if (!(skipf_bits >> which & 1) || rb_fast <= 0 || !S.in_fight || c->thread != rb_main_kthread) return 0;
+    if (ra_real_hidden() && ra_real_on()) return 0;
     skipf_n[which]++;
     return 1;
 }
 void rb_gc_step(Cpu *c, GuestFn *orig) {
     if (!rb_on || !S.in_fight || c->thread != rb_main_kthread || c->x[30] != 0x71037480c0ull) { orig(c); return; }
+    int kept = ra_real_hidden(), thrown = ra_thrown();
+    if (kept || thrown) {   /* (run-ahead) */
+        ra_gc_L = c->x[0];
+        if (ra_real_on() && (thrown || gc_frame_ms >= ra_gc_ms)) { gc_skipped++; c->x[20] = 0; return; }
+        if (thrown || ra_real_on()) {
+            double t0 = now_ms();
+            orig(c);
+            double d = now_ms() - t0;
+            ra_gc_spent[thrown] += d; ra_gc_steps[thrown]++;
+            gc_frame_ms += d;
+            return;
+        }
+    }
     if (gc_rerun < 0) { const char *e = getenv("SSBU_RB_GC_RERUN"); gc_rerun = e && *e && *e != '0'; }   /* (none by default since v0.5.0, round 7; 1: as before) */
     int again = rb_fast > 0;
     if (again && !gc_rerun) { gc_skipped++; c->x[20] = 0; return; }
@@ -6155,6 +6180,8 @@ static int ra_frames(void) {
     return n < 0 ? 0 : n > 3 ? 3 : n;
 }
 int rb_ra_predicting(void) { return rb_on && ra_predicting(&ra); }
+static int ra_real_hidden(void) { return ra_engaged && ra.phase == RA_REAL; }
+static int ra_thrown(void) { return ra_engaged && ra.phase == RA_AHEAD; }
 
 static void ra_trace(Cpu *c, char kind, u32 key) {
     if (!ra_tf) return;
@@ -6187,6 +6214,7 @@ static void ra_next(Cpu *c, u32 key, int hide) {
     gpu_hide_fast = hide && !draw_hidden;
     InterlockedExchange(&rb_fast, hide ? 1 : 0);
     ra_seg_host = ra_shown;
+    gc_frame_ms = 0;   /* (the collector's time is counted a segment) */
     if (!hide) {
         ra_trace(c, 'S', key); ra_shown++;
         double t = now_ms();
@@ -6253,6 +6281,11 @@ static void ra_report(const char *why) {
         ra_jobs_waits = ra_jobs_late = 0; ra_jobs_wait_ms = ra_jobs_wait_max = 0; }
     fprintf(stderr, "[rb] run-ahead: %lld of %lld loads came before the frame shown's picture was taken (never shown); %.2f ms waited for it per load\n",
             ra_unshown, ra_ms_n, ra_ms_n ? ra_show_wait_ms / (double)ra_ms_n : 0.0);
+    {   /* (a heap that only grows: the collector's work is not kept. L + 24: the global state; + 16 and + 24: its bytes) */
+        u64 g = ra_gc_L ? ld64(ra_gc_L + 24) : 0;
+        fprintf(stderr, "[rb] run-ahead: Lua collector: %lld steps, %.3f ms a frame in the real frames; %lld steps, %.3f ms a frame in the frames thrown away; heap %.1f MB\n",
+                ra_gc_steps[0], ra_gc_spent[0] / n, ra_gc_steps[1], ra_gc_spent[1] / n, g ? (double)(ld64(g + 16) + ld64(g + 24)) / 1048576.0 : 0.0);
+        memset(ra_gc_steps, 0, sizeof ra_gc_steps); memset(ra_gc_spent, 0, sizeof ra_gc_spent); }
     ra_unshown = 0; ra_show_wait_ms = 0;
     memset(ra_ms, 0, sizeof ra_ms); memset(ra_ms_max, 0, sizeof ra_ms_max); ra_ms_n = 0; ra_gaps = ra_gaps_late = 0;
 }
