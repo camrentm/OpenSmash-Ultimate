@@ -555,6 +555,7 @@ static volatile LONG ls_ahead; static int ls_watch;   /* (ls_watch: past the fig
 /* (A logic frame can stand still over several safe points, a KO's slow motion: the pads keyed m are read after the first of
  * them, so a state saved at a later one - the first left out, as a catch-up's last frame is - has the wrong guess in it.
  * ls_late: the tags of states saved so; a rollback to m goes back to m - 1 then) */
+static int still_every = -1, still_n = 1; static long long still_count;   /* (SSBU_RB_TEST_STILL, below) */
 static u32 ls_late[256]; static long long ls_late_n;
 static int ls_is_late(u32 tag) { return ls_late[tag & 255] == tag; }
 static int load_same_on(void) {
@@ -1665,6 +1666,7 @@ static void net_report(void) {
     fprintf(stderr, "[rb] resyncs: %lld (%lld DESYNCs at frames 30 or more after the last one's rollback), rollbacks impossible: %lld, saves left out while a wrong guess waited: %lld; at most %u logic frames between two compared\n",
             net_resyncs, net_desyncs_at_resync, net_impossible, net_saves_pending, net_gap_max);
     fprintf(stderr, "[rb] resyncs with no state in the frames hashed alike: %lld; saves refused (a thread stayed in a job): %lld\n", net_resync_impossible, net_saves_refused);
+    if (still_every > 0) fprintf(stderr, "[rb] test: logic frames made to stand still: %lld\n", still_count);
     {   const char *e = getenv("SSBU_RB_LOAD_SAME");
         if (e && *e == '1') fprintf(stderr, "[rb] SSBU_RB_LOAD_SAME: %lld rollbacks to the wrong guess's own frame, %lld to the one before it (that frame stood still when saved)%s", ls_used, ls_late_n, ls_ahead ? "" : "\n");
         if (e && *e == '1' && ls_ahead) fprintf(stderr, "; then off: a pad keyed %u was read before that frame's safe point\n", ls_ahead_lf); }
@@ -2670,6 +2672,31 @@ static int pipe_save_first(void) {
     int vi_pipe_on(void);
     return on && rb_on && vi_pipe_on() && S.in_fight && net_mode && !ra_engaged;
 }
+/* SSBU_RB_TEST_STILL=<every>[,<n>] (a test, off by default; the same in every game): from 2 s into a net fight, every
+ * <every>-th logic frame stands still for n more frames (1, at most 8), as in a KO's slow motion, which bots seldom bring
+ * about while rollbacks run: the game's count is put back at the next safe point, before anything looks at it. Which
+ * frames is a function of the count alone, in a frame run again too: a load puts back how many had been held
+ * (still_loaded). For ls_late, above: the report's "to the one before it" must then be over 0. */
+static u32 still_lf; static int still_held; static u8 still_at[256];
+static void still_test(void) {
+    if (still_every < 0) {
+        const char *e = getenv("SSBU_RB_TEST_STILL");
+        still_every = 0;
+        if (e && *e) { sscanf(e, "%d,%d", &still_every, &still_n); if (still_every < 2) still_every = 0; if (still_n < 1 || still_n > 8) still_n = 1; }
+        if (still_every) fprintf(stderr, "[rb] test: every %dth logic frame stands still for %d more frame(s) (SSBU_RB_TEST_STILL)\n", still_every, still_n);
+    }
+    if (!still_every) return;
+    u32 lf = ld32(LOGIC_FRAME);
+    if (rb_on && S.in_fight && net_mode && we_sp_ok && !ra_engaged && lf == still_lf + 1 && still_lf > net_key0 + 120 &&
+        still_lf % (u32)still_every == 0 && still_held < still_n) {
+        st32(LOGIC_FRAME, still_lf);
+        still_held++; if (rb_fast <= 0) still_count++;
+        return;
+    }
+    if (lf != still_lf) still_held = 0;
+    still_lf = lf;
+}
+static void still_loaded(u32 key) { still_lf = key; still_held = still_at[key & 255]; }
 static void net_step(Cpu *c, u64 frame) {
     int bn_was_real = rb_fast <= 0;
     if (bn_was_real) { gc_catch_tick = 0; gc_frame_ms = 0; }   /* (rb_gc_step) */
@@ -3011,6 +3038,7 @@ static void net_step(Cpu *c, u64 frame) {
     else {
         rb_save_tag = key;
         ls_late[key & 255] = lf_new ? ~0u : key;
+        still_at[key & 255] = (u8)still_held;
         double t0 = now_ms();
         bn_mark("save", key);
         int r = rb_save(c, frame);
@@ -3018,7 +3046,7 @@ static void net_step(Cpu *c, u64 frame) {
         if (r == 2) {
             rb_io_loaded();
             rb_load_anyframe = 0; lite_in_post = 1;
-            logic_frame_loaded(); catch_total = pending_fast; rb_fast = pending_fast; catch_from = ld32(LOGIC_FRAME);
+            logic_frame_loaded(); still_loaded(ld32(LOGIC_FRAME)); catch_total = pending_fast; rb_fast = pending_fast; catch_from = ld32(LOGIC_FRAME);
             catch_depth = (int)pending_fast; catch_n = 0; catch_at[0] = now_ms(); catch_load_ms = catch_at[0] - ring_load_t0;
             if (bn_on_ > 0) bn_load += catch_load_ms;
             return;
@@ -6309,6 +6337,7 @@ static void record_before_steps(Cpu *c) {
 __attribute__((noinline)) void rb_job_kick(Cpu *c, GuestFn *orig) {
     u64 lr = c->x[30];
     void vi_pipe_pass(int ahead);
+    if (lr == SAFE_POINT) still_test();
     int pipe_after = lr == SAFE_POINT && pipe_save_first();   /* (the wait after this safe point's work) */
     if (lr == SAFE_POINT) { pipe_cpu = c; if (!pipe_after) vi_pipe_pass(rb_on && ra_engaged); }   /* (SSBU_VI_PIPE, ipc_vi.c: the wait for the display, after the submission) */
     if (!rb_on) { orig(c); return; }
