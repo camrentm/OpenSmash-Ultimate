@@ -543,6 +543,20 @@ static void tape_clear(void) {
 }
 
 static double seg_poll, seg_fe_in, seg_fe_out;   /* (the profile of re-run frames: this frame's marks) */
+/* SSBU_RB_LOAD_SAME=1 (off by default): a wrong guess at logic frame m is rolled back to the state saved at m, not m - 1.
+ * The main loop goes safe point, pads, logic: the state tagged m is taken before any pad keyed m is read, so it has nothing
+ * of the wrong guess, and one frame less runs again in every rollback (3.8 of them on average at delay 0). It also gives
+ * the fight's first logic frame a state to go back to ("a wrong guess at logic frame 1 found no state before it").
+ * m - 1 came with the port: its states are named by the last frame run, these by the next. A pad keyed past the last safe
+ * point (read after the logic frame moved on, before the next safe point) would break that: seen once in a fight, the
+ * rest of it goes back to m - 1 (ls_ahead). A resync keeps m - 1: the last state both games hashed alike. */
+static volatile LONG ls_ahead; static int ls_watch;   /* (ls_watch: past the fight's first safe point) */
+ static u32 ls_ahead_lf; static long long ls_used;
+static int load_same_on(void) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("SSBU_RB_LOAD_SAME"); on = e && *e == '1'; }
+    return on && !ls_ahead;
+}
 static volatile LONG64 pr_hist[2][5], pr_reads_p0;   /* (#181: pad reads in fights by [another thread than the safe point's][logic frame - the safe point's, -2..+2]) */
 static int net_pad_for(u32 id, u32 key, u64 *buttons, i32 *lx, i32 *ly, i32 *rx, i32 *ry, i32 *lt, i32 *rt);
 /* (net mode: from a match set-up until the fight, players 1 and 2 hold nothing: in the entrance and countdown
@@ -619,6 +633,7 @@ void rb_pad(u32 id, u64 *buttons, i32 *lx, i32 *ly, i32 *rx, i32 *ry, i32 *lt, i
         int other = GetCurrentThreadId() != S.thread, d = (int)(lf - pr_sp_lf);
         int b = d < -1 || d > 2 ? 0 : d + 2;
         InterlockedIncrement64(&pr_hist[other][b]);
+        if (d > 0 && ls_watch && !InterlockedExchange(&ls_ahead, 1)) ls_ahead_lf = lf;
         if (id == 0) InterlockedIncrement64(&pr_reads_p0);
         if (!other) { bn_mark(id == 0 ? "poll0" : "poll", lf); lite_in_post = 0; }
     }
@@ -1645,6 +1660,9 @@ static void net_report(void) {
     fprintf(stderr, "[rb] resyncs: %lld (%lld DESYNCs at frames 30 or more after the last one's rollback), rollbacks impossible: %lld, saves left out while a wrong guess waited: %lld; at most %u logic frames between two compared\n",
             net_resyncs, net_desyncs_at_resync, net_impossible, net_saves_pending, net_gap_max);
     fprintf(stderr, "[rb] resyncs with no state in the frames hashed alike: %lld; saves refused (a thread stayed in a job): %lld\n", net_resync_impossible, net_saves_refused);
+    {   const char *e = getenv("SSBU_RB_LOAD_SAME");
+        if (e && *e == '1') fprintf(stderr, "[rb] SSBU_RB_LOAD_SAME: %lld rollbacks to the wrong guess's own frame%s", ls_used, ls_ahead ? "" : "\n");
+        if (e && *e == '1' && ls_ahead) fprintf(stderr, "; then off: a pad keyed %u was read before that frame's safe point\n", ls_ahead_lf); }
     fprintf(stderr, "[rb] resyncs given up (no frame hashed alike after them): %s; left out as too deep: %lld\n", net_resync_off ? "yes" : "no", net_resync_too_deep);
     fprintf(stderr, "[rb] saves held up by a thread in a job: %lld waited for it, %lld not made (SSBU_RB_SAVE_HOME)\n", rb_save_away_waits, rb_save_away_refused);
     fprintf(stderr, "[rb] loads held up by a thread on another fiber: %lld went ahead after a wait, %lld refused; %lld rollbacks from an older state instead\n",
@@ -2733,6 +2751,7 @@ static void net_step(Cpu *c, u64 frame) {
         net_key0 = net_low = key; net_t0 = now_ms(); net_done = 0;
         early_key = 0; early_sends = early_skipped = 0;   /* (SSBU_RB_EARLY_SEND) */
         we_sp_ok = 0;
+        ls_ahead = 0; ls_ahead_lf = 0; ls_used = 0; ls_watch = 1;
         pace_reset(key);
         fprintf(stderr, "[rb] loop mode: fight starts at logic frame %u\n", key);
         bn_fight_start();
@@ -2901,7 +2920,8 @@ static void net_step(Cpu *c, u64 frame) {
         if (loop_early < 0) { const char *e = getenv("SSBU_RB_LOOP_EARLY"); loop_early = !(e && *e == '0'); }
         if (loop_early && lazy && rb_fast <= 0 && net_mode == 1) net_deliver(key, 0);
     }
-    int skip_save = lazy && rb_fast <= 0 && net_remote_low() >= key + 1;   /* (every other player's: M7) */
+    /* (SSBU_RB_LOAD_SAME: the state at key + 1 serves a wrong guess there, so this one is needed only for the pad of key) */
+    int skip_save = lazy && rb_fast <= 0 && net_remote_low() >= key + (load_same_on() ? 0 : 1);   /* (every other player's: M7) */
     /* SSBU_RB_NET_SAVE_EVERY=<n> (default 2): a state at least every n-th logic frame while pads are guessed, not every
      * one. A wrong guess at m then loads the newest state at m - 1 or before (rb_ring_find): at most n - 1 frames more
      * run again, and only on a rollback, while a save is paid at every guessed frame (a save cost 6.7 ms on average,
@@ -3123,7 +3143,9 @@ static void net_step(Cpu *c, u64 frame) {
  * no state was loaded. */
 static void net_rollback(Cpu *c, u64 frame, u32 key, u32 m) {
     u32 found = 0;
-    int age = rb_ring_find(m - 1, &found);
+    /* (m == key: the logic frame stands still, no frame would run again) */
+    u32 target = load_same_on() && m < key && !(net_resync_pending && m == net_resync_last) ? m : m - 1;
+    int age = rb_ring_find(target, &found);
     if (age < 0) {   /* (#181: said, not left silently) */
         net_impossible++;
         if (net_resync_pending && m == net_resync_last) { net_resync_pending = 0; if (net_resync_same > 0) net_resync_same--; net_resync_hopeless = m + 1; }   /* (nothing ran again: no try; and none to that frame will run) */
@@ -3141,7 +3163,8 @@ static void net_rollback(Cpu *c, u64 frame, u32 key, u32 m) {
         rb_release_held(); return;
     }
     int depth = (int)(key - found);
-    net_extra += (long long)(m - 1 - found);   /* (frames run again only because no state was kept at m - 1) */
+    if (found == m) ls_used++;
+    net_extra += (long long)(target - found);   /* (frames run again only because no state was kept at m - 1) */
     if (net_resync_pending) { net_resync_pending = 0; net_resync_key = key; }
     net_rollbacks++; net_rerun += depth; net_depth[depth < 15 ? depth : 15]++;
     /* (the hashes from the wrong guess on go; the frames before it ran on the pads they have now, and their run again
@@ -3150,7 +3173,7 @@ static void net_rollback(Cpu *c, u64 frame, u32 key, u32 m) {
     /* (sound while a guess is the newest real pad before the frame, held - rbn_get: a frame before m is guessed again
      * alike. A guess made otherwise, a stick carried on, must clear from found + 1 again) */
     catch_hash_from = m;
-    for (u32 f = m; f <= key; f++) if (f - net_key0 < 1u << 20) net_final[f - net_key0] = 0;
+    for (u32 f = found == m ? m + 1 : m; f <= key; f++) if (f - net_key0 < 1u << 20) net_final[f - net_key0] = 0;   /* (the state's own frame is not hashed again) */
     pending_fast = depth;
     ring_load_t0 = now_ms();
     bn_mark("load", m);
