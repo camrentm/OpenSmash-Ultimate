@@ -2602,6 +2602,11 @@ __declspec(noinline) int rb_save(Cpu *c, u64 frame) {
     /* (M6: a slow save logged at most once in 60. PC 2's saves were nearly all over 8 ms at delay 1, and each
      * logged one walked every page bit for the line (present_runs, ~500 000 pages) on top: twopc20, 3330 of
      * 5715 saves logged. The net work line has every save's parts, a second at a time.) */
+    /* SSBU_RB_SAVE_LOG=1: a line for every save, its frame and its start on the performance counter, to pair with late frames */
+    static int save_log = -1;
+    if (save_log < 0) { const char *e = getenv("SSBU_RB_SAVE_LOG"); save_log = e && *e == '1'; }
+    if (save_log) fprintf(stderr, "[rb] save %lld: logic frame %u, began at %.3f ms: %.2f ms (threads %.2f, memory %.2f, of it (de)commits %.2f; %llu pages)\n",
+                          saves, rb_save_tag, t0, total, t1 - t0, mstat.ms, mstat.t[4], mstat.pages);
     static long long slow_logged;
     int slow = total > 8 && saves - slow_logged >= 60;
     if (slow) slow_logged = saves;
