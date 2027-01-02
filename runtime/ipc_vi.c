@@ -817,7 +817,8 @@ static DWORD WINAPI vsync_thread(LPVOID unused) {
                 /* (the hold's frame queued its window texture, but the job that draws it - the first submission after the
                  * QueueBuffer, SSBU_VI_READY's mark - was still running at the refresh, so polling waited or polling was
                  * off and the buffer showed its old 3-frames-before picture. Off for a second, as for a late frame) */
-                int undrawn = ll_delayed && ready_on > 0 && (!vi_slot_drawn(oldest) || vi_ready_waited > ll_freq / 1000);
+                int undrawn = ll_delayed && ready_on > 0 && !(pipe && after_load) &&   /* (SSBU_VI_PIPE: a rollback's lateness, not the hold's) */
+                              (!vi_slot_drawn(oldest) || vi_ready_waited > ll_freq / 1000);
                 show_held(hold);
                 if (ll_delayed && show_waited > ll_freq / 1000) { ll_backoff = 60; ll_late_frames++; d = 0; }   /* (the card was still drawing it) */
                 else if (undrawn) { ll_backoff = 60; ll_late_frames++; ll_undrawn_frames++; d = 0; }
