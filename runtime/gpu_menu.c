@@ -39,6 +39,8 @@
 #include "net.h"
 #include "pad.h"
 #include "padusb.h"
+#include "gpu_random.h"
+#include "random_pool.h"
 #include "settings.h"
 #include "sim_version.h"
 
@@ -145,7 +147,7 @@ static void private_play_notices(void)
 int menu_visible(void)
 {
     private_play_notices();
-    return open_ || news_open_ || (toast_until && (toast_until == 1 || GetTickCount64() < toast_until)); }
+    return open_ || news_open_ || random_overlay_shown() || (toast_until && (toast_until == 1 || GetTickCount64() < toast_until)); }
 
 /* ---- keys from the window's thread ---------------------------------------------------- */
 static volatile LONG q[64], q_head, q_tail;
@@ -234,7 +236,7 @@ enum {
     R_RUMBLE, R_GC_SWITCH, R_KEYBOARD, R_BACKGROUND, R_PADS_FILE,
     R_NET_STATUS, R_NET_COPY_CODE, R_NET_MODE, R_NET_CODE, R_NET_SERVER, R_NET_NAME, R_NET_DIRECT, R_NET_PROTOCOL,
     R_LOBBY, R_MATCH_FIND, R_MATCH_CANCEL, R_ROOMS,
-    R_UI_LANGUAGE, R_LANGUAGE, R_VOLUME, R_UW_ONLINE, R_OPEN_LOGS, R_RESTART, R_QUIT, R_REMAP_BACK, R_MODS_STATE, R_MOD_CODE, R_MODS_OFF, R_LAN_ROOMS,
+    R_UI_LANGUAGE, R_LANGUAGE, R_VOLUME, R_RANDOM, R_UW_ONLINE, R_OPEN_LOGS, R_RESTART, R_QUIT, R_REMAP_BACK, R_MODS_STATE, R_MOD_CODE, R_MODS_OFF, R_LAN_ROOMS,
     R_KEYS, R_KEYS_BACK, R_KEYS_RESET, R_RENDERER, R_ROOMS_PREV, R_ROOMS_NEXT, R_ROOMS_GAME_PAGE, R_RUNAHEAD, R_NET_ROLLBACK, R_NET_DELAY, R_NET_REGION,
     R_FRAMERATE, R_MOTION, R_KB_MOVE,
     R_PADSEL_FIRST = 300, /* + the controller's place (PAD_SLOTS at most): opens its settings */
@@ -1588,6 +1590,12 @@ static void build(void)
         r = add(R_VOLUME, K_CHOICE, W_NOW, "Volume", "The game's whole sound, over the game's own sound settings; 0% is silent.");
         snprintf(r->value, sizeof r->value, "%d%%", audio_master_volume());
         note_env(r, "SSBU_VOLUME");
+#ifndef __APPLE__   /* (no page there yet: gpu_random.c) */
+        r = add(R_RANDOM, K_CHOICE, W_NOW, "Random fighter menu",
+                "On: X on Random in the fighter select chooses which fighters it can pick. Online, players who have it on can see each other's list. Off: the game's own Random.");
+        snprintf(r->value, sizeof r->value, "%s", on_off(random_menu_on()));
+        note_env(r, "SSBU_RANDOM_MENU");
+#endif
     }
         add(R_RESTART, K_ACTION, W_NONE, "Restart the game", "Starts the game again (for the settings with an amber square). A match in progress is lost.");
         add(R_QUIT, K_ACTION, W_NONE, "Quit the game", "Closes the game. A match in progress is lost.");
@@ -1959,6 +1967,9 @@ static void change(const Row *row, int dir)
         display_set_aspect(SHAPES[i]);   /* (taken at the next frame) */
         break;
     }
+    case R_RANDOM:
+        random_menu_set(!random_menu_on());
+        break;
     case R_UW_ONLINE:
     {
         int on = !display_uw_online_saved();
@@ -4425,6 +4436,8 @@ void menu_draw(float w, float h)
             news_draw(w, h, s);
         else if (news_tab_up() && k > 0)
             news_tab_draw(w, h, s, -(1 - k) * (48 * 1.35f * s + 4 * s));
+        if (!news_open_)
+            random_overlay_draw(w, h);
         draw_toast(w, h, s);
         return;
     }

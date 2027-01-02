@@ -376,6 +376,22 @@ static int rom_lookup(const char *path, u32 *dir, u32 *file) {
     return 1;
 }
 
+static u64 arc_at, arc_size;
+static BOOL CALLBACK arc_find(PINIT_ONCE o, PVOID p, PVOID *ctx) {
+    u32 dir = 0, file = NONE;
+    (void)o; (void)p; (void)ctx;
+    if (rom_lookup("data.arc", &dir, &file) && file != NONE) { arc_at = rom.data + rom_file(file)->offset; arc_size = rom_file(file)->size; }
+    return TRUE;
+}
+static void ready(void);
+/* (gpu_random.c, on a thread of its own) data.arc's bytes [at, at + size); 0: not there, or not read */
+int rom_arc_read(u64 at, void *buf, u64 size) {
+    static INIT_ONCE found = INIT_ONCE_STATIC_INIT;
+    ready();
+    InitOnceExecuteOnce(&found, arc_find, NULL, NULL);
+    return size <= arc_size && at <= arc_size - size && rom_read(arc_at + at, buf, size);
+}
+
 /* ---- mounts and handles ---------------------------------------------------------- */
 typedef enum { M_ROM = 1, M_HOST, M_SAVE, M_ARC } MountKind;
 static struct Mount {

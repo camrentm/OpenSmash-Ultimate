@@ -32,6 +32,7 @@
 #include "audio.h"
 #include "display.h"    /* (display_ini_path) */
 #include "settings.h"
+#include "set_menu_sound.h"
 #ifdef _WIN32
 #define COBJMACROS
 #include <mmsystem.h>   /* after windows.h */
@@ -122,6 +123,7 @@ static void feed(u8 *out, u32 len) {
     int any = release_due();
     LeaveCriticalSection(&audio.lock);
     if (any) SetEvent(played_event);
+    set_menu_sound_mix((i16 *)out, len / FRAME, audio.volume * (f32)audio_master_volume() / 100.0f);
     if (dry && (dry <= 10 || dry % 100 == 0 || audio_log))
         fprintf(stderr, "[audio] the game's sound ran out at %.3f s (%llu times so far): waiting for %u ms of it\n",
                 rt_now_ns() / 1e9, (unsigned long long)dry, audio.lead / (RATE / 1000 * FRAME) / 2);

@@ -2652,6 +2652,8 @@ int main(int argc, char **argv) {
     mod_refresh_init();   /* material lifetime hooks, before guest threads start */
     movie_test_start();
     test_fight_start();
+    void random_pool_start(void);   /* (hle_random_pool.c: who Random can be) */
+    random_pool_start();
 #ifndef _WIN32
 #ifndef __APPLE__
     void gfx_nv_cache_early(void);   /* (gpu_d3d11.c, #638: NVIDIA's driver cache path before SDL loads the Vulkan driver) */

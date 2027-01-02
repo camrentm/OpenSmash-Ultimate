@@ -330,6 +330,22 @@ int rbn_choice_parse(const uint8_t *b, size_t len, RbnChoice *c) {
     return 1;
 }
 
+size_t rbn_random_build(uint8_t *b, size_t cap, const RbnRandom *r) {
+    if (cap < RBN_RANDOM_BYTES || r->player < 0 || r->player >= RBN_PLAYERS) return 0;
+    memset(b, 0, RBN_RANDOM_BYTES);
+    b[0] = RBN_MSG_RANDOM; b[1] = (uint8_t)r->player; b[2] = (uint8_t)((r->random != 0) | (r->sure != 0) << 1);
+    put64(b + 8, r->chara);
+    memcpy(b + 16, r->on, sizeof r->on);
+    return RBN_RANDOM_BYTES;
+}
+int rbn_random_parse(const uint8_t *b, size_t len, RbnRandom *r) {
+    if (len != RBN_RANDOM_BYTES || b[0] != RBN_MSG_RANDOM || b[1] >= RBN_PLAYERS) return 0;
+    r->player = b[1]; r->random = b[2] & 1; r->sure = b[2] >> 1 & 1;
+    r->chara = get64(b + 8);
+    memcpy(r->on, b + 16, sizeof r->on);
+    return 1;
+}
+
 size_t rbn_rules_build(uint8_t *b, size_t cap, const RbnRules *r) {
     if (r->player < 0 || r->player >= RBN_PLAYERS || r->len < 0 || r->len > RBN_RULES_CHUNK || r->off < 0 || r->total < 0 ||
         r->total > RBN_RULES_MAX || r->off + r->len > r->total || cap < (size_t)(RBN_RULES_HEAD + r->len)) return 0;

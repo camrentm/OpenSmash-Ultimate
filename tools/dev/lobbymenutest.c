@@ -56,7 +56,7 @@ const RtModule rt_module_main = {.build_id = build_text};
 #include "../../runtime/net_backend.h"
 static const char *const FILES[CONFIG_FILES] = {"display.ini", "controllers.ini", "launcher.ini", "online_server.txt",
                                                 "online_name.txt", "online_direct.txt", "online_protocol.txt",
-                                                "online_rollback.txt", "online_delay.txt"};
+                                                "online_rollback.txt", "online_delay.txt", "random.ini"};
 const char *config_path(enum ConfigFile file) { return (unsigned)file < CONFIG_FILES ? FILES[file] : NULL; }   /* (this folder's) */
 #ifdef _WIN32
 u64 rt_now_ns(void) {
@@ -125,6 +125,12 @@ void display_set_uw_online(int on) { (void)on; }
 int display_window_height_fits(int height) { (void)height; return 1; }
 void display_set_window_height(int height) { (void)height; }
 int gfx_renderer(void) { return RENDERER_D3D11; }
+/* (hle_random_pool.c, gpu_random.c: Random's page) */
+static int random_menu = 1;
+int random_menu_on(void) { return random_menu; }
+void random_menu_set(int on) { random_menu = on; }
+int random_overlay_shown(void) { return 0; }
+void random_overlay_draw(float w, float h) { (void)w; (void)h; }
 int audio_master_volume(void) { return 100; }                 /* (ipc_audio.c: the master volume) */
 void audio_set_master_volume(int percent) { (void)percent; }
 /* (hle_mod_switch.c: no mods here) */

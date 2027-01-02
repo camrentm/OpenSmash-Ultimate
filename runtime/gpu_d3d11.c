@@ -6584,7 +6584,8 @@ static void save_sampled(void) {
 }
 
 /* SSBU_CAPTURE=<dir>: save the game's picture there every few seconds (frame_N.bmp); with
- * SSBU_CAPTURE_WINDOW too, the window's back buffer as well, as fitted into it (window_N.bmp). */
+ * SSBU_CAPTURE_WINDOW too, the window's back buffer as well, as fitted into it (window_N.bmp); with
+ * SSBU_CAPTURE_OVERLAY=1 as well, with the overlay and the settings menu on it. */
 static void save_bmp(ID3D11Texture2D *back, const char *path) {
     D3D11_TEXTURE2D_DESC td;
     ID3D11Texture2D_GetDesc(back, &td);
@@ -7457,7 +7458,9 @@ void d3d11_present(u64 guest, u32 width, u32 height) {
         ID3D11DeviceContext_PSSetShaderResources(ctx, 0, 1, &none);
     }
     if (rtv_srgb) ID3D11RenderTargetView_Release(rtv_srgb);
-    capture(final_tex, back);   /* (before the overlay) */
+    static int capture_overlay = -1;
+    if (capture_overlay < 0) { const char *e = getenv("SSBU_CAPTURE_OVERLAY"); capture_overlay = e && *e == '1'; }
+    if (!capture_overlay) capture(final_tex, back);   /* (before the overlay) */
     present_hash(final_tex);
 
     /* debug keys and the overlay */
@@ -7615,6 +7618,7 @@ void d3d11_present(u64 guest, u32 width, u32 height) {
     if (on_dxvk() && prewarm_status(prep, sizeof prep, &prep_progress)) overlay_message(prep, prep_progress);
     else overlay_message(NULL, -1);
     overlay_present(dev, ctx, rtv, fit_x, fit_y, fit_w, fit_h, overlay, details ? detail : hint);
+    if (capture_overlay) capture(final_tex, back);
     if (menu_shot) {   /* F3 with the settings menu open: the window as it is, menu and all */
         CreateDirectoryA("screenshots", NULL);
         SYSTEMTIME st;

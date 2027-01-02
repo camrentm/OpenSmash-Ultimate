@@ -195,6 +195,12 @@ static void test_rest(void) {
     k = rbn_pre_build(buf, sizeof buf, &pr);
     CHECK(k == RBN_PRE_BYTES && buf[0] == RBN_MSG_PRE && buf[1] == 5 && buf[2] == 0 && buf[3] == 0 && buf[4] == 0xef && buf[7] == 0x89, "PRE's eight bytes");
     CHECK(rbn_pre_parse(buf, k, &pb) && pb.player == 5 && pb.frames == 0x89abcdefu, "PRE back");
+    /* RANDOM (9) */
+    RbnRandom ra = {1, 1, 1, 0xc100000fd5f7fa78ull, {0x81, [15] = 0x20}}, rc;
+    k = rbn_random_build(buf, sizeof buf, &ra);
+    CHECK(k == 32 && RBN_RANDOM_BYTES == 32 && buf[0] == 9 && buf[1] == 1 && buf[2] == 3 && !buf[3] && buf[8] == 0x78 && buf[15] == 0xc1 && buf[16] == 0x81 && buf[31] == 0x20, "RANDOM's bytes");
+    CHECK(rbn_random_parse(buf, k, &rc) && rc.player == 1 && rc.random && rc.sure && rc.chara == ra.chara && !memcmp(rc.on, ra.on, 16), "RANDOM back");
+    CHECK(!rbn_random_parse(buf, 31, &rc) && !rbn_choice_parse(buf, k, &(RbnChoice){0}) && !rbn_parse(buf, k, &(RbnMsg){0}), "RANDOM is no other message");
 }
 
 /* ---- what an unknown or malformed message does: dropped, not misread -------------------------- */

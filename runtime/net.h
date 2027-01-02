@@ -162,6 +162,9 @@ int ldn_in_network(u32 ip);
 #define NET_RB_PORT 7701
 typedef void (*NetRbSink)(u32 src_ip, const void *data, u32 len);   /* (the client's thread) */
 void net_rb_sink(NetRbSink sink);
+/* (the client's thread) Sees each such message before the sink, and without one: 1: it was for it, the sink does not get it */
+typedef int (*NetRbFirst)(u32 src_ip, const void *data, u32 len);
+void net_rb_first(NetRbFirst first);
 void net_rb_send(u32 dst_ip, const void *data, u32 len);   /* dst 0: every player of the room (or the lobby code) */
 /* This player's room, itself included, lowest address first: a private room's members, or this
  * player and the players of its Local Wireless room in the lobby. 0 until joined. */

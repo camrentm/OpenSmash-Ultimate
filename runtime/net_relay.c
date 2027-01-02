@@ -940,8 +940,12 @@ double net_link_heard_ms(void) { u64 p = last_pong; return !net_backend && joine
 static volatile NetRbSink rb_sink;
 static volatile LONG64 rb_out_data, rb_out_lobby, rb_in_direct, rb_in_relayed, rb_in_lobby;
 void net_rb_sink(NetRbSink sink) { rb_sink = sink; }
+static NetRbFirst volatile rb_first;
+void net_rb_first(NetRbFirst first) { rb_first = first; }
 static int rb_take(u32 src, u16 dport, const u8 *data, u32 len, volatile LONG64 *count) {   /* 1: the sink's */
     NetRbSink s = rb_sink;
+    NetRbFirst first = rb_first;
+    if (first && dport == NET_RB_PORT && len && first(src, data, len)) return 1;
     if (!s || dport != NET_RB_PORT) return 0;
     InterlockedIncrement64(count);
     if (len) s(src, data, len);

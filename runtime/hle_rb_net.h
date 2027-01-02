@@ -167,6 +167,15 @@ enum { RBN_MSG_PRE = 8 };
 typedef struct RbnPre { int player; uint32_t frames; } RbnPre;
 size_t rbn_pre_build(uint8_t *buf, size_t cap, const RbnPre *p);
 int rbn_pre_parse(const uint8_t *buf, size_t len, RbnPre *p);
+/* RANDOM: who a player's Random could have been (hle_random_pool.c), sent with its CHOICE and now and then until the fight, and
+ * shown to the others. type 9 | player u8 | flags u8 (1: the fighter came from Random, 2: True Random) | 0 u8 x5 | chara u64 (who it
+ * became, as in the CHOICE) | on 0x10 bytes (bit n % 8 of byte n / 8: fighter n, net_discord_core.h's numbers). It is what the other
+ * game says of itself. (Older games drop it.) */
+enum { RBN_MSG_RANDOM = 9 };
+#define RBN_RANDOM_BYTES 32
+typedef struct RbnRandom { int player, random, sure; uint64_t chara; uint8_t on[0x10]; } RbnRandom;
+size_t rbn_random_build(uint8_t *buf, size_t cap, const RbnRandom *r);
+int rbn_random_parse(const uint8_t *buf, size_t len, RbnRandom *r);
 int rbn_ready_parse(const uint8_t *buf, size_t len, RbnReady *r);
 int rbn_rules_parse(const uint8_t *buf, size_t len, RbnRules *r);
 int rbn_choice_parse(const uint8_t *buf, size_t len, RbnChoice *c);

@@ -77,6 +77,7 @@ int rb_gn_fight_over(void) { return -1; }   /* (hle_online_delay.c, #686: no fig
 #include "runahead.h"
 #include "net_backend.h"
 #include "net_results.h"   /* (the lobby's count of matches played: online_report_match) */
+#include "random_pool.h"
 #include "mastery_tag.h"   /* (the results' tag shows mastery points: hle_mastery_tag.c) */
 #include "hle_rb_autodelay.h"   /* (0.6.0: the Auto input delay rule, SSBU Arena's v5) */
 
@@ -1553,6 +1554,7 @@ int rb_slot_remote_gc(u32 id) { return id < RBN_PLAYERS && ch_have_peer[id] && c
 int hid_slot_is_gc(u32 id);   /* (hle_hid.c) this PC's slot plays a GameCube controller now */
 static void net_choice_send(int ask);
 static int net_choice_take(const u8 *buf, int len);
+static int net_random_take(const u8 *buf, int len);
 static int net_rules_take(const u8 *buf, int len);
 static int net_ready_take(const u8 *buf, int len);
 static int net_pre_take(const u8 *buf, int len);
@@ -1866,6 +1868,7 @@ static void net_receive(u32 key) {
         if (net_left_take(buf, n)) continue;
         if (net_pre_take(buf, n)) continue;
         if (net_choice_take(buf, n)) continue;
+        if (net_random_take(buf, n)) continue;
         if (!rbn_parse(buf, (size_t)n, &m) || m.player == net_local || m.player >= net_n) continue;
         if (rbl_accept(m.player) < 0) continue;
         int p = m.player;
@@ -2605,6 +2608,7 @@ static void net_step(Cpu *c, u64 frame) {
         }
         memset(net_acked_by, 0, sizeof net_acked_by); memset(net_heard, 0, sizeof net_heard); net_checked = key;
         net_countdown = 0;
+        random_theirs_when(2);   /* (the fight begins: the card away) */
         /* (every count of the report from zero: it added up over a session's fights, twopc14) */
         net_rollbacks = net_rerun = net_waits = net_too_deep = net_saves_made = net_saves_skipped = net_saves_same = net_saves_sparse = net_saves_threads = net_saves_pending = net_older = 0;
         net_resyncs = net_impossible = 0; net_resync_last = net_resync_key = net_last_good = net_resync_seen = 0; net_resync_pending = 0;
@@ -3283,6 +3287,7 @@ static void net_hello(int now) {
         if (net_menu_take(buf, len)) continue;
         if (net_left_take(buf, len)) continue;   /* (outside fights: only the sudden death's hold minds it) */
         if (net_choice_take(buf, len)) continue;
+        if (net_random_take(buf, len)) continue;
         if (!rbn_hello_parse(buf, (size_t)len, &h)) continue;   /* (the peer's pads from a fight it is already in: they come again) */
         if (h.version != RBN_VERSION) {
             if (!bad_version++) fprintf(stderr, "[rb] handshake: the peer speaks version %d, this game %d: no agreement (both PCs need the same build)\n", h.version, RBN_VERSION);
@@ -3315,6 +3320,25 @@ static void net_hello(int now) {
  * set up before the other had started never agreed (twopc4-7: one PC set up first, the other started a
  * room away), so the two began from different seeds and on different sides. */
 /* A CHOICE from the peer: kept (the newest), and ours sent back (it may be waiting for it). 1: it was one. */
+/* (hle_random_pool.c: who this player's Random could be, for the other game to show, and the other player's) */
+static RbnRandom random_mine; static int random_have_mine;
+static void net_random_send(void) {
+    u8 out[RBN_RANDOM_BYTES];
+    size_t k = random_have_mine ? rbn_random_build(out, sizeof out, &random_mine) : 0;
+    if (k) rbl_send(out, (int)k);
+}
+static void net_random_set(u64 st) {   /* (this game's own panel, its choice just read) */
+    random_have_mine = random_pool_mine(ld64(st + 0x80), ch_mine.chara, &random_mine.random, &random_mine.sure, random_mine.on);
+    random_mine.player = net_local; random_mine.chara = ch_mine.chara;
+}
+static int net_random_take(const u8 *buf, int len) {
+    RbnRandom r;
+    if (!rbn_random_parse(buf, (size_t)len, &r)) return 0;
+    if (r.player == net_local || r.player >= net_n || rbl_accept(r.player) < 0) return 1;
+    if (net_local == 0) for (int k = 1; k < net_n; k++) if (k != r.player) rbl_send_to(k, buf, len);   /* (the host passes it on) */
+    random_theirs(r.player, r.random, r.sure, r.chara, r.on);
+    return 1;
+}
 static int net_choice_take(const u8 *buf, int len) {
     RbnChoice c;
     if (!rbn_choice_parse(buf, (size_t)len, &c)) return 0;
@@ -3337,6 +3361,7 @@ static void net_choice_send(int ask) {
     ch_mine.ask = ask;
     size_t k = rbn_choice_build(out, sizeof out, &ch_mine);
     if (k) rbl_send(out, (int)k);
+    net_random_send();
 }
 /* ---- name tags (version 10) ------------------------------------------------------------------------------------
  * The save's name tags are a list of 0xF7D8-byte slots (the save at 0x13ac8; the game keeps two copies in memory,
@@ -3876,6 +3901,7 @@ static void net_load_keepalive(void) {
     if (now - last < 16) return;
     last = now;
     net_hello(0);
+    {   static double sent; if (now - sent >= 500) { sent = now; net_random_send(); } }   /* (a lost one: again) */
     net_pre_send_n(pre_frames ? pre_logic_last - pre_logic0 : 0);   /* (before the first frame since the set-up: the count of a game that loads) */
 }
 static int net_pre_take(const u8 *buf, int len) {
@@ -4483,6 +4509,7 @@ static void net_results_frame(Cpu *c) {
     frames++;
     if (net_online && (mgr != mgr0 || now_ms() - t0 > 120000)) {   /* (an Online match's results: the scene gone, or 2 minutes on) */
         online_forget(mgr != mgr0 ? "the fight's scene is gone" : "2 minutes after the fight"); net_armed = 0;
+        random_theirs_when(0);
         InterlockedExchange(&net_results, 0);
         return;
     }
@@ -4502,6 +4529,7 @@ static void net_results_frame(Cpu *c) {
         if (!ended && rm) {
             net_results_t0 = now_ms(); InterlockedExchange(&net_results_a, 0);
             InterlockedExchange(&net_results, 1); cnt0 = cnt; num0 = num;
+            random_theirs_when(3);
             fprintf(stderr, "[rb] results: this game's A and B pressed on every player's card too (entry count %llu, fighters %llu)\n", cnt, num);
         }
         return;
@@ -4510,6 +4538,7 @@ static void net_results_frame(Cpu *c) {
                     : now_ms() - t0 > MENU_MAX_MS ? "3 minutes on" : NULL;
     if (end) {
         InterlockedExchange(&net_results, 0); ended = 1; t_end = now_ms();
+        random_theirs_when(0);   /* (the results are over) */
         fprintf(stderr, "[rb] results: %s: A and B no longer mirrored\n", end);
         tag_restore("the results are over");
         if (net_online) { online_forget("the results are over"); net_armed = 0; }   /* (the next Online match: other players, maybe) */
@@ -5901,6 +5930,20 @@ static void record_after(Cpu *c, const u64 args[8], void *ctx) {
         f_71017880c0_orig(c);
         *c = keep;
         memcpy(online_rec[idx], P(u8, rec), ONLINE_REC); online_rec_have[idx] = 1;
+        if (idx != net_local) {   /* (the name they are online by, + 0x28, UTF-16, 10 letters at most: who the list of their Random is of) */
+            char said[3 * 10 + 1];
+            size_t n = 0;
+            for (int k = 0; k < 10; k++) {
+                u32 u = online_rec[idx][0x28 + 2 * k] | (u32)online_rec[idx][0x29 + 2 * k] << 8;
+                if (!u) break;
+                if (u >= 0xD800 && u < 0xE000) u = '?';   /* (half of a pair: no such letter in the game's fonts) */
+                if (u < 0x80) said[n++] = (char)u;
+                else if (u < 0x800) { said[n++] = (char)(0xC0 | u >> 6); said[n++] = (char)(0x80 | (u & 63)); }
+                else { said[n++] = (char)(0xE0 | u >> 12); said[n++] = (char)(0x80 | (u >> 6 & 63)); said[n++] = (char)(0x80 | (u & 63)); }
+            }
+            said[n] = 0;
+            random_theirs_name(said);
+        }
         memcpy(P(u8, rec), conv_rec, ONLINE_REC);
         memcpy(P(u8, args[0]), conv_panel, 0x460);
     }
@@ -5943,6 +5986,7 @@ static void record_before_steps(Cpu *c) {
         }
         fprintf(stderr, "[rb] record build: player 1's, called from %s\n", chain);
         if (c->x[30] == MATCH_SETUP_CALLER) { void ra_set_up(void); watchdog_note("rollback: record_before -> ra_set_up"); ra_set_up(); }   /* (run-ahead: its first save's copy in the loading) */
+        random_theirs_when(0); random_have_mine = 0;   /* (a new set-up: nobody's list yet) */
         if (net_mode == 2) {
             if (sd_holding && c->x[30] == MATCH_SETUP_CALLER) sd_hold_end("a new match is set up");
             net_armed = c->x[30] == MATCH_SETUP_CALLER;
@@ -5967,6 +6011,7 @@ static void record_before_steps(Cpu *c) {
         watchdog_note("rollback: record_before (after the rules)");
         if (online_match) { memcpy(online_hdr_rb, P(u8, MELEE_INFO), ONLINE_HDR); online_hdr_rb_have = 1; }   /* (online_restore) */
         net_countdown = 1;
+        random_theirs_when(1);
         net_pre_reset();       /* (the GO! freeze: a new set-up's loading watched again) */
         { extern void (*gfx_wait_hook)(void); gfx_wait_hook = net_load_keepalive; }   /* (round 4: heard through the match's shader wait) */
         if (net_results) { InterlockedExchange(&net_results, 0); fprintf(stderr, "[rb] results: a new match set up: A and B no longer passed\n"); }
@@ -6009,6 +6054,7 @@ static void record_before_steps(Cpu *c) {
             memset(&ch_mine, 0, sizeof ch_mine);
             ch_mine.player = net_local; ch_mine.chara = ld64(st + 0x88); ch_mine.colour = ld8(st + 0x90);
             tag_mine(st);
+            net_random_set(st);
             ch_mine.gc = hid_slot_is_gc((u32)net_local);
             if (ch_mine.gc) fprintf(stderr, "[rb] handshake: this game's player plays a GameCube controller: its slot is one on every PC\n");
             if (net_local == 0) {
