@@ -3044,6 +3044,9 @@ static void net_step(Cpu *c, u64 frame) {
                 extern long long rb_we_n[4];
                 fprintf(stderr, "[rb] rollbacks from the wait for the display, fight frame %lld: %lld when the buffer came, %lld inside the wait, of %lld rollbacks; %lld points looked at, %lld loads refused there\n",
                         S.frames, rb_we_n[0], rb_we_n[1], net_rollbacks, rb_we_n[2], rb_we_n[3]);
+                extern long long rb_pipe_waited[2]; int vi_pipe_on(void);
+                if (vi_pipe_on()) fprintf(stderr, "[rb] rollbacks from SSBU_VI_PIPE's wait for the refresh, fight frame %lld: %lld of %lld; %lld loads refused there\n",
+                                          S.frames, rb_pipe_waited[0], net_rollbacks, rb_pipe_waited[1]);
             }
             net_save_spacing(rb_save_count ? rb_save_parts[3] / (double)rb_save_count : 0, net_saves_made, net_saves_sparse, net_rollbacks, 0);
             if (rb_save_count) {
@@ -3206,6 +3209,42 @@ void rb_wait_point(Cpu *c) {
     net_rollback(c, 0, key, m);   /* (returns only if no state was loaded: the wrong guess is then the safe point's) */
     rb_load_anyframe = 0;
     rb_we_n[kind == 2]--; rb_we_n[3]++;
+}
+
+/* (SSBU_VI_PIPE, ipc_vi.c vi_pipe_pass) The game waits at its safe point, before anything of it ran, until a refresh takes
+ * the picture it queued. A wrong guess seen in that wait is rolled back at once, not after the refresh: the load and the
+ * frames run again start that much earlier, and the picture still queued is set aside for the refresh (vi_rb_load). They
+ * end at this same safe point, which then goes on, and the frame's first pad read waits for the release as ever
+ * (vi_pipe_pad). Called every ms or so by vi_pipe_pass, no lock held; it returns only when nothing was loaded.
+ * SSBU_RB_PIPE_WAIT=0: off (rolled back after the refresh); 2: in loop mode too (its pads come by frame, not by time). */
+static Cpu *pipe_cpu;   /* (the main thread's, from rb_job_kick) */
+long long rb_pipe_waited[2];   /* (rollbacks from that wait; loads refused there) */
+int rb_pipe_look_on(void) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("SSBU_RB_PIPE_WAIT"); on = e && *e ? atoi(e) : 1; }
+    if (!on || !rb_on || !S.in_fight || !(net_mode == 2 || (on >= 2 && net_mode == 1)) || (net_mode == 2 && !net_armed)) return 0;
+    if (rb_fast > 0 || rb_catchup || !we_sp_ok || !net_got || net_done || net_resync_pending || ra_engaged) return 0;
+    return pipe_cpu && GetCurrentThreadId() == S.thread && pipe_cpu->thread == rb_main_kthread;
+}
+void rb_pipe_look(void) {
+    if (!rb_pipe_look_on()) return;
+    u32 key = we_sp_key + 1;
+    if (ld32(LOGIC_FRAME) != key) return;   /* (the logic frame stands still or jumped: left to the safe point) */
+    if (net_mode == 2) net_receive(we_sp_key); else net_deliver(key, 0);
+    u32 m = rbn_peek_mismatch();
+    if (!m || m > we_sp_key || net_resync_pending) return;
+    static u32 refused_at;   /* (a load refused: not again and again in the same wait, each try holds the threads) */
+    if (refused_at == key) return;
+    m = rbn_take_mismatch();
+    rb_pipe_waited[0]++;
+    void vi_pipe_aside(int on);
+    vi_pipe_aside(1);
+    rb_load_anyframe = 1;
+    net_rollback(pipe_cpu, 0, key, m);   /* (returns only if no state was loaded: the wrong guess is then the safe point's) */
+    rb_load_anyframe = 0;
+    vi_pipe_aside(0);
+    rb_pipe_waited[0]--; rb_pipe_waited[1]++;
+    refused_at = key;
 }
 
 /* (SSBU_VI_PIPE, ipc_vi.c vi_pipe_pad: a real frame's first pad read, after low_latency's hold.) The safe point took the
@@ -4932,18 +4971,29 @@ static void skip_flags(void) {
                                             * same with the catch-ups hidden as a net one's (SSBU_RB_RING_HIDE=1): 15 with 57, none with 49; the
                                             * catch-ups not measurably slower) */
 }
+/* With SSBU_VI_PIPE a catch-up's last frame is neither drawn nor shown either (the picture of its first pass was): it leaves
+ * out its presentation work too, all but what the next, real frame's picture is made from - the camera (lite group 1) and
+ * the preparation lists (kicks 16 and 32). After SSBU Arena's LASTLITE and LASTPIC (r1_ring.c rgs_skip_now), whose real
+ * frame after a rollback had nothing to draw without those. SSBU_RB_PIPE_LITE=0: the last frame runs whole. */
+static int last_hidden(void) {
+    static int on = -1;
+    int vi_pipe_on(void);
+    if (on < 0) { const char *e = getenv("SSBU_RB_PIPE_LITE"); on = !(e && *e == '0'); }
+    return on && vi_pipe_on();
+}
 static int kick_skipped(u64 lr) {
-    if (rb_fast <= 1) return 0;
+    if (rb_fast <= 0 || (rb_fast == 1 && !last_hidden())) return 0;
     if (skip_mask < 0) skip_flags();
+    int skip_mask_now = rb_fast == 1 ? skip_mask & 1 : skip_mask;
     int prep = lr == SAFE_POINT || lr == 0x710374baa8ull || lr == 0x710374bad8ull || lr == 0x710374bb08ull;
     int la = lr == 0x7103749aacull, lb = lr == 0x7103749b48ull;
-    if (((skip_mask & 1) && prep) || ((skip_mask & 16) && la) || ((skip_mask & 32) && lb)) { kicks_skipped++; return 1; }
+    if (((skip_mask_now & 1) && prep) || ((skip_mask_now & 16) && la) || ((skip_mask_now & 32) && lb)) { kicks_skipped++; return 1; }
     /* 2: the render list's kick (0x710374c688). Its culling job sets a byte the main loop spins on
      * (13.0.4 0x7103749f48), [0x71053375a8] + 0x140 (13.0.4 0x71053365a8, data one page on): set
      * here instead, as the PR's runahead.c ra_kick2 does. The PR measured 0.3% of the picture changed.
      * HERE IT CRASHES (rend_crash: a task worker calls a stale pointer from the job runner in the
      * first rollbacks): not in the default mask. */
-    if ((skip_mask & 2) && lr == 0x710374c688ull) {
+    if ((skip_mask_now & 2) && lr == 0x710374c688ull) {
         u64 p = ld64(0x71053375a8ull);
         if (p) st8(p + 0x140, 1);
         kicks_skipped++;
@@ -4957,7 +5007,7 @@ static int kick_skipped(u64 lr) {
 static int lite_post1 = -1; static volatile int lite_in_post;
 static int lite_skipped_now(Cpu *c, int grp) {
     if (lite_post1 < 0) { const char *e = getenv("SSBU_RB_LITE_POST1"); lite_post1 = e && *e == '1'; }
-    if (rb_fast <= 0 || (rb_fast == 1 && !(lite_post1 && lite_in_post))) return 0;
+    if (rb_fast <= 0 || (rb_fast == 1 && !(lite_post1 && lite_in_post) && !(grp != 1 && last_hidden()))) return 0;
     if (lite_mask < 0) skip_flags();
     u64 lr = c->x[30];
     if (!(lite_mask & grp) || lr < MAIN_LOOP_LO || lr >= MAIN_LOOP_HI) return 0;
@@ -6190,7 +6240,7 @@ static void record_before_steps(Cpu *c) {
 __attribute__((noinline)) void rb_job_kick(Cpu *c, GuestFn *orig) {
     u64 lr = c->x[30];
     void vi_pipe_pass(int ahead);
-    if (lr == SAFE_POINT) vi_pipe_pass(rb_on && ra_engaged);   /* (SSBU_VI_PIPE, ipc_vi.c: the wait for the display, after the submission) */
+    if (lr == SAFE_POINT) { pipe_cpu = c; vi_pipe_pass(rb_on && ra_engaged); }   /* (SSBU_VI_PIPE, ipc_vi.c: the wait for the display, after the submission) */
     if (!rb_on) { orig(c); return; }
     if (!kick_skipped(lr)) orig(c);
     if (rb_on && lr == SAFE_POINT) {

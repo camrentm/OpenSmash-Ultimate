@@ -254,6 +254,12 @@ static int vi_ready_skip(void) {
  * next frame starts when a buffer comes free. Returns its slot, or -1 if none is queued. */
 static volatile int pipe_token, pipe_need;   /* (SSBU_VI_PIPE: a release not used yet; the game's pass has still to wait for one) */
 static volatile int pipe_loaded;              /* (a rollback's load since the last picture taken: a late picture is its cost, not low_latency's) */
+/* (SSBU_VI_PIPE, a rollback from vi_pipe_pass's wait: hle_rb_core.c rb_pipe_look) The picture queued when the load came, which
+ * the next refresh still has to show: the load and the frames run again free its slot, but none of them draws (gpu_queue.c
+ * j->hide) and the next real frame waits for that refresh's release before its pad read, so its pixels stay. */
+static struct { volatile int on; int slot; u32 size; u64 mark; u8 buffer[sizeof ((Slot *)0)->buffer]; } pipe_aside;
+static volatile int pipe_aside_want;   /* (that load is under way: vi_rb_load sets the picture aside) */
+static long long pipe_asides;
 static int vi_reacq = -1;   /* (rollback: the slot on screen when a catch-up's load freed it - vi_rb_load) */
 /* ---- Buffers handed out in turn (SSBU_VI_ORDER; =0: the lowest free one, as before 2026-11-24) ----------------------
  * The game draws each frame into one of its three window textures chosen by its own frame count (hle_latency.c: entry
@@ -314,6 +320,17 @@ static int take_oldest_held(int hold);
 static int take_oldest(void) { return take_oldest_held(0); }
 static int take_oldest_held(int hold) {
     int oldest = -1;
+    if (pipe_aside.on) {   /* (older than anything queued since. Its slot is the frames' run again already: nothing of the queue changes) */
+        pipe_aside.on = 0;
+        pipe_token = 0;
+        WakeAllConditionVariable(&queue.freed);
+        queue.frames++;
+        shown_size = pipe_aside.size;
+        memcpy(shown, pipe_aside.buffer, shown_size);
+        shown_mark = pipe_aside.mark;
+        shown_slot = pipe_aside.slot; shown_left = 0;
+        return pipe_aside.slot;
+    }
     for (int i = 0; i < SLOTS; i++)
         if (queue.slots[i].state == QUEUED && (oldest < 0 || queue.slots[i].queued_at < queue.slots[oldest].queued_at)) oldest = i;
     if (oldest >= 0) {
@@ -692,7 +709,8 @@ static void ll_wait_until(LONG64 at) {
  *   spans low_latency goes by then run from the pad read (ll_release moved there), and rollbacks' are not counted.
  * The price: the processor's and the card's work for a frame must fit in one refresh one after the other.
  * Only in a fight, at 60 refreshes a second, not with SSBU_SPEED or run-ahead, and never in a catch-up's frames. A
- * rollback's last frame run again is not shown (its picture was, before the load): the next frame is the corrected one. */
+ * rollback's last frame run again is not shown (its picture was, before the load): the next frame is the corrected one.
+ * (SSBU_RB_PIPE_WAIT, on with it: a rollback found due in the first of those waits starts there, hle_rb_core.c rb_pipe_look.) */
 static DWORD pipe_thread;
 static long long pipe_passes, pipe_timeouts, pipe_blocked;
 static int pipe_want(void) {
@@ -706,9 +724,11 @@ static int pipe_want(void) {
 }
 int vi_pipe_on(void) { return pipe_live; }
 static int pipe_queued(void) {   /* (under the queue's lock) */
+    if (pipe_aside.on) return 1;
     for (int i = 0; i < SLOTS; i++) if (queue.slots[i].state == QUEUED) return 1;
     return 0;
 }
+void vi_pipe_aside(int on) { pipe_aside_want = on; }   /* (hle_rb_core.c rb_pipe_look, around its load) */
 /* (under the queue's lock) asleep until a refresh takes a picture or releases the game; 0: `until` passed */
 static int pipe_sleep(ULONGLONG until) {
     ULONGLONG now = GetTickCount64();
@@ -736,6 +756,7 @@ void vi_pipe_pass(int ahead) {
                 live ? "on, a fight" : "off", pipe_passes, pipe_timeouts, pipe_blocked);
         queue_lock();
         pipe_live = live; pipe_token = pipe_need = pipe_loaded = 0;
+        pipe_aside.on = 0;
         ll_count = ll_next = ll_draw_count = ll_draw_next = 0;   /* (low_latency measures again: other spans) */
         queue_unlock();
     }
@@ -743,8 +764,19 @@ void vi_pipe_pass(int ahead) {
     pipe_thread = GetCurrentThreadId();
     ULONGLONG until = GetTickCount64() + 100;   /* (never for good: a present held up, a window moved) */
     queue_lock();
-    while (pipe_queued()) if (!pipe_sleep(until)) { pipe_timeouts++; break; }
-    pipe_need = 1;
+    pipe_need = 1;   /* (before the wait: a rollback from it comes back at the safe point, and the frame after it waits for the release too) */
+    int rb_pipe_look_on(void); void rb_pipe_look(void);   /* (hle_rb_core.c: the other players' pads that come meanwhile) */
+    int look = rb_pipe_look_on();
+    while (pipe_queued()) {
+        if (look) {
+            queue_unlock();
+            rb_pipe_look();   /* (a rollback does not come back here) */
+            queue_lock();
+            if (!pipe_queued()) break;
+        }
+        ULONGLONG next = GetTickCount64() + 1;
+        if (!pipe_sleep(look && next < until ? next : until)) { pipe_timeouts++; break; }
+    }
     pipe_passes++;
     queue_unlock();
 }
@@ -769,7 +801,7 @@ static DWORD WINAPI vsync_thread(LPVOID unused) {
     for (;;) {
         /* (rollback build, M4: while rb_fast, the frames a load runs again are neither paced nor
          * shown: each is taken off the queue as soon as it is drawn, and the next refresh is now) */
-        int fast = rb_fast > 0 && !keep_pending;
+        int fast = rb_fast > 0 && !keep_pending && !pipe_aside.on;   /* (pipe_aside: a picture waits for its refresh) */
         double lat_tick_ms = 0;
         LONG64 refresh_at = 0;   /* (low_latency: the release is timed from the refresh, not from after SSBU_VI_READY's wait and the take) */
         if (!fast) {
@@ -787,9 +819,10 @@ static DWORD WINAPI vsync_thread(LPVOID unused) {
         int hold = d > 0 && !pipe && ll_hold_on();
         int after_load = pipe_loaded;
         queue_lock();
+        int aside = pipe_aside.on;
         int oldest = not_drawn ? -1 : take_oldest_held(hold);
-        u64 draw_mark = !fast && oldest >= 0 ? ready_mark[oldest] : 0;
-        if (!fast && oldest >= 0) pipe_loaded = 0;
+        u64 draw_mark = !fast && oldest >= 0 && !aside ? ready_mark[oldest] : 0;
+        if (!fast && oldest >= 0 && !aside) pipe_loaded = 0;   /* (the picture set aside is from before the load: the next one may be late) */
         /* (rollback, fast and nothing queued: wait for the game's next frame - up to 2 ms, then a refresh
          * all the same - rather than signal refreshes in a spin: thousands of them, each through the
          * kernel's lock, and the game counted them as dropped refreshes) */
@@ -817,7 +850,7 @@ static DWORD WINAPI vsync_thread(LPVOID unused) {
                 /* (the hold's frame queued its window texture, but the job that draws it - the first submission after the
                  * QueueBuffer, SSBU_VI_READY's mark - was still running at the refresh, so polling waited or polling was
                  * off and the buffer showed its old 3-frames-before picture. Off for a second, as for a late frame) */
-                int undrawn = ll_delayed && ready_on > 0 && !(pipe && after_load) &&   /* (SSBU_VI_PIPE: a rollback's lateness, not the hold's) */
+                int undrawn = ll_delayed && !aside && ready_on > 0 && !(pipe && after_load) &&   /* (SSBU_VI_PIPE: a rollback's lateness, not the hold's) */
                               (!vi_slot_drawn(oldest) || vi_ready_waited > ll_freq / 1000);
                 show_held(hold);
                 if (ll_delayed && show_waited > ll_freq / 1000) { ll_backoff = 60; ll_late_frames++; d = 0; }   /* (the card was still drawing it) */
@@ -934,6 +967,18 @@ void vi_rb_load(const void *p) {
     if (rb_vi_catchup()) ll_rb_from = ll_release ? ll_release : qpc_now();   /* (low_latency: the catch-up timed from the release before it, ll_rb_kept) */
     vi_reacq = reacq_on && rb_vi_catchup() && !pipe_live ? on_screen : -1;   /* (SSBU_VI_PIPE: the game's wait is not for a buffer) */
     pipe_loaded = 1;
+    if (pipe_aside_want && pipe_live && rb_vi_catchup() && !pipe_aside.on) {
+        int q = -1;
+        for (int i = 0; i < SLOTS; i++)
+            if (queue.slots[i].state == QUEUED && (q < 0 || queue.slots[i].queued_at > queue.slots[q].queued_at)) q = i;
+        if (q >= 0) {   /* (none: a refresh took it since) */
+            pipe_aside.slot = q; pipe_aside.size = queue.slots[q].buffer_size;
+            memcpy(pipe_aside.buffer, queue.slots[q].buffer, pipe_aside.size);
+            pipe_aside.mark = ready_on > 0 && ready_mark[q] ? ready_mark[q] : gpu_queue_mark();   /* (drawn: its drawing job's) */
+            pipe_aside.on = 1; pipe_asides++;
+        }
+    }
+    pipe_aside_want = 0;
     for (int i = 0; i < SLOTS; i++) { queue.slots[i].state = s[i].state; queue.slots[i].queued_at = s[i].queued_at; queue.slots[i].gpu_mark = s[i].gpu_mark; queue.slots[i].keep = 0; }
     keep_pending = 0;
     if (ready_on > 0) { for (int i = 0; i < SLOTS; i++) ready_mark[i] = 1; ready_last_q = -1; }
