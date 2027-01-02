@@ -115,6 +115,12 @@ int rbn_online_delay_for_rtt(double rtt_ms);
  * newest round trips' p50 and p90, microseconds) + bump frames for the rollback cost (0..2), at least 2, at most 7; never under
  * old, the 0.5.x rule's delay (rbn_online_delay_for_rtt: above 7 only from ~259 ms) */
 int rbn_auto_v5_delay(long eff_us, int bump, int old);
+/* The frames that rule plays under SSBU Arena's v4 (before the floor of 2 and the rollback cost's frames): 2, or
+ * SSBU_RB_AUTO_LESS=<0..5> (0: Arena's v5 exactly). v4 is the one-way trip plus 2 frames, which leaves rollback nothing to
+ * do. Two games on one PC (Ryzen 7 7840HS, 2027-01-02, calm bots, 3 ms jitter, no loss; a minute, two runs each): at 43 ms
+ * delay 2 had 0-7 rollbacks a minute, at 82 ms delay 3 had 0-5, all at 60 fps with no desync and no frame over 25 ms,
+ * where Auto took 4 and 5. People change inputs more than those bots: Arena's telemetry says each frame less rolls back more. */
+int rbn_auto_less(void);
 /* This game's own input delay for a fight: the player's setting (online_delay.txt: -1 auto, else frames) kept within 1..9, else
  * the agreed one. It may differ from the other game's: a pad goes out with the frame it counts for, so the other game needs
  * no word of it, older builds included (Slippi's players each set their own the same way). Less delay here is fewer pads

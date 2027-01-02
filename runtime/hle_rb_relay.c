@@ -192,7 +192,7 @@ static int rbr_recv(void *buf, int cap) {
         u32 from = q[k].from;
         int n = q[k].len < cap ? q[k].len : cap;
         memcpy(buf, q[k].data, (size_t)n);
-        double at = hold > 0 ? clock_ms() : q[k].at;   /* (a simulated hold: the message "arrives" as it is let through, so the round trips measured include it) */
+        double at = q[k].at + (hold > 0 ? hold : 0);   /* (a simulated hold: the message "arrives" when it ends, as hle_rb_link.c's; not when the game asks, up to a frame later: 43 ms read as 50-67) */
         ReleaseSRWLockExclusive(&q_lock);
         if (!welcome(from)) { dropped++; continue; }
         last_from = from; last_at = at;

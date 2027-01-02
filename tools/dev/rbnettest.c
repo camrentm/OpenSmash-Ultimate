@@ -221,8 +221,15 @@ int main(int argc, char **argv) {
         static const struct { long eff_us; int bump, old, d; } a[] = {{0, 0, 1, 2}, {5000, 0, 1, 2}, {10667, 0, 1, 3}, {46000, 0, 2, 4}, {60000, 0, 2, 4},
             {87000, 0, 2, 5}, {110000, 0, 3, 5}, {132000, 0, 4, 6}, {144000, 0, 4, 7}, {400000, 0, 7, 7}, {46000, 1, 2, 5}, {46000, 2, 2, 6},
             {46000, 3, 2, 6}, {132000, 2, 4, 7}, {5000, 2, 1, 4}, {300000, 0, 9, 9}, {270000, 2, 8, 8}, {60000, -1, 2, 4}};
+        rb_setenv("SSBU_RB_AUTO_LESS", "0");   /* (Arena's rule as it is) */
         for (unsigned i = 0; i < sizeof a / sizeof *a; i++)
             if (rbn_auto_v5_delay(a[i].eff_us, a[i].bump, a[i].old) != a[i].d) { fprintf(stderr, "FAIL: Auto v5 for %ld us, +%d, 0.5.x %d is %d, not %d\n", a[i].eff_us, a[i].bump, a[i].old, rbn_auto_v5_delay(a[i].eff_us, a[i].bump, a[i].old), a[i].d); return 1; }
+        /* (the default here: 2 frames under it, at least 2, then the rollback cost's) */
+        static const struct { long eff_us; int bump, old, d; } l[] = {{0, 0, 1, 2}, {43000, 0, 2, 2}, {60000, 0, 2, 2}, {77000, 0, 2, 2}, {82000, 0, 2, 3},
+            {110000, 0, 3, 3}, {132000, 0, 4, 4}, {150000, 0, 4, 5}, {400000, 0, 7, 7}, {43000, 1, 2, 3}, {82000, 2, 2, 5}, {300000, 0, 9, 9}};
+        rb_setenv("SSBU_RB_AUTO_LESS", "2");
+        for (unsigned i = 0; i < sizeof l / sizeof *l; i++)
+            if (rbn_auto_v5_delay(l[i].eff_us, l[i].bump, l[i].old) != l[i].d) { fprintf(stderr, "FAIL: Auto less 2 for %ld us, +%d is %d, not %d\n", l[i].eff_us, l[i].bump, rbn_auto_v5_delay(l[i].eff_us, l[i].bump, l[i].old), l[i].d); return 1; }
         /* (a player's own delay: the setting within 1..9, -1 the agreed one) */
         static const struct { int set, agreed, d; } w[] = {{-1, 5, 5}, {0, 5, 1}, {1, 5, 1}, {3, 2, 3}, {9, 2, 9}, {25, 2, 9}};
         for (unsigned i = 0; i < sizeof w / sizeof *w; i++)

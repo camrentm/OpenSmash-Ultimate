@@ -1068,6 +1068,7 @@ void input_seq_mark(const char *what);   /* (hle_hid.c) */
  * load to the end of the frames run again) of a fight with at least RBAD_V5_COST_MIN_TICKS catch-ups; the newest such fight's
  * 99th percentile is kept in SSBU_RB_AUTO_COST_FILE (default build/rb_autodelay_cost.txt, "v5cost <ms> <age>") and forgotten after
  * RBAD_V5_COST_KEEP fights without one. A joiner sends its frames (0..2) in its hellos (RbnHello.cost); the host adds the largest.
+ * (2027-01) Played 2 frames under that here, at least 2 (rbn_auto_less, hle_rb_net.h; SSBU_RB_AUTO_LESS=0: Arena's rule as it is).
  * SSBU_RB_AUTO_DELAY_V5=0: the 0.5.x rule exactly (the cost is still measured); SSBU_RB_AUTO_COST_MS=<ms>: that cost (tests). */
 static int auto_v5_on(void) {
     static int on = -1; if (on < 0) { const char *e = getenv("SSBU_RB_AUTO_DELAY_V5"); on = !(e && e[0] == '0'); }
@@ -3270,8 +3271,8 @@ static void net_hello(int now) {
                     }
                     int v4 = rbad_v4_frames(eff_worst, 1000), old = net_delay;
                     net_delay = rbn_auto_v5_delay(eff_worst, bump, old);   /* (hle_rb_net.c: never under the 0.5.x rule, 8-9 from ~259 ms) */
-                    fprintf(stderr, "[rb] handshake: input delay Auto v5 (SSBU Arena's rule, SSBU_RB_AUTO_DELAY_V5=1):%s; covered %.1f ms -> v4 %d, + %d for the rollback cost (this PC +%d) -> %d (at most %d%s)\n",
-                            u, eff_worst / 1000.0, v4, bump, bump_own, net_delay, RBAD_V4_MAX, old > v4 + bump && old > RBAD_V4_MAX ? ", the 0.5.x rule's higher delay kept" : "");
+                    fprintf(stderr, "[rb] handshake: input delay Auto v5 (SSBU Arena's rule less SSBU_RB_AUTO_LESS frames):%s; covered %.1f ms -> v4 %d, - %d, at least 2, + %d for the rollback cost (this PC +%d) -> %d (at most %d%s)\n",
+                            u, eff_worst / 1000.0, v4, rbn_auto_less(), bump, bump_own, net_delay, RBAD_V4_MAX, old > v4 + bump && old > RBAD_V4_MAX ? ", the 0.5.x rule's higher delay kept" : "");
                 }
                 net_delay_how = NET_DELAY_AUTO;
             } else { fprintf(stderr, "[rb] handshake: input delay %d (set)\n", net_delay); net_delay_how = NET_DELAY_FIXED; }
