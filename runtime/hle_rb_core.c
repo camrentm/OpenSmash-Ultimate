@@ -3165,6 +3165,7 @@ static void net_step(Cpu *c, u64 frame) {
 /* The rollback for a wrong guess at logic frame m, this game at (or, from the wait for the display, about to reach) the
  * safe point of logic frame `key`: the newest state before m loaded, the frames up to `key` run again. Returns only when
  * no state was loaded. */
+static long long net_late_start;
 static void net_rollback(Cpu *c, u64 frame, u32 key, u32 m) {
     u32 found = 0;
     /* (m == key: the logic frame stands still, no frame would run again) */
@@ -3172,6 +3173,18 @@ static void net_rollback(Cpu *c, u64 frame, u32 key, u32 m) {
     u32 target = same && m < key ? m : m - 1;
     int age = rb_ring_find(target, &found);
     if (age >= 0 && target == m && found == m && ls_is_late(m)) { ls_late_n++; target = m - 1; age = rb_ring_find(target, &found); }
+    /* (no state before the wrong guess: the oldest one after it, if frames ran since. The guess taken stands for every wrong
+     * one up to now: left alone, the ones after it were never run again either - a fight's first logic frames at delay 0,
+     * frame 1 with no state before it, frame 2's wrong guess lost with it: a desync at frame 2. SSBU_RB_LOAD_OLDEST=0: as before) */
+    {   static int oldest = -1;
+        if (oldest < 0) { const char *e = getenv("SSBU_RB_LOAD_OLDEST"); oldest = !(e && *e == '0'); }
+        u32 last = rb_ring_count() ? rb_ring_tag(rb_ring_count() - 1) : 0;
+        if (age < 0 && oldest && !net_resync_pending && last >= net_key0 && last >= m && last < key) {
+            age = rb_ring_count() - 1; found = last; target = last;
+            if (++net_late_start <= 5) fprintf(stderr, "[rb] net mode: a wrong guess at logic frame %u found no state before it: run again from the oldest state kept, %u (this game at %u)%s\n",
+                                               m, last, key, last == m ? "" : "; the frames before that state keep the guess");
+        }
+    }
     if (age < 0) {   /* (#181: said, not left silently) */
         net_impossible++;
         if (net_resync_pending && m == net_resync_last) { net_resync_pending = 0; if (net_resync_same > 0) net_resync_same--; net_resync_hopeless = m + 1; }   /* (nothing ran again: no try; and none to that frame will run) */
