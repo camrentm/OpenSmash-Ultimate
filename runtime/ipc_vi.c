@@ -104,7 +104,6 @@ static volatile u32 lat_pass;
 /* (SSBU_SHOW_NOW, hle_frame_rate.c) Pass A's buffer is not shown: the game gets the same one again for pass B. */
 extern volatile int fr_phase;
 static int still_slot = -1;
-volatile u32 vi_still_extra;   /* (mod 3; part of the queue's savestate) */
 u32 vi_lat_tick(void) { return lat_pass; }
 /* (only the frames run at the clock's pace: a rollback's or run-ahead's frames run again (rb_fast) keep the count of the
  * frame they stand in for, so a picture's frame is the real-time frame it was shown for, and its content may be logic
@@ -324,6 +323,7 @@ static int vi_next_slot(int last) {   /* (under the queue's lock) the registered
     return -1;
 }
 static u64 ll_held;   /* (slots shown before, still held: freed at low_latency's release, below) */
+int vi_last_slot(void) { return vi_last_dq; }   /* (hle_latency.c) */
 static int vi_prev_dq = -1;   /* (vi_last_dq before the last hand-out: a CANCEL_BUFFER puts it back) */
 /* (DEQUEUE_BUFFER, under the queue's lock) The buffer to hand out, given the free ones and the lowest of them: the one in
  * turn if it is free; -1 ("would block") while the one in turn will come free without the game - queued, or shown with
@@ -1025,7 +1025,7 @@ void *vi_rb_save(void) {
     if (!s) { fprintf(stderr, "[display] a savestate of the buffer queue: out of memory, a load will leave the queue as it is\n"); return NULL; }
     queue_lock();
     for (int i = 0; i < SLOTS; i++) { s[i].state = queue.slots[i].state; s[i].queued_at = queue.slots[i].queued_at; s[i].gpu_mark = queue.slots[i].gpu_mark; }
-    s[SLOTS].state = vi_last_dq; s[SLOTS].queued_at = vi_still_extra; s[SLOTS].gpu_mark = 0;
+    s[SLOTS].state = vi_last_dq; s[SLOTS].queued_at = s[SLOTS].gpu_mark = 0;
     /* (low_latency's hold: a slot shown before and held until the release is free for the game - its memory has it
      * neither dequeued nor queued - so a load must not bring it back as on screen) */
     for (int i = 0; i < SLOTS; i++) if ((ll_held >> i & 1) && s[i].state == ACQUIRED) s[i].state = FREE;
@@ -1066,7 +1066,7 @@ void vi_rb_load(const void *p) {
         fprintf(stderr, "[display] a load put the buffers' turn back: after %d, was after %d (%lld times so far)\n", s[SLOTS].state, vi_last_dq, vi_order_loads);
     vi_last_dq = s[SLOTS].state;   /* (the turn as at the save: the frames run again take the buffers they had) */
     vi_prev_dq = -1;
-    vi_still_extra = (u32)s[SLOTS].queued_at; still_slot = -1;
+    still_slot = -1;
     /* (round 6) The slot on screen now. The catch-up needs every slot free, to give its frames the slots of their first
      * pass (rb_dequeue_pick), so the one on screen is let go below with the queued ones. But it stayed free after the
      * catch-up: the first real frame after a rollback found a buffer at once, did not wait for the display, and the
@@ -1182,7 +1182,7 @@ static void transact(u32 code, In *in, Out *out, Cpu *c) {
         for (int i = 0; i < SLOTS; i++)
             if (queue.slots[i].has_buffer && queue.slots[i].state == FREE) { freemask |= 1ull << i; if (slot < 0) slot = i; }
         int still = still_slot >= 0 && (freemask >> still_slot & 1);
-        if (still) { slot = still_slot; vi_still_extra = (vi_still_extra + 1) % 3; }
+        if (still) slot = still_slot;
         else slot = vi_turn_pick(freemask, slot);   /* (in turn: see vi_last_dq) */
         still_slot = -1;
         /* (round 4, SSBU_VI_DEQUEUE_WAIT_MS=<ms>, off unless set: with no free buffer the answer was "would block" at

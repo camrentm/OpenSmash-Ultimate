@@ -62,6 +62,9 @@ static int rb_pad_sampling(u64*s) { (void)s; return 0; }
 void vi_pipe_pad(void) {}
 static int bench_on(void) { return 0; }
 static int bench_pads(void) { return 0; }
+static int fr_phase;
+static struct { int have; u64 smp, buttons; i32 v[4]; u32 attributes; i32 lt, rt; } pass_a[8];
+static void npad_write(u64 out, u32 style, u64 smp, u64 buttons, i32 lx, i32 ly, i32 rx, i32 ry, u32 attributes, i32 lt, i32 rt);
 static u64 bench_buttons(i32*x,i32*y) { (void)x;(void)y;return 0; }
 void vi_lat_poll(u64 b) { (void)b; }   /* (ipc_vi.c's SSBU_LAT_TRACE: off) */
 '''
@@ -82,6 +85,14 @@ int main(void) {
         assert(out.state.attributes==(ATTR_CONNECTED|ATTR_WIRED));
         for (unsigned j=0;j<sizeof out.guard;j++) assert(out.guard[j]==0xa5);
     }
+    /* SSBU_SHOW_NOW: the pass without logic gets the logic pass's read again, its number too; the next one reads anew. */
+    GcState a,again;
+    fr_phase=1;pad.buttons=2;npad_state((u64)(uintptr_t)&a,0,STYLE_GC);
+    fr_phase=2;pad.buttons=3;pad.lx=-7;npad_state((u64)(uintptr_t)&again,0,STYLE_GC);
+    assert(!memcmp(&a,&again,sizeof a) && a.buttons==2);
+    fr_phase=1;npad_state((u64)(uintptr_t)&a,0,STYLE_GC);
+    assert(a.buttons==3 && a.left[0]==-7 && a.sampling==again.sampling+1);
+    fr_phase=0;
     /* FullKey keeps its reserved word and must not acquire GC trigger fields. */
     unsigned char fullkey[56]; memset(fullkey,0xa5,sizeof fullkey);
     active_style=STYLE_FULLKEY;

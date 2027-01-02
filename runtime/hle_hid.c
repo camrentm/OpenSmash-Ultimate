@@ -255,8 +255,20 @@ static u64 keyboard_buttons(i32 *lx, i32 *ly, i32 *rx, i32 *ry) {
 void rb_pad(u32 id, u64 *buttons, i32 *lx, i32 *ly, i32 *rx, i32 *ry, i32 *lt, i32 *rt);
 int rb_pad_sampling(u64 *sampling);
 void vi_pipe_pad(void);   /* (ipc_vi.c, SSBU_VI_PIPE: the pass's first read waits for low_latency's release) */
+extern volatile int fr_phase;   /* (hle_frame_rate.c) */
+/* (SSBU_SHOW_NOW) Pass B runs no logic, and the logic frame has moved on by then: a read of its own would use up the next
+ * frame's sampling number and, offline, its place on the tape, so the next frame got what was held a refresh before (online,
+ * a guess the other player's pad has replaced since). It gets what pass A got, the number too: nothing new for the game. */
+static struct { int have; u64 smp, buttons; i32 v[4]; u32 attributes; i32 lt, rt; } pass_a[8];
+static void npad_write(u64 out, u32 style, u64 smp, u64 buttons, i32 lx, i32 ly, i32 rx, i32 ry, u32 attributes, i32 lt, i32 rt);
 static void npad_state(u64 out, u32 id, u32 style) {
     vi_pipe_pad();
+    int mine = style && pad_style(id) == style && id < 8;   /* (the player's own style, the one rb_pad answers for) */
+    if (mine && fr_phase == 2 && pass_a[id].have) {
+        npad_write(out, style, pass_a[id].smp, pass_a[id].buttons, pass_a[id].v[0], pass_a[id].v[1], pass_a[id].v[2], pass_a[id].v[3],
+                   pass_a[id].attributes, pass_a[id].lt, pass_a[id].rt);
+        return;
+    }
     u64 buttons = 0;
     i32 lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0;
     u32 attributes = 0;
@@ -293,6 +305,15 @@ static void npad_state(u64 out, u32 id, u32 style) {
     }
     u64 smp;
     if (!rb_pad_sampling(&smp)) smp = (u64)InterlockedIncrement64(&sampling);
+    if (mine) {
+        pass_a[id].have = fr_phase == 1;
+        pass_a[id].smp = smp; pass_a[id].buttons = buttons; pass_a[id].attributes = attributes;
+        pass_a[id].v[0] = lx; pass_a[id].v[1] = ly; pass_a[id].v[2] = rx; pass_a[id].v[3] = ry;
+        pass_a[id].lt = lt; pass_a[id].rt = rt;
+    }
+    npad_write(out, style, smp, buttons, lx, ly, rx, ry, attributes, lt, rt);
+}
+static void npad_write(u64 out, u32 style, u64 smp, u64 buttons, i32 lx, i32 ly, i32 rx, i32 ry, u32 attributes, i32 lt, i32 rt) {
     st64(out, smp);
     st64(out + 8, buttons);
     st32(out + 16, (u32)lx); st32(out + 20, (u32)ly);

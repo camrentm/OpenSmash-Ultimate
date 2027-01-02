@@ -100,6 +100,23 @@ typedef struct Surface {
 
 static Surface surfaces[2048];
 static u32 nsurfaces;
+/* The surfaces by guest address (index + 1, 0: the end of the chain). Every draw looks up its targets and every texture
+ * it reads asks whether its memory is a target: some 15,000 searches a picture on a heavy stage, each through all of them. */
+#define SURF_BUCKETS 1024
+static u16 surf_head[SURF_BUCKETS], surf_next[sizeof surfaces / sizeof *surfaces];
+static inline u32 surf_bucket(u64 guest) { return (u32)((guest >> 4) * 0x9E3779B97F4A7C15ull >> 54); }
+static inline Surface *surf_first(u64 guest) { u32 k = surf_head[surf_bucket(guest)]; return k ? &surfaces[k - 1] : NULL; }
+static inline Surface *surf_after(const Surface *s) { u32 k = surf_next[s - surfaces]; return k ? &surfaces[k - 1] : NULL; }
+static void surf_link(Surface *s) {   /* (its texture made and its address set) */
+    u16 *h = &surf_head[surf_bucket(s->guest)];
+    surf_next[s - surfaces] = *h;
+    *h = (u16)(s - surfaces + 1);
+}
+static void surf_unlink(const Surface *s) {   /* (one not in it: nothing) */
+    u16 me = (u16)(s - surfaces + 1);
+    for (u16 *k = &surf_head[surf_bucket(s->guest)]; *k; k = &surf_next[*k - 1])
+        if (*k == me) { *k = surf_next[me - 1]; surf_next[me - 1] = 0; return; }
+}
 static void bury(void *object);   /* (released after the frame is presented) */
 static u64 tick;
 
@@ -177,6 +194,7 @@ static void release_views(Surface *s) {
 }
 
 static void release_surface(Surface *s) {
+    surf_unlink(s);
     release_views(s);
     if (s->tex) ID3D11Texture2D_Release(s->tex);
     memset(s, 0, sizeof *s);
@@ -329,9 +347,8 @@ static float scaled_size(u32 w, u32 h, u32 *hw, u32 *hh) {   /* (returns the wid
 static Surface *surface(u64 guest, u32 width, u32 height, u32 format, int depth) {
     if (!guest || !width || !height || width > 16384 || height > 16384) return NULL;
     Surface *free_slot = NULL;
-    for (u32 i = 0; i < nsurfaces; i++) {
-        Surface *s = &surfaces[i];
-        if (!s->tex) { if (!free_slot) free_slot = s; continue; }
+    for (Surface *s = surf_first(guest), *after; s; s = after) {
+        after = surf_after(s);
         if (s->guest == guest && s->depth == depth) {
             if (s->width == width && s->height == height && s->format == format) { s->used = ++tick; return s; }
             DXGI_FORMAT now = depth ? DXGI_FORMAT_UNKNOWN : color_format(format);
@@ -344,9 +361,9 @@ static Surface *surface(u64 guest, u32 width, u32 height, u32 format, int depth)
                 return s;
             }
             release_surface(s);   /* the memory now holds a different surface */
-            if (!free_slot) free_slot = s;
         }
     }
+    for (u32 i = 0; i < nsurfaces && !free_slot; i++) if (!surfaces[i].tex) free_slot = &surfaces[i];   /* (a new one: the first free) */
     DXGI_FORMAT view, storage;
     if (depth) view = depth_format(format, &storage);
     else storage = storage_of(view = color_format(format));
@@ -370,6 +387,7 @@ static Surface *surface(u64 guest, u32 width, u32 height, u32 format, int depth)
     s->storage = storage;
     make_views(s, view);
     s->guest = guest; s->width = width; s->height = height; s->format = format;
+    surf_link(s);
     s->hw = hw; s->hh = hh;
     s->sx = (float)hw / (float)width; s->sy = (float)hh / (float)height;
     s->wide = wide;
@@ -3578,7 +3596,9 @@ static void evict_shaders(void) {
     }
 }
 
-typedef struct ShaderSlot { u64 g, key, print; u32 size; Shader *s; u64 tables_at; } ShaderSlot;
+typedef struct ShaderSlot { u64 g, key, print; u32 size; Shader *s; u64 tables_at, batch, seq; } ShaderSlot;   /* (batch, seq: when its fingerprint was last seen to hold) */
+static int program_untouched(u64 batch, u64 seq, u64 g, u64 size);   /* (below) */
+static void program_seen(u64 *batch, u64 *seq);
 
 /* Where a program's jump tables were read from, if they are all its compiler constants (bank 1,
  * which lie after its code and do not change): found there before, they are the same tables -
@@ -3649,7 +3669,11 @@ static Shader *find_shader_ex(u64 g, int stage, u32 vs_outputs, const CbBinding 
     u64 key = (u64)stage | (u64)vs_outputs << 4 | (stage == SHADER_COMPUTE ? ((u64)local[0] ^ (u64)local[1] << 11 ^ (u64)local[2] << 22 ^ (u64)shared << 33) << 36 : 0)
             | (u64)(alpha_tested != 0) << 63;
     ShaderSlot *slot = &shader_slots[((g >> 4) * 0x9E3779B97F4A7C15ull ^ key) >> 50 & (SHADER_SLOTS - 1)];
-    if (slot->s && slot->g == g && slot->key == key && slot->print == fingerprint(stage, p, slot->size)) {
+    /* (the fingerprint reads 32 places over the program: once a submission, and again after writes to it, as the uploads'
+     * copies are compared: untouched_since) */
+    if (slot->s && slot->g == g && slot->key == key &&
+        (program_untouched(slot->batch, slot->seq, g, slot->size) || slot->print == fingerprint(stage, p, slot->size))) {
+        program_seen(&slot->batch, &slot->seq);
         Shader *s = slot->s;
         CbufSource src0 = {stage_cb};
         ShaderSrc so0 = {p, slot->size, stage, vs_outputs, local, shared, &src0, alpha_tested};
@@ -3965,6 +3989,9 @@ static int untouched_since(u64 batch, u64 since, u64 g, u64 size) {
         if (wrote_log[i % WROTE_LOG].lo < g + size && g < wrote_log[i % WROTE_LOG].hi) return 0;
     return 1;
 }
+/* (find_shader_ex: a long run of writes since costs more to go through than the fingerprint) */
+static int program_untouched(u64 batch, u64 seq, u64 g, u64 size) { return wrote_seq - seq <= 32 && untouched_since(batch, seq, g, size); }
+static void program_seen(u64 *batch, u64 *seq) { *batch = gpu_stat_batches; *seq = wrote_seq; }
 
 /* Guest GPU memory [va, va + size) uploaded for a stage's slot: straight from guest memory into
  * a ring chunk when it fits one (else through a copy). */
@@ -4915,8 +4942,7 @@ static ID3D11ShaderResourceView *get_texture(const u32 *tic, u32 shader_type, fl
     if (depth_sampling < 0) depth_sampling = !getenv("SSBU_NO_DEPTH_SAMPLING");
     int depth_tic = d.format == 0x29 || d.format == 0x2A || d.format == 0x2B || d.format == 0x2F || d.format == 0x30 || d.format == 0x3A;
     Surface *rt = NULL;
-    for (u32 i = 0; i < nsurfaces; i++) {
-        Surface *s = &surfaces[i];
+    for (Surface *s = surf_first(g); s; s = surf_after(s)) {
         if (!s->tex || s->guest != g || !s->srv) continue;
         if (s->depth && (!depth_sampling || !depth_tic || !ok || s->width != d.width || s->height != d.height)) continue;
         if (!rt || s->used > rt->used) rt = s;
@@ -5266,9 +5292,11 @@ static D3D11_BLEND_OP blend_op(u32 op) {
     static struct { Desc desc; Iface *obj; } Name##_cache[STATE_SLOTS];                            \
     static u32 Name##_count;                                                                      \
     static Iface *Name(const Desc *d) {                                                           \
+        static u32 last;   /* (most draws ask for the one before: no hash) */                     \
+        if (Name##_cache[last].obj && !memcmp(&Name##_cache[last].desc, d, sizeof *d)) return Name##_cache[last].obj; \
         u32 k = desc_hash(d, sizeof *d) & (STATE_SLOTS - 1);                                       \
         for (u32 n = 0; n < STATE_SLOTS && Name##_cache[k].obj; n++, k = (k + 1) & (STATE_SLOTS - 1)) \
-            if (!memcmp(&Name##_cache[k].desc, d, sizeof *d)) return Name##_cache[k].obj;          \
+            if (!memcmp(&Name##_cache[k].desc, d, sizeof *d)) { last = k; return Name##_cache[k].obj; } \
         Iface *o = NULL;                                                                          \
         Create(dev, d, &o);                                                                       \
         if (o && Name##_count < STATE_SLOTS * 3 / 4) {   /* (k: the free slot the search ended at) */ \
