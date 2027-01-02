@@ -482,7 +482,11 @@ static void report(U64 total, U64 busy) {
 
 /* ---- sampling ------------------------------------------------------------------------ */
 /* (rollback netplay, SSBU_RB) profile_start_gated: samples only while rb_fast is set (the
- * frames a load runs again), five times a millisecond. */
+ * frames a load runs again), five times a millisecond: the main thread each time and one other thread in turn. It took every
+ * thread in each pass, some 6 ms of them: two samples a catch-up, and most of a pass fell in the frame shown after it
+ * (that frame's wait for the display read as the catch-up's). rb_fast is asked again with the thread suspended, and the
+ * list of threads is made between catch-ups. A thread's shares are right; the other threads' counts beside the main
+ * thread's are not (each has a sample in as many passes as there are others). */
 extern volatile LONG rb_fast;
 static int gated;
 static DWORD WINAPI sampler(void *arg) {
@@ -495,7 +499,7 @@ static DWORD WINAPI sampler(void *arg) {
     nthreads = 0;
     HANDLE handles[512];
     DWORD tids[512];
-    U32 nh = 0;
+    U32 nh = 0, main_i = 0, turn = 0;
     U64 total = 0, busy = 0;
     LARGE_INTEGER freq, t0, now, refreshed = {0};
     QueryPerformanceFrequency(&freq);
@@ -507,11 +511,13 @@ static DWORD WINAPI sampler(void *arg) {
         if (t >= duration) break;
         if (gated) {   /* (rollback build: only while frames are run again after a load, every 0.2 ms) */
             static LARGE_INTEGER next;
-            if (rb_fast <= 0) { next.QuadPart = 0; SwitchToThread(); continue; }
-            if (now.QuadPart < next.QuadPart) { YieldProcessor(); continue; }
+            int listed = nh && (double)(now.QuadPart - refreshed.QuadPart) / (double)freq.QuadPart <= 1;
+            if (rb_fast <= 0 && listed) { next.QuadPart = 0; SwitchToThread(); continue; }
+            if (rb_fast > 0 && !nh) continue;
+            if (rb_fast > 0 && now.QuadPart < next.QuadPart) { YieldProcessor(); continue; }
             next.QuadPart = now.QuadPart + freq.QuadPart / 5000;
         }
-        if (!nh || (double)(now.QuadPart - refreshed.QuadPart) / (double)freq.QuadPart > 0.25) {   /* threads come and go */
+        if (gated ? rb_fast <= 0 : !nh || (double)(now.QuadPart - refreshed.QuadPart) / (double)freq.QuadPart > 0.25) {   /* threads come and go */
             for (U32 i = 0; i < nh; i++) CloseHandle(handles[i]);
             nh = 0;
             HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
@@ -523,9 +529,22 @@ static DWORD WINAPI sampler(void *arg) {
             }
             CloseHandle(snap);
             refreshed = now;
+            if (gated) {
+                main_i = nh;
+                for (U32 i = 0; i < nh; i++) {
+                    PWSTR d = NULL;
+                    if (FAILED(GetThreadDescription(handles[i], &d)) || !d) continue;
+                    if (!wcscmp(d, L"guest main thread")) main_i = i;
+                    LocalFree(d);
+                }
+                continue;
+            }
         }
+        if (gated && nh && ++turn % nh == main_i) turn++;
         for (U32 i = 0; i < nh; i++) {
+            if (gated && i != main_i && i != turn % nh) continue;
             if (SuspendThread(handles[i]) == (DWORD)-1) continue;
+            if (gated && rb_fast <= 0) { ResumeThread(handles[i]); break; }   /* (the catch-up ended meanwhile) */
             CONTEXT ctx;
             ctx.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
             BOOL got = GetThreadContext(handles[i], &ctx);
