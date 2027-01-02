@@ -1632,14 +1632,14 @@ void rt_wrap_missing(Cpu *c) { rt_trap(c, 0, "wrapped guest function missing fro
  * the processor's caches; a small cache of recent ones goes first. Modules are never unloaded,
  * so an entry never goes stale. Its key is the address mixed with the function, so an entry
  * another thread is halfway through writing never matches. */
-#define LOOKUP_CACHE 8192
+#define LOOKUP_CACHE 32768   /* (8192 before: 4.8 % of the main thread in frames run again was rt_lookup itself; two addresses on one entry push each other out) */
 static struct { volatile u64 key; GuestFn *volatile fn; } lookup_cache[LOOKUP_CACHE];
 #define LOOKUP_MIX(fn) ((u64)(fn) * 0x9E3779B97F4A7C15ull)
 
 u64 rt_moved_in_13_0_5(u64 at);   /* (hle_skyline.c) a 13.0.4 main address that moved in 13.0.5 */
 GuestFn *rt_lookup(u64 addr) {
     char name[96];
-    u32 h = (u32)((addr >> 2) * 0xD6E8FEB86659FD93ull >> 51) & (LOOKUP_CACHE - 1);
+    u32 h = (u32)((addr >> 2) * 0xD6E8FEB86659FD93ull >> 49) & (LOOKUP_CACHE - 1);
     GuestFn *hit = lookup_cache[h].fn;
     if ((lookup_cache[h].key ^ LOOKUP_MIX(hit)) == addr && hit) return hit;
     u64 slot = (addr - SLOT_BASE) >> SLOT_SHIFT;
