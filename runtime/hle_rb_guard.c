@@ -66,10 +66,13 @@ static void fill(Cpu *c, GuestFn *orig, int counted) {   /* counted: x2 is the n
     }
     orig(c);
 }
+/* signature: 16 words, sha256 83fd0ce4e82867f7 */
 HLE_WRAP(7103817720) { fill(c, f_7103817720_orig, 0); }
+/* signature: 16 words, sha256 f429095955538389 */
 HLE_WRAP(7103818540) { fill(c, f_7103818540_orig, 1); }
 
 /* the release of a binding block's retainers (x0 the block) */
+/* signature: 16 words, sha256 6f87fca4f2e5d742 */
 HLE_WRAP(7103815ca0) {
     static const struct { u32 at, count; } tables[3] = {{0x288, 0x508}, {0x510, 0x5b0}, {0, 0x280}};   /* texture views, storage views, constant buffers */
     static int on = -1;
@@ -107,6 +110,7 @@ static int in_dispatch(Cpu *c) {
     return 0;
 }
 /* a command buffer's recording begins (x1 the command buffer, + 0xa0 set while it is recording) */
+/* signature: 16 words, sha256 24fbb9dbdae9f952 */
 HLE_WRAP(71037f5710) {
     static int on = -1;
     static volatile LONG seen;
