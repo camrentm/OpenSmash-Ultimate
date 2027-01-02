@@ -555,7 +555,7 @@ static volatile LONG ls_ahead; static int ls_watch;   /* (ls_watch: past the fig
 /* (A logic frame can stand still over several safe points, a KO's slow motion: the pads keyed m are read after the first of
  * them, so a state saved at a later one - the first left out, as a catch-up's last frame is - has the wrong guess in it.
  * ls_late: the tags of states saved so; a rollback to m goes back to m - 1 then) */
-static int still_every = -1, still_n = 1; static long long still_count;   /* (SSBU_RB_TEST_STILL, below) */
+static int still_every = -1, still_n = 1, still_late; static long long still_count;   /* (SSBU_RB_TEST_STILL, below) */
 static u32 ls_late[256]; static long long ls_late_n;
 static int ls_is_late(u32 tag) { return ls_late[tag & 255] == tag; }
 static int load_same_on(void) {
@@ -2676,13 +2676,14 @@ static int pipe_save_first(void) {
  * <every>-th logic frame stands still for n more frames (1, at most 8), as in a KO's slow motion, which bots seldom bring
  * about while rollbacks run: the game's count is put back at the next safe point, before anything looks at it. Which
  * frames is a function of the count alone, in a frame run again too: a load puts back how many had been held
- * (still_loaded). For ls_late, above: the report's "to the one before it" must then be over 0. */
+ * (still_loaded). SSBU_RB_TEST_STILL=<every>,<n>,late: also, no state is saved at such a frame's first safe point and one is
+ * at its second, which then holds that frame's guess. For ls_late, above: the report's "to the one before it" must then be over 0. */
 static u32 still_lf; static int still_held; static u8 still_at[256];
 static void still_test(void) {
     if (still_every < 0) {
         const char *e = getenv("SSBU_RB_TEST_STILL");
         still_every = 0;
-        if (e && *e) { sscanf(e, "%d,%d", &still_every, &still_n); if (still_every < 2) still_every = 0; if (still_n < 1 || still_n > 8) still_n = 1; }
+        if (e && *e) { sscanf(e, "%d,%d", &still_every, &still_n); still_late = strstr(e, ",late") != NULL; if (still_every < 2) still_every = 0; if (still_n < 1 || still_n > 8) still_n = 1; }
         if (still_every) fprintf(stderr, "[rb] test: every %dth logic frame stands still for %d more frame(s) (SSBU_RB_TEST_STILL)\n", still_every, still_n);
     }
     if (!still_every) return;
@@ -3032,6 +3033,10 @@ static void net_step(Cpu *c, u64 frame) {
         int age = max_age >= 0 ? max_age : pipe_save_first() ? 30 : 240;
         if (skip_save && age && rb_fast <= 0 && !rbn_peek_mismatch() && rb_ring_count() > 0 && rb_ring_tag(0) < key &&
             (key - rb_ring_tag(0) >= (u32)age || rb_mem_nchanged >= 64)) { skip_save = 0; net_saves_aged++; }
+    }
+    if (still_late && still_every > 0 && rb_fast <= 0 && key == still_lf && key > net_key0 + 120 && key % (u32)still_every == 0 && !rbn_peek_mismatch()) {
+        if (!still_held) skip_save = 1;
+        else if (still_held == 1 && rb_ring_count() > 0 && rb_ring_tag(0) < key) skip_save = 0;
     }
     if (io_force_save && rb_fast <= 0) { skip_save = 0; io_force_save = 0; }   /* (SSBU_RB_IO_BARRIER: the state after the event) */
     if (skip_save) { net_saves_skipped++; rb_save_ms[0] = rb_save_ms[1] = rb_save_ms[2] = 0; bn_mark("nosave", key); }
