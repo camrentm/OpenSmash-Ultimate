@@ -20,11 +20,17 @@ public sealed partial class ClassicSurface
     // The game says 24 to 26 for them, in this order (runtime/gpu_pages.h, PAGES_NOTE_OPEN), after its buttons for single pages (Hub.cs RowPage).
     const int OptionsFrom = 24;
     // 29 is the page over a paused match, which no tile has: what can be changed there, and nothing that leads to a screen of the game's.
-    const int OptionsPause = 29; const string PausePage = "Pause";
-    static string OptionsEntry(int by) => by == OptionsPause ? PausePage : by >= OptionsFrom && by < OptionsFrom + OptionsPages.Length ? OptionsPages[by - OptionsFrom] : "";
+    // 30 is the same over a match that runs (the game's SSBU_PAGES_MATCH=1), under Settings' name: nothing is paused there.
+    const int OptionsPause = 29, OptionsMatch = 30; const string PausePage = "Pause", MatchPage = "Settings";
+    static string OptionsEntry(int by) => by == OptionsPause ? PausePage : by == OptionsMatch ? MatchPage : by >= OptionsFrom && by < OptionsFrom + OptionsPages.Length ? OptionsPages[by - OptionsFrom] : "";
 
     const string AdvancedSwitch = "show_advanced";   // (display.ini's, which the Display page of the game's Esc menu has too: gpu_menu.c R_ADVANCED)
     // (the menu in the game has no tile for Settings, Hub.cs: a row of it that is neither here nor in SettingsParts.cs could not be reached there)
+    static readonly (string Section, string[] Keys)[] InMatch =
+    [
+        ("Audio", ["volume", "game_music", "game_effects", "game_voices"]), ("Display", [GameBrightness, GameRadar, "overlay"]),
+        ("Controller", ["page:layout", "page:sticks", GameRumble]), ("Keyboard", ["page:keys"]),
+    ];
     static readonly Dictionary<string, (string Section, string[] Keys)[]> OptionsRows = new()
     {
         ["Controls"] = [("Buttons", ["screen:controls", "page:layout"]), ("Controller", ["page:sticks", GameRumble]), ("Keyboard", ["page:keys", "keyboard_player"])],
@@ -39,11 +45,7 @@ public sealed partial class ClassicSurface
             ("Profile", ["screen:online", "name"]), ("Connection", ["lobby", "room_server", "room_nickname", "room_password", "room_format", "region", "code", "server", "direct"]),
             ("In game", ["net_ping", "online_delay"]),
         ],
-        [PausePage] =
-        [
-            ("Audio", ["volume", "game_music", "game_effects", "game_voices"]), ("Display", [GameBrightness, GameRadar, "overlay"]),
-            ("Controller", ["page:layout", "page:sticks", GameRumble]), ("Keyboard", ["page:keys"]),
-        ],
+        [PausePage] = InMatch, [MatchPage] = InMatch,
     };
 
     // The rows that open something: no settings, so they are not in the catalog, and their lines are here. Screen: the game's own, by the

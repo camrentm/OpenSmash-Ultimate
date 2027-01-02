@@ -21,7 +21,7 @@ public sealed partial class ClassicSurface
     // ---- open and closed
 
     /// <param name="by">what the game opened them with: 1 the main menu's button, 17 to 23, 27 and 28 one of the game's own buttons,
-    /// a page each (Hub.cs RowPage), 24 to 26 the pages of its Options screen and 29 the page over a paused match (OptionsPages.cs), and Esc for everything else</param>
+    /// a page each (Hub.cs RowPage), 24 to 26 the pages of its Options screen 29 and 30 the pages over a paused and a running match (OptionsPages.cs), and Esc for everything else</param>
     internal void OpenInGame(int w, int h, int by, Func<IPadSource> pads)
     {
         if (InGame || IsInstaller) return;

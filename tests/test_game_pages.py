@@ -486,6 +486,25 @@ class GamePages(unittest.TestCase):
         m.key('ESC')
         self.assertEqual((self.pages(m)[0], menu()), (0, 1))
 
+    def test_a_running_fight_can_have_a_page(self):
+        """SSBU_PAGES_MATCH=1, a trial: Esc in a match that runs opens the launcher's page made for it, and the match does not
+        shut it. Pages opened before a match still shut when it begins."""
+        l, m = self.start(SSBU_PAGES_MATCH='1')
+        m.key('ESC')   # (in the menus)
+        self.assertEqual((self.pages(m)[0], l.said()[-1][::3]), (1, (OPEN, 0)))
+        m.ok('fight 1')
+        m.ask('line')
+        m.ok('frame 0')
+        self.assertEqual(self.pages(m)[0], 0)   # (the match began)
+        m.key('ESC')
+        self.assertEqual((self.pages(m)[0], l.said()[-1][::3]), (1, (OPEN, 16 + 14)))
+        m.ask('line')
+        m.ok('frame 0')
+        self.assertEqual(self.pages(m)[0], 1)   # (it goes on under the page)
+        m.ok('match 1')
+        m.ok('frame 0')
+        self.assertEqual(self.pages(m)[0], 1)   # (a room's too)
+
     def test_a_fight_has_the_menu(self):
         l, m = self.start()
         m.ok('fight 1')

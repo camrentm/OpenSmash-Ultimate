@@ -66,7 +66,7 @@ enum { PAGES_AT_MENU, PAGES_AT_BUTTON,     /* (opened by Esc / Home; by the main
                                               button of ours elsewhere in the menus (hle_door.h). 1 Replays, 2 Mods, 3 Controls, 4 Settings, 5 Online,
                                               6 Way to play, 7 News; 8 Display, 9 Controllers, 10 Connection, from three tiles of the game's Options alone
                                               (tools/menu_level.py OPTION_TILES); 11 Profile, 12 Manage install. The row has 2, 6, 11, 12 and 7 (ENTRIES).
-                                              13 is the page over a paused match (SSBU_PAGES_PAUSE=1), which no tile has.
+                                              13 is the page over a paused match and 14 the one over a match that runs (SSBU_PAGES_MATCH=1), which no tile has.
                                               3 has no button now and stays known. Closed, the same tile is picked again */
 typedef struct PagesNote { u32 what; i32 a, b, c; } PagesNote;
 

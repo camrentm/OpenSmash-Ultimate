@@ -820,16 +820,39 @@ static int match_near(void)
     return ((game_fight_on() && !game_fight_stale()) || room || fight_starting) && !(paused && !room);
 }
 
+/* SSBU_PAGES_MATCH=1, a trial: Esc or Home in a match that runs opens a page of the launcher's too, in the look of the game's
+ * Options, in place of the settings menu drawn here. The launcher paints it in its own process and the game shows the
+ * picture, so what it costs a running match, a room's above all, has to be measured before this is anything but a trial.
+ * Pages opened before the match still shut when it begins. */
+static int pages_in_match; /* (the pages that are up were opened in a running match: the match does not shut them) */
+static int pages_in_match_on(void)
+{
+    static int on = -1;
+    if (on < 0)
+    {
+        const char *e = getenv("SSBU_PAGES_MATCH");
+        on = e && *e == '1';
+    }
+    return on;
+}
+static int match_shuts(void) { return match_near() && !pages_in_match; }
+
 static void open_menu(void);
 /* The player asked for the menu: the launcher's pages where they can be, the menu itself in and around a match (it is light, and
  * the game's own), without a launcher behind the game, or where that one draws nothing. */
 static void player_opens(int at)
 {
     InterlockedExchange(&screen_asked, 0); /* (one that nobody took is not for the next time) */
+    int in_match = 0;
     if (at == PAGES_AT_MENU && pause_own)
         at = PAGES_AT_ENTRY + 13; /* (over a paused match: the page made for it) */
-    if (!match_near() && pages_open(at))
+    else if (at == PAGES_AT_MENU && pages_in_match_on() && match_near())
+        at = PAGES_AT_ENTRY + 14, in_match = 1; /* (SSBU_PAGES_MATCH=1: and one over a match that runs) */
+    if ((in_match || !match_near()) && pages_open(at))
+    {
+        pages_in_match = in_match;
         live_look(0);
+    }
     else
         open_menu();
 }
@@ -4096,7 +4119,7 @@ int menu_frame(int *overlay, int f3)
     if (pages_up() || pages_leaving())
         releasing = 2; /* (however they end, a launcher that dies too: the game gets input back once nothing is held) */
     int value = 0, order = pages_frame(pads, &value);
-    if (pages_leaving() && match_near())
+    if (pages_leaving() && match_shuts())
         pages_cut();
     if (order == PAGES_ORDER_QUIT)
         quit_now();
@@ -4104,7 +4127,7 @@ int menu_frame(int *overlay, int f3)
         live_look(1);
     if (pages_up())
     {
-        int asked = osk_state == 1 || (picks_state == 1 && !osk_state), none = pages_waiting(), match = match_near();
+        int asked = osk_state == 1 || (picks_state == 1 && !osk_state), none = pages_waiting(), match = match_shuts();
         const int screen = order == PAGES_ORDER_GAME_SCREEN;
         if (toggle || order == PAGES_ORDER_CLOSE || screen || asked || none || match)
         {
