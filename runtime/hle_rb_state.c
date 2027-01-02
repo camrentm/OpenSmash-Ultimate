@@ -933,7 +933,7 @@ static void settle_page(u8 *p, int now, int to_shadow) {
     if (to_shadow) {
         if (now) {
             undo_push(c, k, p, was ? U_CONTENT : U_ABSENT);
-            memcpy(shadow_page(c, p), p, 0x1000);
+            job_add(NULL, NULL, shadow_page(c, p), p, NO_SLOT);   /* (on the copy threads: the caller runs the jobs, before any other is listed) */
             set_present(c, k, 1);
         } else if (was) {
             undo_push(c, k, p, U_COMMIT);
@@ -1661,6 +1661,7 @@ static void sync(int to_shadow) {
         }
         kmap_sig = to_shadow ? sig : kmap_sig;
     }
+    jobs_run();   /* (the pages just settled: 2 us each one after the other, and there can be tens of thousands) */
     mstat.t[4] = now_ms() - t;
     /* (the state map, a save with older states kept: the steady pages compared first, so that only those that
      * changed get an undo entry: a steady page unchanged keeps the older states' content as it is) */
@@ -2028,6 +2029,7 @@ static int memory_save(int *lost) {
         mstat.whole_pages = 0;
         ph_forget_all();
         settle_all(1);
+        jobs_run();
         undo_to = keep;
         watches_reset();
         rb_mem_nchanged = 0;

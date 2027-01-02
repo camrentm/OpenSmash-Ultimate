@@ -999,7 +999,7 @@ static double net_t0;           /* and when (ms) */
 static u8 *net_got;             /* by frame - net_key0: delivered */
 static u32 net_low;             /* every frame below this delivered */
 static u64 *net_final;          /* by frame - net_key0: the fight hash once final (0: none) */
-static long long net_rollbacks, net_rerun, net_waits, net_too_deep, net_depth[16], net_saves_made, net_saves_skipped, net_saves_same, net_saves_sparse, net_saves_threads, net_saves_pending;
+static long long net_rollbacks, net_rerun, net_waits, net_too_deep, net_depth[16], net_saves_made, net_saves_skipped, net_saves_same, net_saves_sparse, net_saves_threads, net_saves_pending, net_saves_aged;
 static long long net_resyncs, net_desyncs_at_resync, net_impossible;
 static u32 net_last_cmp, net_gap_max;   /* (#389: the newest frame compared, the most logic frames between two compared) */
 static void net_cmp_seen(u32 f) { if (net_last_cmp && f > net_last_cmp && f - net_last_cmp > net_gap_max) net_gap_max = f - net_last_cmp; if (f > net_last_cmp) net_last_cmp = f; }
@@ -1640,7 +1640,7 @@ static void net_report(void) {
     for (int d = 1; d < 16; d++) if (net_depth[d]) k += snprintf(hist + k, sizeof hist - k, " %d:%lld", d, net_depth[d]);
     fprintf(stderr, "[rb] saves: %lld made, %lld left out (the other's next pad already there, or %lld of them: their logic frame's state already kept, %lld: "
             "a state a frame or so before kept, SSBU_RB_NET_SAVE_EVERY; %lld made all the same: "
-            "a guest thread came or went)\n", net_saves_made, net_saves_skipped, net_saves_same, net_saves_sparse, net_saves_threads);
+            "a guest thread came or went, %lld: none for a while, SSBU_RB_SAVE_MAX_AGE)\n", net_saves_made, net_saves_skipped, net_saves_same, net_saves_sparse, net_saves_threads, net_saves_aged);
     fprintf(stderr, "[rb] saves' spacing measured at the fight's end (used with SSBU_RB_NET_SAVE_EVERY=auto): every %d guessed logic frames (a frame run again %.1f ms)\n", net_save_every, net_sp_cr);
     fprintf(stderr, "[rb] resyncs: %lld (%lld DESYNCs at frames 30 or more after the last one's rollback), rollbacks impossible: %lld, saves left out while a wrong guess waited: %lld; at most %u logic frames between two compared\n",
             net_resyncs, net_desyncs_at_resync, net_impossible, net_saves_pending, net_gap_max);
@@ -2694,7 +2694,7 @@ static void net_step(Cpu *c, u64 frame) {
         memset(net_acked_by, 0, sizeof net_acked_by); memset(net_heard, 0, sizeof net_heard); net_checked = key;
         net_countdown = 0;
         /* (every count of the report from zero: it added up over a session's fights, twopc14) */
-        net_rollbacks = net_rerun = net_waits = net_too_deep = net_saves_made = net_saves_skipped = net_saves_same = net_saves_sparse = net_saves_threads = net_saves_pending = net_older = 0;
+        net_rollbacks = net_rerun = net_waits = net_too_deep = net_saves_made = net_saves_skipped = net_saves_same = net_saves_sparse = net_saves_threads = net_saves_pending = net_saves_aged = net_older = 0;
         net_resyncs = net_impossible = 0; net_resync_last = net_resync_key = net_last_good = net_resync_seen = 0; net_resync_pending = 0;
         net_alike_from = net_last_bad = net_resync_min = 0; net_saves_refused = net_resync_impossible = 0; net_desyncs_at_resync = 0;
         net_resync_good_at = 0; net_resync_same = net_resync_off = 0; net_resync_too_deep = 0;   /* (net_resync_deep: read once) */
@@ -2952,6 +2952,18 @@ static void net_step(Cpu *c, u64 frame) {
             if (alive == rb_ring_threads(0)) { skip_save = 1; net_saves_after_catch++; }
         }
         catch_last = 0;
+    }
+    /* (a state now and then though nobody needs one. With every pad here in time - a low ping - nothing is guessed and
+     * nothing saved, for minutes even, and the first save after that took in all that had changed since: on a local
+     * network, SAVE 136 of a fight, 91 s in, copied 68,028 pages in 141 ms, 134 of them memory committed or decommitted
+     * meanwhile, and the picture stood still. Now the newest state is never older than SSBU_RB_SAVE_MAX_AGE frames (30;
+     * 0: as before), nor the kernel's list of such memory (256 ranges, and everything is copied when it runs over) more
+     * than a quarter full) */
+    {   static int max_age = -1;
+        extern volatile LONG rb_mem_nchanged;
+        if (max_age < 0) { const char *e = getenv("SSBU_RB_SAVE_MAX_AGE"); max_age = e && *e ? atoi(e) : 30; if (max_age < 0) max_age = 0; }
+        if (skip_save && max_age && rb_fast <= 0 && !rbn_peek_mismatch() && rb_ring_count() > 0 && rb_ring_tag(0) < key &&
+            (key - rb_ring_tag(0) >= (u32)max_age || rb_mem_nchanged >= 64)) { skip_save = 0; net_saves_aged++; }
     }
     if (io_force_save && rb_fast <= 0) { skip_save = 0; io_force_save = 0; }   /* (SSBU_RB_IO_BARRIER: the state after the event) */
     if (skip_save) { net_saves_skipped++; rb_save_ms[0] = rb_save_ms[1] = rb_save_ms[2] = 0; bn_mark("nosave", key); }
