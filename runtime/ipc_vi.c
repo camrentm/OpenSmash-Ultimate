@@ -712,6 +712,7 @@ static void ll_wait_until(LONG64 at) {
  * rollback's last frame run again is not shown (its picture was, before the load): the next frame is the corrected one.
  * (SSBU_RB_PIPE_WAIT, on with it: a rollback found due in the first of those waits starts there, hle_rb_core.c rb_pipe_look.) */
 static DWORD pipe_thread;
+static LONG64 pipe_pass_at, pipe_pad_at;   /* (this pass's two waits over: pipe_miss) */
 static long long pipe_passes, pipe_timeouts, pipe_blocked;
 static int pipe_want(void) {
     static int v = -1;
@@ -774,9 +775,11 @@ void vi_pipe_pass(int ahead) {
             queue_lock();
             if (!pipe_queued()) break;
         }
-        ULONGLONG next = GetTickCount64() + 1;
-        if (!pipe_sleep(look && next < until ? next : until)) { pipe_timeouts++; break; }
+        ULONGLONG now = GetTickCount64();
+        if (now >= until) { pipe_timeouts++; break; }
+        pipe_sleep(look && now + 2 < until ? now + 2 : until);   /* (not its answer: a tick of that clock in between is no time-out) */
     }
+    pipe_pass_at = qpc_now();
     pipe_passes++;
     queue_unlock();
 }
@@ -787,10 +790,23 @@ void vi_pipe_pad(void) {
     queue_lock();
     while (!pipe_token) if (!pipe_sleep(until)) { pipe_timeouts++; break; }
     pipe_token = pipe_need = 0;
-    ll_release = ll_prev_release = qpc_now();   /* (the frame's spans from here) */
+    pipe_pad_at = ll_release = ll_prev_release = qpc_now();   /* (the frame's spans from here) */
     queue_unlock();
     void rb_pads_late(void);   /* (hle_rb_core.c: the other players' pads that came during the hold) */
     rb_pads_late();
+}
+
+/* (a refresh with no new picture to show, under no lock: a number or two a millisecond old at worst) which part of the game's pass was late */
+static void pipe_miss(int not_drawn, int after_load, LONG64 d) {
+    static int said;
+    if (said >= 40 || !ll_freq || pipe_passes < 3) return;
+    said++;
+    LONG64 now = qpc_now();
+    double k = 1000.0 / (double)ll_freq, pass = (double)(now - pipe_pass_at) * k, pad = (double)(now - pipe_pad_at) * k;
+    if (not_drawn) fprintf(stderr, "[display] SSBU_VI_PIPE: pass %lld late: its picture is queued, not drawn yet, %.1f ms after its pad read\n", pipe_passes, pad);
+    else if (pipe_need) fprintf(stderr, "[display] SSBU_VI_PIPE: pass %lld late: no pad read yet, %.1f ms after the last picture was taken%s\n", pipe_passes, pass, after_load ? " (a rollback)" : "");
+    else fprintf(stderr, "[display] SSBU_VI_PIPE: pass %lld late: %.1f ms after its pad read nothing is queued (the read came %.1f ms after the last picture was taken; the next hold would be %.1f)%s\n",
+                 pipe_passes, pad, pass - pad, (double)d * k, after_load ? " (a rollback)" : "");
 }
 
 static DWORD WINAPI vsync_thread(LPVOID unused) {
@@ -843,6 +859,7 @@ static DWORD WINAPI vsync_thread(LPVOID unused) {
                 if (ll_draw_count < 64) ll_draw_count++;
             }
         }
+        if (pipe && oldest < 0) pipe_miss(not_drawn, after_load, d);
         LONG64 tick = refresh_at ? refresh_at : qpc_now();
         if (oldest >= 0) {
             if (fast) show_fast();

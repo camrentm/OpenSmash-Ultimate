@@ -104,6 +104,7 @@ typedef int SOCKET;
 #include "host.h"
 #include "mod_diff.h"
 #include "net.h"
+#include "net_calm.h"
 #include "room_code.h"
 #include "settings.h"
 #include "sim_version.h"
@@ -1432,6 +1433,7 @@ void net_send(u32 src_ip, u16 src_port, u32 dst_ip, u16 dst_port, const void *da
         h = body - DIRECT_HEAD;
         header(h, T_DIRECT);
         put64(h + 4, direct[i].secret);
+        if (test_nat == 0) net_calm_note((uintptr_t)client_sock, &direct[i].at);   /* (SSBU_NET_CALM) */
         send_udp(client_sock, h, n + DIRECT_HEAD, &direct[i].at);
     }
     if (!nd || (broadcast && relayed)) {
@@ -1444,6 +1446,7 @@ void net_send(u32 src_ip, u16 src_port, u32 dst_ip, u16 dst_port, const void *da
             h = body - 4;
             header(h, T_DATA);
         }
+        if (test_nat == 0) net_calm_note((uintptr_t)client_sock, &relay_at);
         send_udp(client_sock, h, (int)(body - h) + n, &relay_at);
     }
     if (buf != stack) free(buf);

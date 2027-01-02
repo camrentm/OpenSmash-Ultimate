@@ -637,7 +637,7 @@ static u64 sm_page_hash(const u8 *p) {   /* (xxh3's accumulate and scramble over
 typedef struct CopyJob { u8 *d1; const u8 *s1; u8 *d2; const u8 *s2; u32 slot; u8 *same; int cmp_only; u32 hx; u8 hdir; u64 hpage; } CopyJob;   /* same: compared first (the state map's steady pages): 1 written there if d2 already was s2 */
 static CopyJob *jobs;
 static u32 njobs, jobs_cap;
-static volatile LONG jobs_next, jobs_done;
+static volatile LONG jobs_next;
 static Undo *jobs_undo;
 static HANDLE jobs_go[16], jobs_th[16];
 static int nworkers = -1;
@@ -810,9 +810,31 @@ static void jobs_work(void) {
         if (jobs_nt) _mm_sfence();
     }
 }
+/* A batch is waited for only as far as a helper took part in it. Each helper joins when it wakes, if the batch is still
+ * open; the main thread closes it once the list has run out and waits for those inside. It used to wait until every
+ * helper it had signalled had run, also one Windows woke late on a busy PC with no job left to take, and every guest
+ * thread was held meanwhile. A helper too late for its batch goes back to sleep, or helps with the next. */
+#define JOBS_OPEN 0x10000
+static volatile LONG jobs_state;   /* JOBS_OPEN while a batch takes helpers, + how many are in it */
+static int jobs_join(void) {
+    for (;;) {
+        LONG s = jobs_state;
+        if (!(s & JOBS_OPEN)) return 0;
+        if (InterlockedCompareExchange(&jobs_state, s + 1, s) == s) return 1;
+    }
+}
 static DWORD WINAPI jobs_worker(void *p) {
     HANDLE go = p;
-    for (;;) { WaitForSingleObject(go, INFINITE); jobs_work(); InterlockedIncrement(&jobs_done); }
+    for (;;) { WaitForSingleObject(go, INFINITE); if (jobs_join()) { jobs_work(); InterlockedDecrement(&jobs_state); } }
+}
+static void jobs_together(int helpers) {
+    jobs_next = 0;
+    if (helpers) InterlockedExchange(&jobs_state, JOBS_OPEN);   /* (0 before: the last batch waited for its helpers) */
+    for (int i = 0; i < helpers; i++) SetEvent(jobs_go[i]);
+    jobs_work();
+    if (!helpers) return;
+    for (LONG s = jobs_state; InterlockedCompareExchange(&jobs_state, s & ~JOBS_OPEN, s) != s;) s = jobs_state;
+    while (jobs_state) YieldProcessor();
 }
 static void jobs_run(void) {
     double t = now_ms();
@@ -831,11 +853,7 @@ static void jobs_run(void) {
         }
     }
     jobs_undo = undo_to;
-    jobs_next = 0; jobs_done = 0;
-    int helpers = njobs >= 256 ? nworkers : 0;
-    for (int i = 0; i < helpers; i++) SetEvent(jobs_go[i]);
-    jobs_work();
-    while (jobs_done < helpers) YieldProcessor();
+    jobs_together(njobs >= 256 ? nworkers : 0);
     njobs = 0;
     jobs_ms += now_ms() - t;
 }
@@ -849,10 +867,7 @@ void rb_copy_threads_mask(u64 mask) {
 /* The scan ranges listed (scan_ranges, nscan) on this thread and the copy threads at once. */
 static void scan_run(void) {
     if (nworkers < 0) jobs_run();   /* (starts the copy threads: no jobs listed) */
-    jobs_next = 0; jobs_done = 0;
-    for (int i = 0; i < nworkers; i++) SetEvent(jobs_go[i]);
-    jobs_work();
-    while (jobs_done < nworkers) YieldProcessor();
+    jobs_together(nworkers);
     nscan = 0;
 }
 /* part 0: every entry; 1: only the content of pages not the GPU's (a load beside the GPU's queue, before it is done:
