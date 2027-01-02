@@ -210,6 +210,7 @@ int gpu_threaded(void) {
     return enabled;
 }
 
+extern volatile int fr_phase;   /* (hle_frame_rate.c) */
 void gpu_queue_submit(u32 channel, const u64 *entries, u32 count, u32 syncpoint, u32 fence) {
     AcquireSRWLockExclusive(&lock);
     while (queued - done >= JOBS) SleepConditionVariableSRW(&progress, &lock, INFINITE, 0);
@@ -222,7 +223,8 @@ void gpu_queue_submit(u32 channel, const u64 *entries, u32 count, u32 syncpoint,
     j->tick = gpu_lat_on ? vi_lat_tick() : 0;
     int vi_pipe_on(void);   /* (ipc_vi.c, SSBU_VI_PIPE: a rollback's last frame run again isn't shown either) */
     j->hide = gpu_hide_fast == 2 ? rb_fast > 1 : j->fast && gpu_hide_fast;   /* (2, a net catch-up: all but its last frame, the one shown) */
-    if (gpu_hide_fast == 2 && vi_pipe_on() && rb_fast > 0) j->hide = 1;   /* (SSBU_VI_PIPE shows none of them) */
+    if (gpu_hide_fast == 2 && vi_pipe_on() && rb_fast > 0) j->hide = 1;
+    if (fr_phase == 1) j->hide = 1;   /* (SSBU_SHOW_NOW: pass A's picture was shown already) */
     j->entries = count <= INLINE ? j->inline_entries : malloc(sizeof *entries * count);
     if (!j->entries) { j->entries = j->inline_entries; j->count = count = 0; }
     memcpy(j->entries, entries, sizeof *entries * count);   /* (the driver reuses its array) */
