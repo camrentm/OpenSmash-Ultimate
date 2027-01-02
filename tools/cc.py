@@ -297,6 +297,21 @@ def manifest_res(path):
     return path
 
 
+def link_order():
+    """The linker's options for the functions' order in the program: SSBU_LINK_ORDER=<file>, one function name a
+    line, first to last (runtime/debug_profile.c writes one beside each profile: the functions it saw run, the most
+    sampled first). The game's code is hundreds of MB and a frame runs a small part of it, spread all over: kept
+    together it takes fewer pages and cache lines. Every function is a section of its own (/O2), so only the link is
+    done again. Unset: the objects' order. A name this build lacks is passed over (LNK4037)."""
+    path = os.environ.get("SSBU_LINK_ORDER", "").strip()
+    if not path:
+        return []
+    if not os.path.isfile(path):
+        raise RuntimeError("SSBU_LINK_ORDER: there is no file " + path)
+    print("linking with the functions in the order of " + path, flush=True)
+    return ["/ORDER:@" + os.path.abspath(path), "/IGNORE:4037"]
+
+
 def link(objs, exe, options=()):
     """Link objects into an executable; `options` go to the linker. The codec libraries built
     from third_party/ are made first if they are missing or stale (a few seconds)."""
@@ -307,7 +322,7 @@ def link(objs, exe, options=()):
     for inputs in ([*objs, res], objs):   # (a linker that takes no .res still links: without the manifest)
         write_response_file(rsp, inputs)
         r = subprocess.run(link_command(rsp, exe, ["/HIGHENTROPYVA:NO", "/MANIFEST:NO", "/OPT:REF", "/OPT:NOICF",
-                                                   *link_map(exe), *options], EXTRA_LIBS),
+                                                   *link_map(exe), *link_order(), *options], EXTRA_LIBS),
                            capture_output=True, text=True)
         if not r.returncode:
             break
@@ -338,7 +353,7 @@ def library_command(rsp, dll):
     the runtime calls (the game's C reaches the runtime through the tables the library hands it). Placed as
     the program is (/HIGHENTROPYVA:NO); its one export is the function that hands over those tables."""
     return [CLANG, "/nologo", "/LD", *LINK_FLAGS, "@" + rsp, "/Fe" + dll, "/link", *LINK_OPTIONS, "/HIGHENTROPYVA:NO",
-            *link_map(dll)]
+            *link_map(dll), *link_order()]
 
 
 def link_library(objs, dll):

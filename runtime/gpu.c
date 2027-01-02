@@ -66,7 +66,14 @@ static void lat_note_clear(const u32 *regs, u32 arg) {
     u32 rt = (arg >> 6) & 0xF;
     if ((arg & 0x3C) && rt < 8) lat_note(gpu_va_to_guest((u64)regs[M_CT(rt)] << 32 | regs[M_CT(rt) + 1]));
 }
+/* The window's textures, as they were shown: a hidden submission (a frame run again) must not blit into one. Its draws and
+ * clears are left out, so the blit would copy an old picture, and with SSBU_VI_PIPE a picture of before the rollback may
+ * still wait there for its refresh (ipc_vi.c pipe_aside). */
+static volatile u64 window_tex[4];
+static int is_window_tex(u64 g) { for (int i = 0; i < 4; i++) if (g && window_tex[i] == g) return 1; return 0; }
 void gpu_lat_shown_note(u64 guest_addr) {
+    static u32 next;
+    if (!is_window_tex(guest_addr)) window_tex[next++ & 3] = guest_addr;
     if (!gpu_lat_on) return;
     int known = 0;
     u32 t = 0;
@@ -506,7 +513,7 @@ static void engine_method(Channel *ch, Engine *e, u32 method, u32 arg) {
 #ifndef __APPLE__
         if (method == 0x237) blit_note(gpu_va_to_guest((u64)e->regs[0x88] << 32 | e->regs[0x89]));
 #endif
-        if (method == 0x237) { gfx_blit2d(e->regs); if (gpu_lat_on && !gpu_job_hidden) lat_note(gpu_va_to_guest((u64)e->regs[0x88] << 32 | e->regs[0x89])); }   /* PIXELS_FROM_MEMORY_SRC_Y0_INT: blit */
+        if (method == 0x237 && !(gpu_job_hidden && is_window_tex(gpu_va_to_guest((u64)e->regs[0x88] << 32 | e->regs[0x89])))) { gfx_blit2d(e->regs); if (gpu_lat_on && !gpu_job_hidden) lat_note(gpu_va_to_guest((u64)e->regs[0x88] << 32 | e->regs[0x89])); }   /* PIXELS_FROM_MEMORY_SRC_Y0_INT: blit */
         break;
     case CLASS_I2M:
         if (method == 0x06C) e->i2m_pos = 0;

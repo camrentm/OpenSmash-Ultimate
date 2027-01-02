@@ -7309,7 +7309,7 @@ static void check_device(HRESULT hr, const char *doing) {
  * scale. After each submission the GPU thread signals a fence with its done mark; a thread of its own sleeps until the
  * card reaches it and keeps the time. Never waited for by the game or the renderer. Windows only, and only where the
  * device has fences (Windows 10 1703 on): else gfx_card_done_qpc is 0 and low_latency goes by the translation, as
- * before. SSBU_CARD_TIMES=0: off. */
+ * before. SSBU_CARD_TIMES=1 turns it on (off by default). */
 #ifdef _WIN32
 #define CARD_MARKS 256
 static ID3D11Fence *card_fence;
@@ -7341,7 +7341,7 @@ static DWORD WINAPI card_thread(LPVOID unused) {
 }
 static int card_start(void) {
     const char *e = getenv("SSBU_CARD_TIMES");
-    if ((e && *e == '0') || !display_low_latency()) return -1;
+    if (!(e && *e == '1') || !display_low_latency()) return -1;
     ID3D11Device5 *dev5 = NULL;
     int ok = SUCCEEDED(ID3D11Device_QueryInterface(dev, &IID_ID3D11Device5, (void **)&dev5)) &&
              SUCCEEDED(ID3D11DeviceContext_QueryInterface(ctx, &IID_ID3D11DeviceContext4, (void **)&card_ctx)) &&
@@ -7350,7 +7350,7 @@ static int card_start(void) {
     if (dev5) ID3D11Device5_Release(dev5);
     HANDLE t = ok ? CreateThread(NULL, 0, card_thread, NULL, 0, NULL) : NULL;
     if (t) CloseHandle(t);
-    fprintf(stderr, "[gfx] low_latency: %s\n", t ? "the card's own finish times are measured (SSBU_CARD_TIMES=0: not)"
+    fprintf(stderr, "[gfx] low_latency: %s\n", t ? "the card's own finish times are measured (SSBU_CARD_TIMES=1)"
                                                  : "no fences on this device, the card's finish times are not measured");
     return t ? 1 : -1;
 }
