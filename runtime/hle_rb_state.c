@@ -2602,10 +2602,7 @@ __declspec(noinline) int rb_save(Cpu *c, u64 frame) {
     /* (M6: a slow save logged at most once in 60. PC 2's saves were nearly all over 8 ms at delay 1, and each
      * logged one walked every page bit for the line (present_runs, ~500 000 pages) on top: twopc20, 3330 of
      * 5715 saves logged. The net work line has every save's parts, a second at a time.) */
-    /* SSBU_RB_SAVE_LOG=1: a line for every save, its frame and its start on the performance counter, to pair with late frames */
-    static int save_log = -1;
-    if (save_log < 0) { const char *e = getenv("SSBU_RB_SAVE_LOG"); save_log = e && *e == '1'; }
-    if (save_log) fprintf(stderr, "[rb] save %lld: logic frame %u, began at %.3f ms: %.2f ms (threads %.2f, memory %.2f, of it (de)commits %.2f; %llu pages)\n",
+    if (save_log_on()) fprintf(stderr, "[rb] save %lld: logic frame %u, began at %.3f ms: %.2f ms (threads %.2f, memory %.2f, of it (de)commits %.2f; %llu pages)\n",
                           saves, rb_save_tag, t0, total, t1 - t0, mstat.ms, mstat.t[4], mstat.pages);
     static long long slow_logged;
     int slow = total > 8 && saves - slow_logged >= 60;
@@ -2802,6 +2799,13 @@ void rb_load(Cpu *c, u64 frame) {
     rb_load_age(c, frame, 0);
 }
 
+/* SSBU_RB_SAVE_LOG=1: a line for every save, its frame and its start on the performance counter, to pair with late frames;
+ * and every load's line (else the slow ones and one in 100) */
+static int save_log_on(void) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("SSBU_RB_SAVE_LOG"); on = e && *e == '1'; }
+    return on;
+}
 /* In rb_save's frame as at the save, after a load. */
 static void finish_load(void) {
     step("back in the save's frame");
@@ -2812,7 +2816,7 @@ static void finish_load(void) {
     release();
     double total = now_ms() - load_t0;
     rb_load_parts[5] += total; rb_load_count++;
-    if (!quiet || total > 12 || !(loads % 100))
+    if (!quiet || total > 12 || !(loads % 100) || save_log_on())
         fprintf(stderr, "[rb] LOAD %lld: %.1f ms (save %lld, %d back); memory: %llu pages copied back (%llu MB; layout walk %u, %llu pages committed or decommitted) in %.1f ms "
                 "[layout %.1f, alias stamps %.1f, alias pages %.1f, watched %.1f, (de)commits %.1f, compared %.1f], undo %llu pages in %.1f ms; state map %llu hot pages (%llu steady), %llu calls over %llu pages; "
                 "hold %.1f, scratch stacks %.1f, GPU drain %.1f, host state %.1f, stacks back %.1f ms; %lld loads beside the GPU's queue (%lld pages it wrote copied again, %lld log overruns)\n",
