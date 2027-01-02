@@ -76,6 +76,12 @@ class NetcodeTests(unittest.TestCase):
             with self.subTest(delay=delay):
                 self.passes(delay)
 
+    def test_each_player_its_own_delay(self):
+        """Players with different input delays (Online > Input delay) still agree frame by frame."""
+        for delays, players in (('1,5', 2), ('5,1', 2), ('1,9', 2), ('1,4', 3)):
+            with self.subTest(delays=delays, players=players):
+                self.passes(delays, '-', players)
+
     def test_a_slow_peer(self):
         """The frame advantage holds the other back while one runs slower for a while."""
         self.assertIn('(B slow)', self.passes(2, 'slow').stdout)

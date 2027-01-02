@@ -291,11 +291,20 @@ int rbn_online_delay_for_rtt(double rtt_ms) {
     int d = (int)(one_way / (1000.0 / 60) + 0.5) - 2;
     return d < 2 ? 2 : d > RBN_ONLINE_DELAY_MAX ? RBN_ONLINE_DELAY_MAX : d;
 }
+int rbn_auto_less(void) {
+    const char *e = getenv("SSBU_RB_AUTO_LESS"); int v = e && *e ? atoi(e) : 2;
+    return v < 0 ? 0 : v > 5 ? 5 : v;
+}
 int rbn_auto_v5_delay(long eff_us, int bump, int old) {
-    int d = rbad_v4_frames(eff_us, 1000) + (bump > 0 ? (bump > 2 ? 2 : bump) : 0);
+    int d = rbad_v4_frames(eff_us, 1000) - rbn_auto_less();
     if (d < 2) d = 2;
+    d += bump > 0 ? (bump > 2 ? 2 : bump) : 0;
     if (d > RBAD_V4_MAX) d = RBAD_V4_MAX;
     return old > d ? old : d;
+}
+int rbn_own_delay(int setting, int agreed) {
+    if (setting < 0) return agreed;
+    return setting < 1 ? 1 : setting > RBN_ONLINE_DELAY_MAX ? RBN_ONLINE_DELAY_MAX : setting;
 }
 int rbn_hello_parse(const uint8_t *b, size_t len, RbnHello *h) {
     /* (a version 1 hello, 16 bytes, is read far enough to say which version the other game speaks) */
