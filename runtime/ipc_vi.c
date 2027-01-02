@@ -763,6 +763,7 @@ void vi_pipe_pass(int ahead) {
     pipe_thread = GetCurrentThreadId();
     ULONGLONG until = GetTickCount64() + 100;   /* (never for good: a present held up, a window moved) */
     queue_lock();
+    pipe_pass_at = qpc_now();   /* (pipe_miss: a pass late while still in this wait counts from here; set again after it) */
     pipe_need = 1;   /* (before the wait: a rollback from it comes back at the safe point, and the frame after it waits for the release too) */
     int rb_pipe_look_on(void); void rb_pipe_look(void);   /* (hle_rb_core.c: the other players' pads that come meanwhile) */
     int look = rb_pipe_look_on();
@@ -802,7 +803,7 @@ static void pipe_miss(int not_drawn, int after_load, LONG64 d) {
     LONG64 now = qpc_now();
     double k = 1000.0 / (double)ll_freq, pass = (double)(now - pipe_pass_at) * k, pad = (double)(now - pipe_pad_at) * k;
     if (not_drawn) fprintf(stderr, "[display] SSBU_VI_PIPE: pass %lld late (at %.3f ms): its picture is queued, not drawn yet, %.1f ms after its pad read\n", pipe_passes, (double)now * k, pad);
-    else if (pipe_need) fprintf(stderr, "[display] SSBU_VI_PIPE: pass %lld late (at %.3f ms): no pad read yet, %.1f ms after the last picture was taken%s\n", pipe_passes, (double)now * k, pass, after_load ? " (a rollback)" : "");
+    else if (pipe_need) fprintf(stderr, "[display] SSBU_VI_PIPE: pass %lld late (at %.3f ms): no pad read yet, %.1f ms after its wait for the last picture began or ended%s\n", pipe_passes, (double)now * k, pass, after_load ? " (a rollback)" : "");
     else fprintf(stderr, "[display] SSBU_VI_PIPE: pass %lld late (at %.3f ms): %.1f ms after its pad read nothing is queued (the read came %.1f ms after the last picture was taken; the next hold would be %.1f)%s\n",
                  pipe_passes, (double)now * k, pad, pass - pad, (double)d * k, after_load ? " (a rollback)" : "");
 }
