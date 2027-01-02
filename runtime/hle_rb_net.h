@@ -115,6 +115,17 @@ int rbn_online_delay_for_rtt(double rtt_ms);
  * newest round trips' p50 and p90, microseconds) + bump frames for the rollback cost (0..2), at least 2, at most 7; never under
  * old, the 0.5.x rule's delay (rbn_online_delay_for_rtt: above 7 only from ~259 ms) */
 int rbn_auto_v5_delay(long eff_us, int bump, int old);
+/* The frames that rule plays under SSBU Arena's v4 (before the floor of 2 and the rollback cost's frames): 2, or
+ * SSBU_RB_AUTO_LESS=<0..5> (0: Arena's v5 exactly). v4 is the one-way trip plus 2 frames, which leaves rollback nothing to
+ * do. Two games on one PC (Ryzen 7 7840HS, 2027-01-02, calm bots, 3 ms jitter, no loss; a minute, two runs each): at 43 ms
+ * delay 2 had 0-7 rollbacks a minute, at 82 ms delay 3 had 0-5, all at 60 fps with no desync and no frame over 25 ms,
+ * where Auto took 4 and 5. People change inputs more than those bots: Arena's telemetry says each frame less rolls back more. */
+int rbn_auto_less(void);
+/* This game's own input delay for a fight: the player's setting (online_delay.txt: -1 auto, else frames) kept within 1..9, else
+ * the agreed one. It may differ from the other game's: a pad goes out with the frame it counts for, so the other game needs
+ * no word of it, older builds included (Slippi's players each set their own the same way). Less delay here is fewer pads
+ * there in time: the other game rolls back more. */
+int rbn_own_delay(int setting, int agreed);
 int rbn_hello_parse(const uint8_t *buf, size_t len, RbnHello *h);
 
 /* CHOICE, the match's set-up: a player's own fighter and colour, from the game that plays it; player 1's
@@ -167,6 +178,18 @@ enum { RBN_MSG_PRE = 8 };
 typedef struct RbnPre { int player; uint32_t frames; } RbnPre;
 size_t rbn_pre_build(uint8_t *buf, size_t cap, const RbnPre *p);
 int rbn_pre_parse(const uint8_t *buf, size_t len, RbnPre *p);
+/* HINT (SSBU_RB_HINTS): what a player's controller holds now, sent the moment it changes instead of at the frame's read of
+ * it: `frame` is the first whose pad isn't fixed yet. Only ever a better guess for that frame and the ones after it, until
+ * their real pads come in PADS: nothing is decided by it, and a wrong or a lost one costs what a guess without it does.
+ * type 10 | player u8 | 0 u8 x2 | frame u32 | pad, as in PADS (28 bytes). (Older games drop it.) */
+enum { RBN_MSG_HINT = 10 };   /* (9: RBL_HERE_MSG) */
+#define RBN_HINT_BYTES (8 + RBN_PAD_BYTES)
+typedef struct RbnHint { int player; uint32_t frame; RbnPad pad; } RbnHint;
+size_t rbn_hint_build(uint8_t *buf, size_t cap, const RbnHint *h);
+int rbn_hint_parse(const uint8_t *buf, size_t len, RbnHint *h);
+void rbn_hint(const RbnHint *h);                 /* another player's, heard */
+RbnPad rbn_local_would(RbnPad now);              /* the pad rbn_local would fix for `now`, nothing kept */
+extern long long rbn_hint_right, rbn_hint_wrong; /* frames guessed from a hint whose real pad was it, or wasn't */
 int rbn_ready_parse(const uint8_t *buf, size_t len, RbnReady *r);
 int rbn_rules_parse(const uint8_t *buf, size_t len, RbnRules *r);
 int rbn_choice_parse(const uint8_t *buf, size_t len, RbnChoice *c);

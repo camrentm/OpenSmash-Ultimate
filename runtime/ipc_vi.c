@@ -219,6 +219,36 @@ static int vi_ready_active(void) {
     if (ready_grace > 0) { ready_grace--; return 1; }
     return 0;
 }
+/* A frame that is late by a few ms (a rollback's frames run again) and nothing queued before it: with nothing waited for,
+ * it was shown a whole 60 Hz frame later. With SSBU_VI_LATE_MS=<ms> (0, the default: off) the refresh waits that long for
+ * it in a fight and shows it as it comes; a monitor faster than 60 Hz then has it on screen at its own next refresh. */
+static long long vi_late_shown, vi_late_missed;
+static double vi_late_used;   /* (ms of this refresh spent on it: vi_ready_skip's wait for the drawing is that much shorter) */
+static void vi_late_wait(void) {
+    static double late_ms = -1;
+    if (late_ms < 0) {
+        const char *e = getenv("SSBU_VI_LATE_MS");
+        late_ms = e && atof(e) > 0 ? atof(e) : 0;
+        if (late_ms > 12) late_ms = 12;
+        if (late_ms > 0) fprintf(stderr, "[display] a late frame is waited for up to %.1f ms (SSBU_VI_LATE_MS)\n", late_ms);
+    }
+    vi_late_used = 0;
+    int game_fight_on(void);
+    if (late_ms <= 0 || !game_fight_on()) return;
+    LARGE_INTEGER f, q0, q;
+    QueryPerformanceFrequency(&f); QueryPerformanceCounter(&q0);
+    for (int first = 1;; first = 0) {
+        int any = 0;
+        queue_lock();
+        for (int i = 0; i < SLOTS; i++) any |= queue.slots[i].state == QUEUED;
+        queue_unlock();
+        QueryPerformanceCounter(&q);
+        vi_late_used = (double)(q.QuadPart - q0.QuadPart) * 1000.0 / (double)f.QuadPart;
+        if (any) { vi_late_shown += !first; return; }
+        if (vi_late_used >= late_ms) { vi_late_missed++; return; }
+        SwitchToThread();
+    }
+}
 static int vi_ready_skip(void) {
     vi_ready_waited = 0;
     ready_init();
@@ -245,7 +275,7 @@ static int vi_ready_skip(void) {
             return 0;   /* (never hold a picture back for long) */
         }
         QueryPerformanceCounter(&q);
-        if ((double)(q.QuadPart - q0.QuadPart) * 1000.0 / (double)f.QuadPart >= ready_poll_ms) {
+        if ((double)(q.QuadPart - q0.QuadPart) * 1000.0 / (double)f.QuadPart >= ready_poll_ms - vi_late_used) {
             vi_ready_waited = q.QuadPart - q0.QuadPart;
             return 1;
         }
@@ -673,6 +703,30 @@ static void fe_wait_past(u64 gen) {   /* vsync thread, right after the release *
     ReleaseSRWLockExclusive(&fe_lock);
 }
 
+#ifndef __APPLE__
+/* The draw spans by the card's own finish (gfx_card_done_qpc), which at a big render scale is long after the
+ * translation's. At the refresh that shows a picture the card may still be drawing it, so each is kept with the release
+ * its frame started at until its time is known; one never known (half a second) is dropped. */
+static void ll_card_note(u64 mark) {
+    static struct { u64 mark; LONG64 from; } wait[8];
+    static int next;
+    LONG64 now = qpc_now();
+    if (mark && ll_prev_release) { wait[next].mark = mark; wait[next].from = ll_prev_release; next = (next + 1) % 8; }
+    for (int i = 0; i < 8; i++) {
+        if (!wait[i].mark) continue;
+        LONG64 end = gfx_card_done_qpc(wait[i].mark);
+        if (!end && now - wait[i].from < ll_freq / 2) continue;
+        if (end > wait[i].from) {
+            ll_draw_spans[ll_draw_next] = end - wait[i].from;
+            ll_draw_at[ll_draw_next] = end;
+            ll_draw_next = (ll_draw_next + 1) % 64;
+            if (ll_draw_count < 64) ll_draw_count++;
+        }
+        wait[i].mark = 0;
+    }
+}
+#endif
+
 static void ll_wait_until(LONG64 at) {
     for (;;) {
         LONG64 left = at - qpc_now();
@@ -761,6 +815,8 @@ void vi_pipe_pad(void) {
     pipe_token = pipe_need = 0;
     ll_release = ll_prev_release = qpc_now();   /* (the frame's spans from here) */
     queue_unlock();
+    void rb_pads_late(void);   /* (hle_rb_core.c: the other players' pads that came during the hold) */
+    rb_pads_late();
 }
 
 static DWORD WINAPI vsync_thread(LPVOID unused) {
@@ -783,6 +839,7 @@ static DWORD WINAPI vsync_thread(LPVOID unused) {
             if (m != rt_refresh_mult) { InterlockedExchange(&rt_refresh_mult, m); queue_lock(); ll_count = ll_next = ll_draw_count = ll_draw_next = 0; queue_unlock(); }   /* (low_latency measures again) */
         }
         if (!fast && rb_vsync_skip > 0) { InterlockedDecrement(&rb_vsync_skip); InterlockedIncrement64(&rb_vsync_skipped); ll_prev_release = 0; continue; }
+        if (!fast) vi_late_wait();
         int not_drawn = !fast && vi_ready_skip();   /* (SSBU_VI_READY=1: the oldest picture is not drawn yet: show nothing new) */
         LONG64 d = fast ? 0 : ll_delay();
         int pipe = pipe_live && !fast;   /* (SSBU_VI_PIPE: nothing held; the game waits for the release before its pad read) */
@@ -803,6 +860,10 @@ static DWORD WINAPI vsync_thread(LPVOID unused) {
             if (woken) { queue_unlock(); continue; }
         }
         queue_unlock();
+#ifndef __APPLE__
+        if (gfx_card_times_on() && ll_freq && ready_on > 0) ll_card_note(draw_mark);   /* (the card's own end, where it is measured) */
+        else
+#endif
         if (ll_prev_release && draw_mark && ll_freq && ready_on > 0) {
             i64 dq = gpu_queue_done_qpc(draw_mark);
             if (dq > ll_prev_release && dq - ll_prev_release < ll_freq) {
@@ -819,7 +880,8 @@ static DWORD WINAPI vsync_thread(LPVOID unused) {
                 /* (the hold's frame queued its window texture, but the job that draws it - the first submission after the
                  * QueueBuffer, SSBU_VI_READY's mark - was still running at the refresh, so polling waited or polling was
                  * off and the buffer showed its old 3-frames-before picture. Off for a second, as for a late frame) */
-                int undrawn = ll_delayed && ready_on > 0 && (!vi_slot_drawn(oldest) || vi_ready_waited > ll_freq / 1000);
+                int undrawn = ll_delayed && ready_on > 0 && !(pipe && after_load) &&   /* (SSBU_VI_PIPE: a rollback's lateness, not the hold's) */
+                              (!vi_slot_drawn(oldest) || vi_ready_waited > ll_freq / 1000 || vi_late_used > 1);
                 show_held(hold);
                 if (ll_delayed && show_waited > ll_freq / 1000) { ll_backoff = 60; ll_late_frames++; d = 0; }   /* (the card was still drawing it) */
                 else if (undrawn) { ll_backoff = 60; ll_late_frames++; ll_undrawn_frames++; d = 0; }
@@ -839,6 +901,8 @@ static DWORD WINAPI vsync_thread(LPVOID unused) {
                                  (long long)ll_delayed_frames, ll_delayed_frames ? (double)ll_delay_sum * 1000 / ll_freq / (double)ll_delayed_frames : 0.0,
                                  (long long)ll_late_frames, (long long)ll_undrawn_frames);
             if (ll_said) gft_say();
+            if (ll_said && (vi_late_shown || vi_late_missed))
+                fprintf(stderr, "[display] late frames: %lld shown a few ms late instead of a whole frame, %lld not in time\n", vi_late_shown, vi_late_missed);
             if (ll_said) fprintf(stderr, "[display] low_latency: the refresh signal waited for the frame end %llu times (%llu hit the 2 ms limit)\n", (unsigned long long)fe_waits, (unsigned long long)fe_timeouts);
             ll_said = GetTickCount64();
         }

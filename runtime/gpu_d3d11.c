@@ -29,6 +29,9 @@
 #include <ctype.h>
 #include <math.h>
 #include <d3d11.h>
+#ifdef _WIN32
+#include <d3d11_4.h>   /* (ID3D11Fence: when the card finished a submission) */
+#endif
 #include <d3dcompiler.h>
 #include <dxgi1_5.h>
 #include <dxgi1_6.h>
@@ -7300,6 +7303,81 @@ static void check_device(HRESULT hr, const char *doing) {
              "Programs first run in the 10 s before (GPU work that hangs is most likely theirs): %s",
              removed_why(why), (unsigned long)why, recent);
 }
+
+/* ---- when the card finished each submission (ipc_vi.c: low_latency's start) ------------------------------------
+ * gpu_queue.c's "done" is the translation into Direct3D calls; the card draws after it, longer the bigger the render
+ * scale. After each submission the GPU thread signals a fence with its done mark; a thread of its own sleeps until the
+ * card reaches it and keeps the time. Never waited for by the game or the renderer. Windows only, and only where the
+ * device has fences (Windows 10 1703 on): else gfx_card_done_qpc is 0 and low_latency goes by the translation, as
+ * before. SSBU_CARD_TIMES=0: off. */
+#ifdef _WIN32
+#define CARD_MARKS 256
+static ID3D11Fence *card_fence;
+static ID3D11DeviceContext4 *card_ctx;
+static HANDLE card_reached, card_more;
+static volatile LONG64 card_signalled, card_mark[CARD_MARKS], card_qpc[CARD_MARKS];
+static int card_state;   /* 0 not tried yet, 1 on, -1 off (under the renderer's lock) */
+static DWORD WINAPI card_thread(LPVOID unused) {
+    (void)unused;
+    SetThreadDescription(GetCurrentThread(), L"card times");
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+    UINT64 seen = 0;
+    for (;;) {
+        UINT64 want = (UINT64)InterlockedCompareExchange64(&card_signalled, 0, 0);
+        if (want <= seen) { WaitForSingleObject(card_more, INFINITE); continue; }
+        if (FAILED(ID3D11Fence_SetEventOnCompletion(card_fence, seen + 1, card_reached))) return 0;
+        WaitForSingleObject(card_reached, INFINITE);
+        LARGE_INTEGER at;
+        QueryPerformanceCounter(&at);
+        UINT64 now = ID3D11Fence_GetCompletedValue(card_fence);
+        if (now == UINT64_MAX) return 0;   /* (the device was lost) */
+        for (UINT64 m = now - seen > CARD_MARKS ? now - CARD_MARKS + 1 : seen + 1; m <= now; m++) {
+            InterlockedExchange64(&card_mark[m % CARD_MARKS], 0);
+            InterlockedExchange64(&card_qpc[m % CARD_MARKS], at.QuadPart);
+            InterlockedExchange64(&card_mark[m % CARD_MARKS], (LONG64)m);
+        }
+        seen = now;
+    }
+}
+static int card_start(void) {
+    const char *e = getenv("SSBU_CARD_TIMES");
+    if ((e && *e == '0') || !display_low_latency()) return -1;
+    ID3D11Device5 *dev5 = NULL;
+    int ok = SUCCEEDED(ID3D11Device_QueryInterface(dev, &IID_ID3D11Device5, (void **)&dev5)) &&
+             SUCCEEDED(ID3D11DeviceContext_QueryInterface(ctx, &IID_ID3D11DeviceContext4, (void **)&card_ctx)) &&
+             SUCCEEDED(ID3D11Device5_CreateFence(dev5, 0, D3D11_FENCE_FLAG_NONE, &IID_ID3D11Fence, (void **)&card_fence)) &&
+             (card_reached = CreateEventW(NULL, FALSE, FALSE, NULL)) && (card_more = CreateEventW(NULL, FALSE, FALSE, NULL));
+    if (dev5) ID3D11Device5_Release(dev5);
+    HANDLE t = ok ? CreateThread(NULL, 0, card_thread, NULL, 0, NULL) : NULL;
+    if (t) CloseHandle(t);
+    fprintf(stderr, "[gfx] low_latency: %s\n", t ? "the card's own finish times are measured (SSBU_CARD_TIMES=0: not)"
+                                                 : "no fences on this device, the card's finish times are not measured");
+    return t ? 1 : -1;
+}
+void d3d11_submission_ran(u64 mark) {   /* (gpu_queue.c, the GPU thread: submission `mark` is translated) */
+    if (!ready || card_state < 0 || !enter()) return;
+    if (!card_state) card_state = card_start();
+    if (card_state > 0) {
+        if (SUCCEEDED(ID3D11DeviceContext4_Signal(card_ctx, card_fence, mark))) {
+            ID3D11DeviceContext_Flush(ctx);   /* (the card starts on it now, and the signal with it) */
+            InterlockedExchange64(&card_signalled, (LONG64)mark);
+            SetEvent(card_more);
+        } else card_state = -1;
+    }
+    leave();
+}
+i64 d3d11_card_done_qpc(u64 mark) {
+    LONG64 m = (LONG64)mark;
+    if (!mark || InterlockedCompareExchange64(&card_mark[mark % CARD_MARKS], 0, 0) != m) return 0;
+    LONG64 at = InterlockedCompareExchange64(&card_qpc[mark % CARD_MARKS], 0, 0);
+    return InterlockedCompareExchange64(&card_mark[mark % CARD_MARKS], 0, 0) == m ? at : 0;   /* (not overwritten meanwhile) */
+}
+int d3d11_card_times_on(void) { return card_state > 0; }
+#else
+void d3d11_submission_ran(u64 mark) { (void)mark; }
+i64 d3d11_card_done_qpc(u64 mark) { (void)mark; return 0; }
+int d3d11_card_times_on(void) { return 0; }
+#endif
 
 void watchdog_present(void);   /* debug_watchdog.c */
 void hitch_present(void);      /* debug_profile.c */

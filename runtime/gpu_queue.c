@@ -164,6 +164,9 @@ static DWORD WINAPI gpu_thread(LPVOID unused) {
         if (j->hide) gpu_hidden_since_present = 1;
         gpu_submit(j->channel, j->entries, j->count);   /* (the job stays put until `done` passes it) */
         gpu_job_hidden = 0;
+#ifndef __APPLE__
+        gfx_submission_ran(number + 1);
+#endif
         rbw_publish();   /* (before `done` passes it: a save that waited for this submission finds its writes) */
         gpu_q_busy_ms[j->fast] += (double)(rt_now_ns() - q0) / 1e6; gpu_q_jobs[j->fast]++;
         AcquireSRWLockExclusive(&lock);

@@ -31,6 +31,8 @@ int rb_lite_skip(Cpu *c, int group) { (void)c; (void)group; return 0; }
 int rb_vi_catchup(void) { return 0; }
 int rb_dequeue_pick(u64 freemask, int dflt) { (void)freemask; return dflt; }
 void vi_pipe_pass(int ahead);   /* (ipc_vi.c: SSBU_VI_PIPE) */
+void rb_pads_late(void) {}
+void rb_pad_hint(void) {}
 void rb_job_kick(Cpu *c, GuestFn *orig) { if (c->x[30] == 0x710374A0D4ull) vi_pipe_pass(0); orig(c); }
 void rb_tree_node(Cpu *c, GuestFn *orig) { orig(c); }
 int rb_skipf(Cpu *c, int which) { (void)c; (void)which; return 0; }
@@ -79,6 +81,7 @@ int rb_gn_fight_over(void) { return -1; }   /* (hle_online_delay.c, #686: no fig
 #include "net_backend.h"
 #include "net_results.h"   /* (the lobby's count of matches played: online_report_match) */
 #include "mastery_tag.h"   /* (the results' tag shows mastery points: hle_mastery_tag.c) */
+#include "pad.h"                 /* (SSBU_RB_HINTS: the pads as the input thread has them) */
 #include "hle_rb_autodelay.h"   /* (0.6.0: the Auto input delay rule, SSBU Arena's v5) */
 
 void kernel_rb_census(const void *self, u32 *alive, u32 *waiting, u32 *sleeping, u64 *busy, u32 max, u32 *nbusy);
@@ -1069,6 +1072,7 @@ void input_seq_mark(const char *what);   /* (hle_hid.c) */
  * load to the end of the frames run again) of a fight with at least RBAD_V5_COST_MIN_TICKS catch-ups; the newest such fight's
  * 99th percentile is kept in SSBU_RB_AUTO_COST_FILE (default build/rb_autodelay_cost.txt, "v5cost <ms> <age>") and forgotten after
  * RBAD_V5_COST_KEEP fights without one. A joiner sends its frames (0..2) in its hellos (RbnHello.cost); the host adds the largest.
+ * (2027-01) Played 2 frames under that here, at least 2 (rbn_auto_less, hle_rb_net.h; SSBU_RB_AUTO_LESS=0: Arena's rule as it is).
  * SSBU_RB_AUTO_DELAY_V5=0: the 0.5.x rule exactly (the cost is still measured); SSBU_RB_AUTO_COST_MS=<ms>: that cost (tests). */
 static int auto_v5_on(void) {
     static int on = -1; if (on < 0) { const char *e = getenv("SSBU_RB_AUTO_DELAY_V5"); on = !(e && e[0] == '0'); }
@@ -1351,6 +1355,7 @@ int rbl_open(int local, int my_port, const char *host, int peer_port);
 static int net_pending;
 /* SSBU_RB_NET=online: the game's own Online mode (Quickplay): each match's players come from its set-up (online_setup) */
 static int net_online, online_delay_set = -1;
+static int net_own = -1;   /* (the input delay this game's own pads have in the fight: rbn_own_delay) */
 void rbl_players(int n);
 void rbl_send(const void *buf, int len);
 void rbl_send_to(int p, const void *buf, int len);
@@ -1619,6 +1624,7 @@ static void net_deliver(u32 now, int force) {
     while (net_low - net_key0 < 1u << 20 && net_got[net_low - net_key0]) net_low++;
 }
 void rb_ring_memory(char *buf, size_t size);   /* (hle_rb_state.c) */
+static int hints_on(void), net_pad_now(void); static volatile LONG hints_out;   /* (SSBU_RB_HINTS, below) */
 static int early_send_on(void); static long long early_sends, early_skipped;   /* (SSBU_RB_EARLY_SEND, below) */
 static void net_report(void) {
     char name[64];
@@ -1674,6 +1680,7 @@ static void net_report(void) {
         if (q) fprintf(stderr, "[rb] catch-ups by depth:%s; %lld of %lld over a frame (16.7 ms)\n", t, catch_over, net_rollbacks);
         fprintf(stderr, "[rb] wrong guesses by kind: buttons %lld, left stick only %lld, right stick only %lld, triggers only %lld; of the sticks', %lld under 2048 apart\n",
                 rbn_miss[0], rbn_miss[1], rbn_miss[2], rbn_miss[3], rbn_miss[4]);
+        if (hints_on()) fprintf(stderr, "[rb] hints (SSBU_RB_HINTS=%d): %ld sent; frames guessed by one heard: %lld right, %lld wrong\n", hints_on(), (long)hints_out, rbn_hint_right, rbn_hint_wrong);
         /* (a frame run again by part: the game's own time, the census, its save if any, the rest of the safe point) */
         for (int k = 0; k < 2; k++) if (fp_n[k]) fp_report(k);
         fp_waits_report();
@@ -1868,6 +1875,14 @@ static void net_receive(u32 key) {
         if (net_left_take(buf, n)) continue;
         if (net_pre_take(buf, n)) continue;
         if (net_choice_take(buf, n)) continue;
+        {   RbnHint h;   /* (SSBU_RB_HINTS) */
+            if (rbn_hint_parse(buf, (size_t)n, &h)) {
+                if (h.player == net_local || h.player >= net_n || rbl_accept(h.player) < 0) continue;
+                if (net_local == 0) for (int k = 1; k < net_n; k++) if (k != h.player) rbl_send_to(k, buf, n);
+                h.pad.buttons &= ~(1ull << 10);
+                rbn_hint(&h);
+                continue;
+            } }
         if (!rbn_parse(buf, (size_t)n, &m) || m.player == net_local || m.player >= net_n) continue;
         if (rbl_accept(m.player) < 0) continue;
         int p = m.player;
@@ -1969,15 +1984,83 @@ static int early_send_on(void) {
     if (early_on < 0) { const char *e = getenv("SSBU_RB_EARLY_SEND"); early_on = e && *e ? atoi(e) : 1; if (early_on < 0 || early_on > 2) early_on = 1; }
     return early_on;
 }
+/* ---- SSBU_RB_HINTS=1 (off by default): the controller's changes sent as they happen -----------------------------------
+ * A frame's pad is read once, so a press waits for the next read - half a frame on average - before anything of it is
+ * sent, and the other game guesses "nothing changed" meanwhile. The input thread (hle_pad.c, every ms) now sends each
+ * change at once as a hint: the other game guesses the frames whose pads aren't fixed yet by it. Real pads decide as
+ * before, so the games cannot differ by it: fewer guesses are wrong, and a wrong one is found out no later.
+ * A pad's state is sent once it has read the same twice (a stick on its way isn't worth a message), at most one every
+ * 2 ms and 6 a frame. The keyboard sends none. =2 with the bots: each one's next pad is hinted at a made-up moment of the
+ * frame before it, as a player's press would come (tests). */
+static SRWLOCK hint_lock = SRWLOCK_INIT;
+static struct { u32 frame, phys; RbnPad last, seen; double armed, sent; int left, bot; RbnPad next; double at; } hint;
+static int hints_on(void) { static int v = -1; if (v < 0) { const char *e = getenv("SSBU_RB_HINTS"); v = e && *e ? atoi(e) : 0; } return v; }
+static int hint_pad_now(u32 phys, RbnPad *out) {
+    PadState p;
+    if (!pad_get(phys, &p) || !(pad_background() || gfx_window_focused()) || menu_blocks_input()) return 0;
+    RbnPad l = {p.buttons & ~(1ull << 10), (int16_t)p.lx, (int16_t)p.ly, (int16_t)p.rx, (int16_t)p.ry, (int16_t)p.lt, (int16_t)p.rt};
+    *out = rbn_local_would(l);
+    return 1;
+}
+static void hint_arm(u32 key) {   /* (the game's thread: this frame's pad was just fixed and sent) */
+    if (!hints_on()) return;
+    u32 phys = rb_slot_phys((u32)net_local);
+    RbnPad now = {0};
+    int ok = net_live == 1 && hint_pad_now(phys, &now), bot = net_live != 1 && hints_on() == 2;
+    AcquireSRWLockExclusive(&hint_lock);
+    hint.frame = rbn_local_newest() + 1; hint.phys = phys; hint.last = hint.seen = now;
+    hint.armed = ok || bot ? now_ms() : 0; hint.left = 6; hint.bot = bot;
+    if (bot) {
+        u32 kf = key + 1 - (u32)net_pad_now();
+        RbnPad a = net_pad(net_local, kf), b = net_pad(net_local, kf + 1);
+        hint.next = b; hint.at = hint.armed + (double)(net_mix(key, 77) % 1000) / 60.0;   /* (0..16.7 ms on) */
+        if (rbn_same(&a, &b)) hint.left = 0;
+    }
+    ReleaseSRWLockExclusive(&hint_lock);
+}
+void rb_pad_hint(void) {   /* (hle_pad.c's input thread, after each look at the pads) */
+    if (!hint.armed || !hints_on()) return;
+    u8 buf[RBN_HINT_BYTES]; size_t len = 0;
+    AcquireSRWLockExclusive(&hint_lock);
+    double t = now_ms();
+    RbnPad now;
+    if (hint.armed && t - hint.armed < 50 && hint.left > 0 && net_armed && S.in_fight && !net_done && t - hint.sent >= 2) {
+        int send = 0;
+        if (hint.bot) { if (t >= hint.at) { now = hint.next; send = 1; hint.left = 0; } }
+        else if (hint_pad_now(hint.phys, &now)) {
+            send = rbn_same(&now, &hint.seen) && !rbn_same(&now, &hint.last);
+            hint.seen = now;
+            if (send) hint.left--;
+        }
+        if (send) {
+            RbnHint h = {net_local, hint.frame, now};
+            hint.last = now; hint.sent = t;
+            len = rbn_hint_build(buf, sizeof buf, &h);
+        }
+    }
+    ReleaseSRWLockExclusive(&hint_lock);
+    if (len) { rbl_send(buf, (int)len); InterlockedIncrement(&hints_out); }
+}
+/* SSBU_RB_PAD_NOW=1 (test, default 0): the pad read in logic frame K is used in frame K + delay, as SSBU Arena does, not K + 1 +
+ * delay: a frame (16.7 ms) less from the press to the picture at the same number, and one frame less for the pad to reach the
+ * other game (its rollbacks are a frame deeper). Delay 0: the frame that reads the pad plays it. Each game's own choice: the
+ * pads carry their frame's number, so the other game needs nothing. */
+static int net_pad_now(void) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("SSBU_RB_PAD_NOW"); on = early_send_on() == 1 && e && *e && *e != '0'; }
+    return on;
+}
 static void net_early_send(u32 key) {
     if (!early_send_on() || !S.in_fight || !net_armed || !net_got || net_done || rb_catchup || net_resync_pending) return;
     if (GetCurrentThreadId() != S.thread || key != pr_sp_lf || key == early_key || key < net_key0) return;
     early_key = key;
-    rbn_local(key + 1, net_live == 1 ? net_live_pad : net_pad(net_local, key + 1));
+    u32 kf = key + 1 - (u32)net_pad_now();
+    rbn_local(kf, net_live == 1 ? net_live_pad : net_pad(net_local, kf));
     u32 nw = rbn_local_newest();
     if (net_sent_at[nw & (RBN_RING - 1)] != nw) { net_sent_at[nw & (RBN_RING - 1)] = nw; net_sent_ms[nw & (RBN_RING - 1)] = now_ms(); }
     net_send(key);
     early_sends++;
+    hint_arm(key);
 }
 /* ---- SSBU_RB_STDBENCH: THE STANDARD ROLLBACK BENCH (test only; SSBU Arena's rb_bench.c, round 12, ported) --------------
  * SSBU_RB_STDBENCH=<warm>,<measured>,<stages>, with SSBU_RB=1, the loop mode (SSBU_RB_NET=loop,<delay>,<lag>,<lag>,0,<frames>)
@@ -2584,7 +2667,11 @@ static void net_step(Cpu *c, u64 frame) {
             fprintf(stderr, "[rb] net mode: %d players, this game player %d; input delay %d this fight%s\n", net_n, net_local + 1, net_delay,
                     measured ? "" : " (no round trip measured)");
         }
-        rbn_reset(net_mode == 2 ? net_n : 2, net_mode == 2 ? net_local : 0, net_delay);
+        /* (the player's own input delay, Online > Input delay: this game's pads only, read at each fight's start) */
+        int online_delay_setting(void);   /* (hle_online_delay.c; net.h) */
+        net_own = net_mode == 2 && net_online && online_delay_set < 0 ? rbn_own_delay(online_delay_setting(), net_delay) : net_delay;
+        if (net_own != net_delay) fprintf(stderr, "[rb] net mode: this player's own input delay %d (the setting; the match's %d)\n", net_own, net_delay);
+        rbn_reset(net_mode == 2 ? net_n : 2, net_mode == 2 ? net_local : 0, net_own);
         if (net_mode == 2) {
             /* (#389) The states kept reach back as far as a RESYNC must go: to the frame after the last one both games
              * hashed alike, which a game learns a round trip plus the input delay after playing it. A ring of
@@ -2593,7 +2680,7 @@ static void net_step(Cpu *c, u64 frame) {
              * rollbacks still go back RBN_MAX_BACK frames at most. SSBU_RB_RING_STATES=<n>: that many. */
             double worst = 0;
             for (int p = 0; p < RBN_PLAYERS; p++) if (p != net_local && hs_rtt_n[p] > 0 && hs_rtt_min[p] > worst) worst = hs_rtt_min[p];
-            int want = rbn_max_back() + 3 + (int)(worst / 16.6667 + 0.999) + net_delay + 4;
+            int want = rbn_max_back() + 3 + (int)(worst / 16.6667 + 0.999) + (net_own > net_delay ? net_own : net_delay) + 4;
             const char *e = getenv("SSBU_RB_RING_STATES");
             if (e && atoi(e) > 0) want = atoi(e);
             if (want < rbn_max_back() + 3) want = rbn_max_back() + 3;
@@ -2901,7 +2988,8 @@ static void net_step(Cpu *c, u64 frame) {
         pace_frame(key, lf_new, now_ms());   /* (after the save: this PC's own saves are part of its frame) */
         /* this game's pad for the frame `delay` on; the peer's that came; ours to the peer; then the next
          * frame waits while it would run too far ahead of the peer's pads, or for the frame advantage */
-        rbn_local(key, net_live == 1 ? net_live_pad : net_pad(net_local, key));
+        u32 kf = key - (u32)net_pad_now();   /* (SSBU_RB_PAD_NOW: frame `key` reads its own pad; here only one the last frame never read) */
+        rbn_local(kf, net_live == 1 ? net_live_pad : net_pad(net_local, kf));
         u32 nw = rbn_local_newest();
         if (net_sent_at[nw & (RBN_RING - 1)] != nw) { net_sent_at[nw & (RBN_RING - 1)] = nw; net_sent_ms[nw & (RBN_RING - 1)] = now_ms(); }
         net_receive(key);
@@ -3131,6 +3219,15 @@ void rb_wait_point(Cpu *c) {
     rb_we_n[kind == 2]--; rb_we_n[3]++;
 }
 
+/* (SSBU_VI_PIPE, ipc_vi.c vi_pipe_pad: a real frame's first pad read, after low_latency's hold.) The safe point took the
+ * other players' pads that had come by the refresh; those that came in the hold since are taken now, so this frame runs
+ * on them rather than on a guess. A wrong guess they show is the next safe point's, as if they had come just before it. */
+void rb_pads_late(void) {
+    if (!rb_on || !S.in_fight || net_mode != 2 || !net_armed || rb_fast > 0 || rb_catchup || !we_sp_ok || !net_got || net_done) return;
+    if (GetCurrentThreadId() != S.thread || net_resync_pending || ra_engaged || ld32(LOGIC_FRAME) != we_sp_key) return;
+    net_receive(we_sp_key);
+}
+
 /* (rb_pad, in loop mode: both players' pads by logic frame) */
 static int net_pad_for(u32 id, u32 key, u64 *buttons, i32 *lx, i32 *ly, i32 *rx, i32 *ry, i32 *lt, i32 *rt) {
     if (net_mode != 1 && net_mode != 2) return 0;
@@ -3152,7 +3249,13 @@ static int net_pad_for(u32 id, u32 key, u64 *buttons, i32 *lx, i32 *ly, i32 *rx,
         RbnPad l = {*buttons, (int16_t)*lx, (int16_t)*ly, (int16_t)*rx, (int16_t)*ry, (int16_t)*lt, (int16_t)*rt};
         net_live_pad = rbn_rest(l);
     }
-    if (net_mode == 2 && (int)id == net_local && rb_fast <= 0) net_early_send(key);   /* (SSBU_RB_EARLY_SEND) */
+    if (net_mode == 2 && (int)id == net_local && rb_fast <= 0) {
+        net_early_send(key);   /* (SSBU_RB_EARLY_SEND) */
+        /* (SSBU_RB_PAD_NOW at delay 0: this frame plays what it reads, so its pad is fixed here even when nothing was sent
+         * - a resync pending, the fight done; the next safe point sends it. Played and sent are the same value) */
+        if (net_pad_now() && GetCurrentThreadId() == S.thread && key >= net_key0 && rbn_delay() == 0 && rbn_local_newest() < key)
+            rbn_local(key, net_live == 1 ? net_live_pad : net_pad(net_local, key));
+    }
     if ((int)id >= (net_mode == 2 ? net_n : 2)) return 0;
     RbnPad p = net_mode == 2 ? rbn_get((int)id, key, NULL) : id == 0 ? net_pad(0, key) : rbn_get(1, key, NULL);
     {   /* (tests, #389: SSBU_RB_TEST_SPLIT=<logic frame>[,<frames>]: on player 1's game, those frames
@@ -3279,8 +3382,8 @@ static void net_hello(int now) {
                     }
                     int v4 = rbad_v4_frames(eff_worst, 1000), old = net_delay;
                     net_delay = rbn_auto_v5_delay(eff_worst, bump, old);   /* (hle_rb_net.c: never under the 0.5.x rule, 8-9 from ~259 ms) */
-                    fprintf(stderr, "[rb] handshake: input delay Auto v5 (SSBU Arena's rule, SSBU_RB_AUTO_DELAY_V5=1):%s; covered %.1f ms -> v4 %d, + %d for the rollback cost (this PC +%d) -> %d (at most %d%s)\n",
-                            u, eff_worst / 1000.0, v4, bump, bump_own, net_delay, RBAD_V4_MAX, old > v4 + bump && old > RBAD_V4_MAX ? ", the 0.5.x rule's higher delay kept" : "");
+                    fprintf(stderr, "[rb] handshake: input delay Auto v5 (SSBU Arena's rule less SSBU_RB_AUTO_LESS frames):%s; covered %.1f ms -> v4 %d, - %d, at least 2, + %d for the rollback cost (this PC +%d) -> %d (at most %d%s)\n",
+                            u, eff_worst / 1000.0, v4, rbn_auto_less(), bump, bump_own, net_delay, RBAD_V4_MAX, old > v4 + bump && old > RBAD_V4_MAX ? ", the 0.5.x rule's higher delay kept" : "");
                 }
                 net_delay_how = NET_DELAY_AUTO;
             } else { fprintf(stderr, "[rb] handshake: input delay %d (set)\n", net_delay); net_delay_how = NET_DELAY_FIXED; }
@@ -5132,7 +5235,7 @@ int rb_net_ping_view(NetPingView *v) {
     if (n > NET_PING_PLAYERS) n = NET_PING_PLAYERS;
     if (local >= n) return 0;
     double t = now_ms();
-    v->players = n; v->local = local; v->delay = net_delay; v->delay_how = net_delay_how;
+    v->players = n; v->local = local; v->delay = net_own; v->delay_how = net_own != net_delay ? NET_DELAY_FIXED : net_delay_how;
     for (int p = 0; p < NET_PING_PLAYERS; p++) v->ms[p] = p >= n || p == local ? -2 : net_ping_shown(&ping_hist[p], t);
     return n;
 }

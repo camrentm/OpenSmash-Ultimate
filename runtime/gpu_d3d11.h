@@ -25,6 +25,11 @@ DWORD d3d11_lock_owner(void);
 DWORD d3d11_last_enter_thread(void);
 void d3d11_report_compiles(void (*line)(const char *text));
 void *d3d11_display_output(void);
+/* (low_latency) submission `mark` is translated; when the card had drawn it (performance counter; 0: not yet, or not
+ * measured); whether that is measured */
+void d3d11_submission_ran(u64 mark);
+i64 d3d11_card_done_qpc(u64 mark);
+int d3d11_card_times_on(void);
 /* (renderer = auto: gpu_backend.c) The PCI vendor of the card Direct3D 11 would draw with, its name in `name`; 0 for
  * Windows' own renderer (gpu = warp) or none. */
 unsigned d3d11_card_vendor(char *name, size_t size);

@@ -7,8 +7,8 @@
  * number of frames, stores it at this+0x41 and caps it at 25 (0x19), the store at 0x71016ccab8
  * that the mod's inline hook rewrites. Wrapped here: after the game's own call the byte holds the
  * game's choice ("auto"); a number chosen by hand replaces it. The game reads it from there for
- * the match, so a change counts from the next match set-up. Rollback netplay (SSBU_RB) has its own
- * delay and does not use this one. */
+ * the match, so a change counts from the next match set-up. A rollback match takes the same
+ * setting within 1-9 as this player's own delay (hle_rb_net.c rbn_own_delay). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

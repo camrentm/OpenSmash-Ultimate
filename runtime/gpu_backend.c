@@ -172,4 +172,8 @@ void gfx_warm_hint(unsigned long long key, int pick) { if (vk_drawing()) vk_warm
 /* (a wait of seconds on the game's thread - the match's shaders, gpu_vk.c vk_match_wait: called every few ms of it.
  * hle_rb_core.c's, online: this game goes on telling the others it is there and still loading) */
 void (*gfx_wait_hook)(void);
+static int d3d11_drawing(void) { return gfx_backend.present == d3d11_present; }
+void gfx_submission_ran(u64 mark) { if (d3d11_drawing()) d3d11_submission_ran(mark); }
+i64 gfx_card_done_qpc(u64 mark) { return d3d11_drawing() ? d3d11_card_done_qpc(mark) : 0; }
+int gfx_card_times_on(void) { return d3d11_drawing() && d3d11_card_times_on(); }
 #endif

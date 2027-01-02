@@ -19,6 +19,7 @@ with no room shared (version 3's RB messages); players numbered by the room's or
 the host."""
 from pathlib import Path
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -76,6 +77,12 @@ class NetcodeTests(unittest.TestCase):
             with self.subTest(delay=delay):
                 self.passes(delay)
 
+    def test_each_player_its_own_delay(self):
+        """Players with different input delays (Online > Input delay) still agree frame by frame."""
+        for delays, players in (('1,5', 2), ('5,1', 2), ('1,9', 2), ('1,4', 3)):
+            with self.subTest(delays=delays, players=players):
+                self.passes(delays, '-', players)
+
     def test_a_slow_peer(self):
         """The frame advantage holds the other back while one runs slower for a while."""
         self.assertIn('(B slow)', self.passes(2, 'slow').stdout)
@@ -100,6 +107,15 @@ class NetcodeTests(unittest.TestCase):
             for delay in (0, 2, 4):
                 with self.subTest(players=players, delay=delay):
                     self.assertIn(f'{players} players', self.passes(delay, '-', players).stdout)
+
+    def test_hints_only_change_the_guesses(self):
+        """SSBU_RB_HINTS: the games agree with right, wrong and lost hints alike; right ones spare rollbacks."""
+        count = lambda out: sum(int(n) for n in re.findall(r'\((\d+) frames again', out))
+        for players in (2, 3):
+            plain = count(self.passes(2, '-', players).stdout)
+            self.assertLess(count(self.passes(2, 'hint', players).stdout), plain * 0.9)
+            self.passes(2, 'badhint', players)
+            self.passes(0, 'badhint', players)
 
     def test_a_player_leaves(self):
         """The host cuts the last player off, and the players left stay the same."""
