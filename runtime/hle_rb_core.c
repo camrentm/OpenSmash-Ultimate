@@ -30,7 +30,8 @@ int rb_on, rb_log;
 int rb_lite_skip(Cpu *c, int group) { (void)c; (void)group; return 0; }
 int rb_vi_catchup(void) { return 0; }
 int rb_dequeue_pick(u64 freemask, int dflt) { (void)freemask; return dflt; }
-void rb_job_kick(Cpu *c, GuestFn *orig) { orig(c); }
+void vi_pipe_pass(int ahead);   /* (ipc_vi.c: SSBU_VI_PIPE) */
+void rb_job_kick(Cpu *c, GuestFn *orig) { if (c->x[30] == 0x710374A0D4ull) vi_pipe_pass(0); orig(c); }
 void rb_tree_node(Cpu *c, GuestFn *orig) { orig(c); }
 int rb_skipf(Cpu *c, int which) { (void)c; (void)which; return 0; }
 void rb_gc_step(Cpu *c, GuestFn *orig) { orig(c); }
@@ -3091,6 +3092,8 @@ void rb_wait_point(Cpu *c) {
     }
     if (!on || !rb_on || !S.in_fight || !net_mode || (net_mode == 2 && !net_armed) || rb_fast > 0 || rb_catchup || !we_sp_ok || !net_got || net_done) return;
     if (GetCurrentThreadId() != S.thread || c->thread != rb_main_kthread || net_resync_pending || ra_engaged) return;
+    {   int vi_pipe_on(void);   /* (SSBU_VI_PIPE: the buffer comes at once and the picture still has to be shown: left to the safe point) */
+        if (vi_pipe_on()) return; }
     if (kind == 2) {
         if (!(inwait >= 2 || (inwait == 1 && net_mode == 2))) return;
         static double last;
@@ -6108,13 +6111,15 @@ static void record_before_steps(Cpu *c) {
  * the same every frame, reached through the same calls.) */
 __attribute__((noinline)) void rb_job_kick(Cpu *c, GuestFn *orig) {
     extern volatile int fr_phase; int fr_mid_point(void); void fr_next_pass(int fight, int again);   /* (hle_frame_rate.c, SSBU_SHOW_NOW) */
+    u64 lr = c->x[30];
+    void vi_pipe_pass(int ahead);
+    if (lr == SAFE_POINT && fr_phase != 1) vi_pipe_pass(rb_on && ra_engaged);   /* (SSBU_VI_PIPE, ipc_vi.c: the wait for the display, after the submission) */
     if (!rb_on) {
-        int sp = c->x[30] == SAFE_POINT, game_fight_on(void);
+        int game_fight_on(void);
         orig(c);
-        if (sp && !fr_mid_point()) fr_next_pass(game_fight_on(), 0);
+        if (lr == SAFE_POINT && !fr_mid_point()) fr_next_pass(game_fight_on(), 0);
         return;
     }
-    u64 lr = c->x[30];
     if (!kick_skipped(lr)) orig(c);
     if (rb_on && lr == SAFE_POINT && !fr_mid_point()) {
         uintptr_t frame = (uintptr_t)__builtin_frame_address(0);
@@ -6146,7 +6151,8 @@ __attribute__((noinline)) void rb_job_kick(Cpu *c, GuestFn *orig) {
             fp_sum[k][6] += fp_hash_last;
         }
         fp_out = out;
-        fr_next_pass(S.in_fight && !ra_engaged, rb_fast > 1);
+        {   int vi_pipe_on(void);   /* (SSBU_VI_PIPE shows none of a catch-up's frames, its last neither: no pass B) */
+            fr_next_pass(S.in_fight && !ra_engaged, rb_fast > (vi_pipe_on() ? 0 : 1)); }
     }
 }
 
