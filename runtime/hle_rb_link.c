@@ -46,6 +46,7 @@ typedef int SOCKET;
 #include <string.h>
 #include <windows.h>
 #include "hle_rb_link.h"
+#include "net_calm.h"
 
 static SOCKET sock = INVALID_SOCKET;
 const RblOps *rbl_relay;   /* (R7) the link through the netplay relay while it is the open one (hle_rb_link.h) */
@@ -334,6 +335,7 @@ void rbl_close(void) {   /* (the link test: one link after another in one proces
 void rbl_send_to(int p, const void *buf, int len) {
     if (rbl_relay) { rbl_relay->send_to(p, buf, len); return; }
     if (sock == INVALID_SOCKET || p < 0 || p >= LP || !have[p]) return;   /* (not found yet: nowhere to send) */
+    net_calm_note((uintptr_t)sock, &peers[p]);   /* (SSBU_NET_CALM) */
     if (sendto(sock, buf, len, 0, (struct sockaddr *)&peers[p], sizeof peers[p]) == len) sent++; else send_errors++;
 }
 void rbl_send(const void *buf, int len) {
