@@ -37,8 +37,9 @@ static int frame_index_shift(void) {
  * buffer queued beside it, the two must keep one offset for good (buffers handed out in turn: ipc_vi.c vi_last_dq) */
 volatile int lat_draw_entry = -1;
 
-/* signature: 16 words, sha256 e5a536ff7e787dcd */
 extern volatile u32 vi_still_extra;   /* (ipc_vi.c, SSBU_SHOW_NOW: passes that gave their buffer back, mod 3: the count is ahead of the buffers by them) */
+
+/* signature: 16 words, sha256 e5a536ff7e787dcd */
 HLE_WRAP(710386b0c0) {
     int shift = frame_index_shift() + (int)vi_still_extra;
     u64 ring = shift ? ld64(c->x[0] + 0xa0) : 0;
