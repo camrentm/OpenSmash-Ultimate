@@ -2670,6 +2670,10 @@ static void net_step(Cpu *c, u64 frame) {
         /* (the player's own input delay, Online > Input delay: this game's pads only, read at each fight's start) */
         int online_delay_setting(void);   /* (hle_online_delay.c; net.h) */
         net_own = net_mode == 2 && net_online && online_delay_set < 0 ? rbn_own_delay(online_delay_setting(), net_delay) : net_delay;
+        {   /* SSBU_RB_OWN_DELAY=<0..9> (tests): this game's own delay in any net mode fight, so that a local pair can differ */
+            const char *e = getenv("SSBU_RB_OWN_DELAY");
+            if (net_mode == 2 && e && *e >= '0' && *e <= '9' && !e[1]) net_own = *e - '0';
+        }
         if (net_own != net_delay) fprintf(stderr, "[rb] net mode: this player's own input delay %d (the setting; the match's %d)\n", net_own, net_delay);
         rbn_reset(net_mode == 2 ? net_n : 2, net_mode == 2 ? net_local : 0, net_own);
         if (net_mode == 2) {
