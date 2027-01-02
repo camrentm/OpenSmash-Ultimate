@@ -2188,6 +2188,22 @@ static u64 load_compare_all(void) {
 }
 static u64 undo_beside(int age, int phase);   /* (below the ring) */
 static double ld_undo_ms;
+/* SSBU_RB_SETTLE_BESIDE (on; 0: off). A load of a state before the newest, straight after a save, first waited for what
+ * the GPU's thread still owed that save (gdef), and for the drawing queued before it: 0.8 ms in the middle, 9 at worst,
+ * with nothing copied meanwhile (delay 0, 251 rollbacks). A load beside the GPU's queue waits after its copies of every
+ * page but the GPU's: the GPU's thread writes the shadow's copies of the GPU's pages only, which are copied after the
+ * queue, and the undo record it adds to is read after this wait. */
+static int ld_settle, ld_settle_lost;
+static void gdef_settle_load(void) {
+    if (!gdef.on) return;
+    gpu_queue_after_wait();
+    gdef.on = 0;
+    rb_gdef_pages += gdef.pages;
+    if (gdef.lost || gdef.overrun) {   /* (too late to refuse the load: it goes on, and the states before the one loaded are dropped) */
+        ld_settle_lost = 1;
+        if (++rb_gdef_lost <= 5) fprintf(stderr, "[rb] load: the GPU's bytes after the last save %s: its picture may be wrong, the older states are dropped\n", gdef.overrun ? "ran over their log" : "lacked undo room");
+    }
+}
 static void memory_load(int beside, u64 gmark, u64 glog, int age) {
     sm_hash_forget_all();   /* (the undo records write the shadow) */
     if (memory_untouched) {
@@ -2209,11 +2225,12 @@ static void memory_load(int beside, u64 gmark, u64 glog, int age) {
     ld_gpu_wait_ms = 0; ld_undo_ms = 0;
     if (beside) {
         double tu = now_ms();
+        if (ld_settle) { ld_settle = 0; gdef_settle_load(); ld_gpu_wait_ms = now_ms() - tu; rb_gdef_wait_ms += ld_gpu_wait_ms; tu = now_ms(); }
         undo_beside(age, 1);
         ld_undo_ms = now_ms() - tu;
         double tw = now_ms();
         gpu_queue_wait(gmark);   /* (nothing more is queued: every guest thread is held) */
-        ld_gpu_wait_ms = now_ms() - tw;
+        ld_gpu_wait_ms += now_ms() - tw;
         for (u32 i = 0; i < ndjobs; i++) {   /* the GPU's own pages */
             if (njobs == jobs_cap) jobs = realloc(jobs, sizeof *jobs * (jobs_cap = jobs_cap ? jobs_cap * 2 : 8192));
             jobs[njobs++] = djobs[i];
@@ -2719,7 +2736,11 @@ void rb_load_age(Cpu *c, u64 frame, int age) {
     if (why) { refused++; fprintf(stderr, "[rb] LOAD refused: %s\n", why); release(); return; }
     /* (the load goes ahead: the newest save's part the GPU thread still owes is waited for now - the load waits for that
      * work anyway, see below. Not in its hold: a save that kept the threads held comes straight here.) */
-    if (gdef.on) { gdef_settle(); if (age >= ring_count) { refused++; release(); return; } }   /* (settling may drop the states) */
+    static int settle_beside = -1;
+    if (settle_beside < 0) { const char *e = getenv("SSBU_RB_SETTLE_BESIDE"); settle_beside = !(e && *e == '0'); }
+    ld_settle_lost = 0;
+    ld_settle = gdef.on && settle_beside && load_beside_gpu_ok();   /* (memory_load waits for it, after its first copies) */
+    if (gdef.on && !ld_settle) { gdef_settle(); if (age >= ring_count) { refused++; release(); return; } }   /* (settling may drop the states) */
     /* every other thread onto its scratch stack */
     ResetEvent(copy_ev);
     on_scratch = 0;
@@ -2738,7 +2759,7 @@ void rb_load_age(Cpu *c, u64 frame, int age) {
      * queue is drained after the memory, beside it, before the host state) */
     int drain_late = 0;   /* (the GPU's written pages are restored too: drained first) */
     /* (or the memory copied back beside it, its own pages after it: memory_load) */
-    int beside = !drain_late && load_beside_gpu_ok();
+    int beside = ld_settle || (!drain_late && load_beside_gpu_ok());
     u64 gmark = 0, glog = 0;
     if (beside) { gmark = gpu_queue_mark(); glog = gpu_rb_written_count(); }
     else if (!drain_late) gpu_queue_drain();
@@ -2763,6 +2784,7 @@ void rb_load_age(Cpu *c, u64 frame, int age) {
     if (drain_late) { double td = now_ms(); gpu_queue_drain(); late_drain = now_ms() - td; }
     for (int a = 0; a < age; a++) slot_free(slot_at(a));   /* (the newer states) */
     ring_head = (int)(s - ring); ring_count -= age;
+    if (ld_settle_lost) ring_keep(1);
     s->undo.n = 0;
     step("kernel");
     kernel_rb_load(s->kernel);
