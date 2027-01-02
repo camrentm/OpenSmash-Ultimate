@@ -757,6 +757,10 @@ void vi_pipe_pass(int ahead) {
     int live = game_fight_on() && !pipe_unfit && !ahead && !speed_mode && rt_refresh_mult == 1;
     if (live != pipe_live) {
         fit_reset = 1;
+        static long long late0, undrawn0;   /* (low_latency's counts are the whole run's, menus and loads too: this fight's own) */
+        if (!live) fprintf(stderr, "[display] SSBU_VI_PIPE: low_latency's misses while it was on: %lld (%lld of them a picture drawn a little late, shown late or not)\n",
+                           (long long)ll_late_frames - late0, (long long)ll_undrawn_frames - undrawn0);
+        late0 = ll_late_frames; undrawn0 = ll_undrawn_frames;
         fprintf(stderr, "[display] SSBU_VI_PIPE: %s (so far %lld passes, %lld waits given up, %lld frame ends that found no free buffer)\n",
                 live ? "on, a fight" : "off", pipe_passes, pipe_timeouts, pipe_blocked);
         queue_lock();
