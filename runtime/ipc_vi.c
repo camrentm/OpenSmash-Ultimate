@@ -223,18 +223,18 @@ static int vi_ready_active(void) {
  * it was shown a whole 60 Hz frame later. With SSBU_VI_LATE_MS=<ms> (0, the default: off) the refresh waits that long for
  * it in a fight and shows it as it comes; a monitor faster than 60 Hz then has it on screen at its own next refresh. */
 static long long vi_late_shown, vi_late_missed;
+static double vi_late_ms = -1;   /* (SSBU_VI_LATE_MS) */
 static double vi_late_used;   /* (ms of this refresh spent on it: vi_ready_skip's wait for the drawing is that much shorter) */
 static void vi_late_wait(void) {
-    static double late_ms = -1;
-    if (late_ms < 0) {
+    if (vi_late_ms < 0) {
         const char *e = getenv("SSBU_VI_LATE_MS");
-        late_ms = e && atof(e) > 0 ? atof(e) : 0;
-        if (late_ms > 12) late_ms = 12;
-        if (late_ms > 0) fprintf(stderr, "[display] a late frame is waited for up to %.1f ms (SSBU_VI_LATE_MS)\n", late_ms);
+        vi_late_ms = e && atof(e) > 0 ? atof(e) : 0;
+        if (vi_late_ms > 12) vi_late_ms = 12;
+        if (vi_late_ms > 0) fprintf(stderr, "[display] a late frame is waited for up to %.1f ms (SSBU_VI_LATE_MS)\n", vi_late_ms);
     }
     vi_late_used = 0;
     int game_fight_on(void);
-    if (late_ms <= 0 || !game_fight_on()) return;
+    if (vi_late_ms <= 0 || !game_fight_on()) return;
     LARGE_INTEGER f, q0, q;
     QueryPerformanceFrequency(&f); QueryPerformanceCounter(&q0);
     for (int first = 1;; first = 0) {
@@ -245,7 +245,7 @@ static void vi_late_wait(void) {
         QueryPerformanceCounter(&q);
         vi_late_used = (double)(q.QuadPart - q0.QuadPart) * 1000.0 / (double)f.QuadPart;
         if (any) { vi_late_shown += !first; return; }
-        if (vi_late_used >= late_ms) { vi_late_missed++; return; }
+        if (vi_late_used >= vi_late_ms) { vi_late_missed++; return; }
         SwitchToThread();
     }
 }
@@ -580,6 +580,31 @@ static void ll_rb_kept(void) {   /* (QUEUE_BUFFER, under the queue's lock: a cat
     ll_rb_from = 0;
 }
 
+/* SSBU_VI_LATE_OK=1 (off by default; with SSBU_VI_PIPE and SSBU_VI_LATE_MS): a picture that came within the late budget was
+ * shown a few ms late, not a frame late, so it is no miss and the hold stays on; only one past the budget turns it off.
+ * And the hold goes by the third longest of the last spans, not the longest: the one or two beyond it are what the budget
+ * is for. So SSBU_LOW_LATENCY_MARGIN can go down to 1 ms or so. */
+static long long ll_forgiven;
+static int ll_late_ok(void) {
+    static int v = -1;
+    if (v < 0) {
+        const char *e = getenv("SSBU_VI_LATE_OK");
+        v = e && *e == '1';
+        if (v) fprintf(stderr, "[display] SSBU_VI_LATE_OK=1: with SSBU_VI_PIPE, a picture within SSBU_VI_LATE_MS keeps low_latency's hold on\n");
+    }
+    return v && pipe_live && vi_late_ms > 0;
+}
+static LONG64 ll_longest(const LONG64 *v, int n, LONG64 floor, int nth) {   /* (the nth longest, 1 to 3; the shortest kept of fewer) */
+    LONG64 top[3] = {0, 0, 0};
+    for (int i = 0; i < n; i++) {
+        if (v[i] > top[0]) { top[2] = top[1]; top[1] = top[0]; top[0] = v[i]; }
+        else if (v[i] > top[1]) { top[2] = top[1]; top[1] = v[i]; }
+        else if (v[i] > top[2]) top[2] = v[i];
+    }
+    LONG64 x = n > 0 ? top[(nth < n ? nth : n) - 1] : 0;
+    return x > floor ? x : floor;
+}
+
 static LONG64 ll_delay(void) {   /* ticks to hold the signal past the refresh */
     if (!ll_freq) {
         LARGE_INTEGER f;
@@ -595,11 +620,15 @@ static LONG64 ll_delay(void) {   /* ticks to hold the signal past the refresh */
     if (display_pacing_vrr()) return 0;
     if (ll_backoff > 0) { ll_backoff--; return 0; }
     LONG64 most = 0;
-    for (int i = 0; i < ll_count; i++) if (ll_spans[i] > most) most = ll_spans[i];
+    int nth = ll_late_ok() ? 3 : 1;
+    most = ll_longest(ll_spans, ll_count, most, nth);
     {   /* (the draw spans of the last second only: a stall's span - a shader compile - would otherwise stay the maximum
          * while no new sample comes, the game a picture or two ahead, and keep the hold off) */
         LONG64 now = qpc_now();
-        for (int i = 0; i < ll_draw_count; i++) if (now - ll_draw_at[i] < ll_freq && ll_draw_spans[i] > most) most = ll_draw_spans[i];
+        LONG64 recent[64];
+        int n = 0;
+        for (int i = 0; i < ll_draw_count; i++) if (now - ll_draw_at[i] < ll_freq) recent[n++] = ll_draw_spans[i];
+        most = ll_longest(recent, n, most, nth);
     }
     {   static LONG64 keep = -1;   /* (the rollbacks' spans: see ll_queued) */
         if (keep < 0) {
@@ -882,6 +911,8 @@ static DWORD WINAPI vsync_thread(LPVOID unused) {
                  * off and the buffer showed its old 3-frames-before picture. Off for a second, as for a late frame) */
                 int undrawn = ll_delayed && ready_on > 0 && !(pipe && after_load) &&   /* (SSBU_VI_PIPE: a rollback's lateness, not the hold's) */
                               (!vi_slot_drawn(oldest) || vi_ready_waited > ll_freq / 1000 || vi_late_used > 1);
+                if (undrawn && ll_late_ok() && vi_slot_drawn(oldest) &&
+                    vi_late_used + (double)vi_ready_waited * 1000.0 / (double)ll_freq <= vi_late_ms) { undrawn = 0; ll_forgiven++; }
                 show_held(hold);
                 if (ll_delayed && show_waited > ll_freq / 1000) { ll_backoff = 60; ll_late_frames++; d = 0; }   /* (the card was still drawing it) */
                 else if (undrawn) { ll_backoff = 60; ll_late_frames++; ll_undrawn_frames++; d = 0; }
@@ -902,7 +933,8 @@ static DWORD WINAPI vsync_thread(LPVOID unused) {
                                  (long long)ll_late_frames, (long long)ll_undrawn_frames);
             if (ll_said) gft_say();
             if (ll_said && (vi_late_shown || vi_late_missed))
-                fprintf(stderr, "[display] late frames: %lld shown a few ms late instead of a whole frame, %lld not in time\n", vi_late_shown, vi_late_missed);
+                fprintf(stderr, "[display] late frames: %lld shown a few ms late instead of a whole frame, %lld not in time; %lld kept low_latency's hold on\n",
+                        vi_late_shown, vi_late_missed, ll_forgiven);
             if (ll_said) fprintf(stderr, "[display] low_latency: the refresh signal waited for the frame end %llu times (%llu hit the 2 ms limit)\n", (unsigned long long)fe_waits, (unsigned long long)fe_timeouts);
             ll_said = GetTickCount64();
         }
