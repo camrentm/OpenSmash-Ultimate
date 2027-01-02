@@ -188,6 +188,15 @@ int rbn_sync_wait(uint32_t frame);                              /* frames to wai
 #define RBN_TS_EVERY 30
 #define RBN_TS_MAX_MS 4.0
 double rbn_sync_extra_ms(uint32_t frame, double frame_ms);
+/* (SSBU_RB_LEAD) The frames this game should run ahead of player p (below 0: behind), told once per message from it; taken once
+ * RBN_LEAD_SURE messages in a row say the same, at most RBN_LEAD_MAX either way; returns the one in use. With p's own input
+ * delay less ours as the lead, each game's guesses reach as far back as its OWN delay leaves uncovered (trip - own delay):
+ * a player who picks less delay pays for it with deeper rollbacks on its own screen, not on the other's. It is reached by
+ * the game with more delay slowing down, so both games need the switch; with one, nothing changes but that the game with
+ * less delay keeps a lead it happens to have. Equal delays: 0, as without it. */
+#define RBN_LEAD_SURE 8
+#define RBN_LEAD_MAX 3
+int rbn_sync_lead(int p, int frames);
 double rbn_sync_gap_ms(void);                                   /* (the newest estimate: > 0 this game is ahead) */
 int rbn_players(void);
 int rbn_local_player(void);

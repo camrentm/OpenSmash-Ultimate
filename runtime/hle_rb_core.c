@@ -1222,6 +1222,7 @@ static int net_hold_sleep = -1;
 static double net_sent_ms[RBN_RING]; static u32 net_sent_at[RBN_RING];
 static double net_rtt_min_s = 1e9, net_rtt_sum; static long long net_rtt_n;
 static int32_t net_adv_ours, net_adv_peer;
+static int net_sent_ahead = -1;   /* (SSBU_RB_LEAD: how far past its frame our newest pad was, in the last message) */
 /* Pace: which PC could not keep full speed (hle_rb_net.h, rbn_pace). Each normal frame is timed from the end of the
  * last one's net work (pads, waits, holds) to the end of this net_step's save: the game's own time, its saves included. A
  * frame after a catch-up, a wait for pads or a hold is not timed. Every 600 frames a "net pace" line; at the fight's
@@ -1911,6 +1912,15 @@ static void net_receive(u32 key) {
         /* (each side's advantage as each measures it, late alike: the difference cancels the trip) */
         net_adv_ours = (int32_t)key - (int32_t)(net_heard[p] + 1); net_adv_peer = (int32_t)m.frame - (int32_t)(m.heard[net_local] + 1);
         rbn_sync_sample(p, net_adv_ours, net_adv_peer);
+        {   /* SSBU_RB_LEAD=1 (test, default 0): the player with less input delay of its own runs that many frames ahead (rbn_sync_lead).
+             * The other's delay is read off its pads: how far its newest is past the frame it runs; ours the same way, as sent last */
+            static int lead_on = -1, told = 1 << 30;
+            if (lead_on < 0) { const char *e = getenv("SSBU_RB_LEAD"); lead_on = e && *e == '1'; }
+            if (lead_on && m.count > 0 && m.count < RBN_MAX_PADS && net_sent_ahead >= 0) {
+                int lead = rbn_sync_lead(p, (int)(m.first + (u32)m.count - 1 - m.frame) - net_sent_ahead);
+                if (lead != told) { told = lead; fprintf(stderr, "[rb] net sync: this game is to run %d frame(s) ahead of player %d (SSBU_RB_LEAD, logic frame %u)\n", lead, p + 1, key); }
+            }
+        }
     }
     /* a wrong guess these pads showed: the frames after it are not what they will be once run again,
      * so their hashes go now, before anything is compared or sent (net3: the hashes of a pass about to
@@ -1924,6 +1934,7 @@ static void net_receive(u32 key) {
 }
 static void net_send(u32 key) {
     static RbnMsg m;
+    net_sent_ahead = (int)(rbn_local_newest() - key);   /* (SSBU_RB_LEAD) */
     static u8 buf[RBN_MSG_MAX];
     m.type = RBN_MSG_PADS; m.player = net_local; m.count = 0;
     memset(m.ack, 0, sizeof m.ack); memset(m.heard, 0, sizeof m.heard);

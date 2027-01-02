@@ -26,6 +26,7 @@ static struct Net {
     int32_t diff[RBN_PLAYERS][SAMPLES];   /* (frame advantage over each player: local - remote, the newest SAMPLES) */
     int ndiff[RBN_PLAYERS], next_diff[RBN_PLAYERS], owed;
     double ts_extra, ts_gap; int ts_left;   /* (rbn_sync_extra_ms) */
+    int lead[RBN_PLAYERS], lead_seen[RBN_PLAYERS], lead_n[RBN_PLAYERS];   /* (rbn_sync_lead) */
     int16_t hyst[4];                        /* (rbn_local: the sticks' last values sent) */
 } N;
 void *rbn_state(size_t *size) { *size = sizeof N; return &N; }
@@ -393,7 +394,15 @@ int rbn_pre_parse(const uint8_t *b, size_t len, RbnPre *p) {
 
 /* ---- frame advantage ---- */
 static void sync_clear(void) { memset(ndiff, 0, sizeof ndiff); memset(next_diff, 0, sizeof next_diff); }
-void rbn_sync_reset(void) { sync_clear(); owed = 0; N.ts_extra = N.ts_gap = 0; N.ts_left = 0; }
+void rbn_sync_reset(void) { sync_clear(); owed = 0; N.ts_extra = N.ts_gap = 0; N.ts_left = 0;
+    memset(N.lead, 0, sizeof N.lead); memset(N.lead_n, 0, sizeof N.lead_n); }
+int rbn_sync_lead(int p, int frames) {
+    if (p < 0 || p >= RBN_PLAYERS || p == local_player) return 0;
+    if (!N.lead_n[p] || frames != N.lead_seen[p]) { N.lead_seen[p] = frames; N.lead_n[p] = 0; }
+    if (N.lead_n[p] < RBN_LEAD_SURE && ++N.lead_n[p] == RBN_LEAD_SURE)
+        N.lead[p] = frames > RBN_LEAD_MAX ? RBN_LEAD_MAX : frames < -RBN_LEAD_MAX ? -RBN_LEAD_MAX : frames;
+    return N.lead[p];
+}
 static int cmp_i32(const void *a, const void *b) { int32_t x = *(const int32_t *)a, y = *(const int32_t *)b; return (x > y) - (x < y); }
 /* Ported from SSBU Arena's runtime/rb_timesync.c and rb_net.c rbn_pace_extra (GPL-3.0-or-later; the robust mean, half the
  * lead given back over 30 frames, at most 4 ms a frame) on GGPO's frame advantage (timesync.cpp, MIT: each side's
@@ -411,7 +420,7 @@ double rbn_sync_extra_ms(uint32_t frame, double frame_ms) {
             int lo = ndiff[p] / 3, hi = ndiff[p] - ndiff[p] / 3;
             double sum = 0;
             for (int i = lo; i < hi; i++) sum += v[i];
-            double gp = sum / (hi - lo) / 2 * frame_ms;   /* (the samples are twice the gap: GGPO's split of the difference) */
+            double gp = (sum / (hi - lo) / 2 - N.lead[p]) * frame_ms;   /* (the samples are twice the gap: GGPO's split of the difference) */
             if (!any || gp > gap) gap = gp;
             any = 1;
         }
@@ -446,7 +455,7 @@ int rbn_sync_wait(uint32_t frame) {
             if (ndiff[p] < 4) { ready = 0; break; }
             int64_t sum = 0;
             for (int i = 0; i < ndiff[p]; i++) sum += diff[p][i];
-            int wp = (int)(sum / ndiff[p] / 2);
+            int wp = (int)(sum / ndiff[p] / 2) - N.lead[p];
             if (!any || wp > w) w = wp;
             any = 1;
         }

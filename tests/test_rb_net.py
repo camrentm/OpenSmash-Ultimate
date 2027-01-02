@@ -81,6 +81,20 @@ class NetcodeTests(unittest.TestCase):
         self.assertIn('(B slow)', self.passes(2, 'slow').stdout)
         self.passes(2, 'slow', 3)
 
+    def test_the_lead_moves_the_cost_to_the_player_with_less_delay(self):
+        """SSBU_RB_LEAD (rbn_sync_lead): peer A's own delay is 2 frames under B's. Without the lead B runs more frames again
+        for it; with it A does, and B no more than when both have B's delay."""
+        import re
+        def again(*args):
+            return [int(x) for x in re.findall(r'rollbacks \((\d+) frames again', self.passes(*args).stdout)]
+        for delay in (0, 1, 2):
+            with self.subTest(delay=delay):
+                plain, lead, level = again(delay, 'uneven'), again(delay, 'lead'), again(delay + 2)
+                self.assertGreater(plain[1], 2 * plain[0])
+                self.assertGreater(lead[0], lead[1])
+                self.assertLess(lead[1], plain[1] / 2)
+                self.assertLess(lead[1], 1.5 * level[1])
+
     def test_three_and_four_players(self):
         for players in (3, 4):
             for delay in (0, 2, 4):

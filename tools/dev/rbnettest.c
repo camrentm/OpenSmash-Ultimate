@@ -52,6 +52,7 @@ typedef struct Peer {
     uint32_t heard[TP];        /* the newest frame each player said it was running */
     uint64_t peer_check[TP][FRAMES + 64]; uint8_t has_check[TP][FRAMES + 64];
     RbnPad used_local[FRAMES + 64];   /* the pad our player has at each frame (after the delay) */
+    int lead;                  /* (the frames ahead in use: rbn_sync_lead) */
     long rollbacks, rerun, waits, stalls, max_back, desyncs, checks, relayed;
 } Peer;
 static Peer peers[TP];
@@ -60,6 +61,9 @@ static int sabotage;   /* (argv[2] "norollback": wrong guesses kept, the test mu
 static int slow;       /* (argv[2] "slow", M6: B misses one tick in 6 for the first half, as a PC at ~20 ms a frame) */
 /* (argv[2] "leave", v0.9.2: the last player stops at LEAVE_T; the host, LEAVE_QUIET ticks without its pads, cuts it off
  * at the newest it has and tells the others (a LEFT 1..6 ticks on); those left must stay the same as each other) */
+/* (argv[2] "uneven": peer A's own input delay is 2 frames less than the others'; "lead": the same with rbn_sync_lead, as
+ * SSBU_RB_LEAD does it: A runs 2 frames ahead, so that A's rollbacks deepen and B's do not) */
+static int uneven, lead;
 #define LEAVE_T 2000
 #define LEAVE_QUIET 60
 static int leave, left_cut, left_heard_t;
@@ -102,6 +106,7 @@ static void tick(Peer *p, int t) {
         if (m.check_frame && m.check_frame < FRAMES + 64) { p->peer_check[j][m.check_frame] = m.check; p->has_check[j][m.check_frame] = 1; }
         /* (each side's advantage as each measures it, late alike: the difference cancels the trip) */
         rbn_sync_sample(j, (int32_t)p->cur - (int32_t)(p->heard[j] + 2), (int32_t)m.frame - (int32_t)(m.heard[p->who] + 2));
+        if (lead && m.count > 0 && p->cur) p->lead = rbn_sync_lead(j, (int)(m.first + (uint32_t)m.count - 1 - m.frame) - (int)(rbn_local_newest() - p->cur));
     }
     /* (leave: the host gives up on the last player once it has been quiet; the others hear so a little later) */
     int lp = np - 1;
@@ -334,6 +339,14 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "FAIL: time sync case %zu: %.4f ms a frame (want %.4f), %.2f ms in all%c", k, first, cases[k].want, total, 10); return 1;
             }
         }
+        /* (rbn_sync_lead: to run 2 behind, a game that is level slows; to run 2 ahead, one that is 2 ahead does not; taken only once sure) */
+        for (int k = 0; k < 3; k++) {
+            rbn_reset(2, 0, 2); rbn_sync_reset();
+            for (int i = 0; i < RBN_LEAD_SURE - (k == 2); i++) rbn_sync_lead(1, k == 1 ? 2 : -2);
+            for (int i = 0; i < 30; i++) rbn_sync_sample(1, k == 1 ? 4 : 0, 0);
+            double got = rbn_sync_extra_ms(RBN_TS_EVERY, 1000.0 / 60), want = k ? 0 : 1000.0 / 60 / RBN_TS_EVERY;
+            if (got < want - 1e-6 || got > want + 1e-6) { fprintf(stderr, "FAIL: time sync with a lead, case %d: %.4f ms a frame, not %.4f%c", k, got, want, 10); return 1; }
+        }
         printf("time sync: a game ahead slowed by fractions of a frame, one behind or level not at all\n");
         rbn_reset(2, 0, 2); rbn_sync_reset();
     }
@@ -352,6 +365,8 @@ int main(int argc, char **argv) {
     sabotage = argc > 2 && !strcmp(argv[2], "norollback");
     slow = argc > 2 && !strcmp(argv[2], "slow");
     leave = argc > 2 && !strcmp(argv[2], "leave");
+    lead = argc > 2 && !strcmp(argv[2], "lead");
+    uneven = lead || (argc > 2 && !strcmp(argv[2], "uneven"));
     np = argc > 3 ? atoi(argv[3]) : 2;
     if (np < 2 || np > TP) { fprintf(stderr, "FAIL: 2 to %d players\n", TP); return 1; }
     if (leave && np < 3) { fprintf(stderr, "FAIL: leave needs 3 or 4 players%c", 10); return 1; }
@@ -359,7 +374,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < np; i++) {
         peers[i].who = i; peers[i].start = 7 * i;   /* (each starts 7 ticks after the one before: the frame advantage evens it out) */
         peers[i].net = calloc(1, net_size);
-        rbn_reset(np, i, d); rbn_sync_reset(); keep(&peers[i]);
+        rbn_reset(np, i, uneven && i ? d + 2 : d); rbn_sync_reset(); keep(&peers[i]);
     }
     for (int t = 0; t < TICKS; t++)
         for (int i = 0; i < np; i++) if (t >= peers[i].start && !(slow && i == 1 && t < TICKS / 2 && t % 6 == 0) && !(leave && i == np - 1 && t >= LEAVE_T)) tick(&peers[i], t);
@@ -390,6 +405,10 @@ int main(int argc, char **argv) {
         printf("peer %c: ran to %u, %u confirmed; %ld rollbacks (%ld frames again, deepest %ld), %ld waits, %ld stalls; %ld hashes checked, %ld differ%s\n",
                'A' + i, p->cur, p->final_n, p->rollbacks, p->rerun, p->max_back, p->waits, p->stalls, p->checks, p->desyncs, i == 0 && np > 2 ? " (the host)" : "");
         if (i < stay && (p->max_back > RBN_MAX_BACK || p->desyncs || p->final_n < FRAMES - 64)) ok = 0;
+    }
+    if (lead) for (int i = 0; i < np; i++) {
+        int want = i ? -2 : 2;
+        if (np == 2 && peers[i].lead != want) { fprintf(stderr, "FAIL: peer %c runs %d frames ahead, not %d%c", 'A' + i, peers[i].lead, want, 10); ok = 0; }
     }
     if (msgs) printf("messages: %lld, %.1f pads and %.1f bytes each on average (%.1f without runs)\n", msgs, (double)msg_pads / msgs,
                      (double)msg_bytes / msgs, RBN_HEAD + (double)msg_pads / msgs * RBN_PAD_BYTES);
