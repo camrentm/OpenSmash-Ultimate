@@ -224,7 +224,11 @@ void gpu_queue_submit(u32 channel, const u64 *entries, u32 count, u32 syncpoint,
     int vi_pipe_on(void);   /* (ipc_vi.c, SSBU_VI_PIPE: a rollback's last frame run again isn't shown either) */
     j->hide = gpu_hide_fast == 2 ? rb_fast > 1 : j->fast && gpu_hide_fast;   /* (2, a net catch-up: all but its last frame, the one shown) */
     if (gpu_hide_fast == 2 && vi_pipe_on() && rb_fast > 0) j->hide = 1;
-    if (fr_phase == 1) j->hide = 1;   /* (SSBU_SHOW_NOW: pass A's picture was shown already) */
+    /* (SSBU_SHOW_NOW: what arrives here in a pass is what the pass BEFORE it recorded: the laptop's traces of 3301d86 fit no
+     * other order, each picture was in the buffer after the one expected. So pass B submits pass A's recording, the state before
+     * A's logic, which the last pass B recorded too: hidden. Pass A submits the last pass B's, the newest there is: shown, in
+     * the buffer this A's B queues. The other way round, until 3301d86, the one shown was a frame old: no delay saved.) */
+    if (fr_phase == 2) j->hide = 1;
     j->entries = count <= INLINE ? j->inline_entries : malloc(sizeof *entries * count);
     if (!j->entries) { j->entries = j->inline_entries; j->count = count = 0; }
     memcpy(j->entries, entries, sizeof *entries * count);   /* (the driver reuses its array) */
