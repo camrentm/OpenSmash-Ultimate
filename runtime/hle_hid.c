@@ -254,7 +254,9 @@ static u64 keyboard_buttons(i32 *lx, i32 *ly, i32 *rx, i32 *ry) {
  * logic frame, and the sampling number follows the logic frame. */
 void rb_pad(u32 id, u64 *buttons, i32 *lx, i32 *ly, i32 *rx, i32 *ry, i32 *lt, i32 *rt);
 int rb_pad_sampling(u64 *sampling);
+void vi_pipe_pad(void);   /* (ipc_vi.c, SSBU_VI_PIPE: the pass's first read waits for low_latency's release) */
 static void npad_state(u64 out, u32 id, u32 style) {
+    vi_pipe_pad();
     u64 buttons = 0;
     i32 lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0;
     u32 attributes = 0;

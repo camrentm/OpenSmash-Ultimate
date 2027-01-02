@@ -30,7 +30,9 @@ int rb_on, rb_log;
 int rb_lite_skip(Cpu *c, int group) { (void)c; (void)group; return 0; }
 int rb_vi_catchup(void) { return 0; }
 int rb_dequeue_pick(u64 freemask, int dflt) { (void)freemask; return dflt; }
-void rb_job_kick(Cpu *c, GuestFn *orig) { orig(c); }
+void vi_pipe_pass(int ahead);   /* (ipc_vi.c: SSBU_VI_PIPE) */
+void rb_pads_late(void) {}
+void rb_job_kick(Cpu *c, GuestFn *orig) { if (c->x[30] == 0x710374A0D4ull) vi_pipe_pass(0); orig(c); }
 void rb_tree_node(Cpu *c, GuestFn *orig) { orig(c); }
 int rb_skipf(Cpu *c, int which) { (void)c; (void)which; return 0; }
 void rb_gc_step(Cpu *c, GuestFn *orig) { orig(c); }
@@ -3097,6 +3099,8 @@ void rb_wait_point(Cpu *c) {
     }
     if (!on || !rb_on || !S.in_fight || !net_mode || (net_mode == 2 && !net_armed) || rb_fast > 0 || rb_catchup || !we_sp_ok || !net_got || net_done) return;
     if (GetCurrentThreadId() != S.thread || c->thread != rb_main_kthread || net_resync_pending || ra_engaged) return;
+    {   int vi_pipe_on(void);   /* (SSBU_VI_PIPE: the buffer comes at once and the picture still has to be shown: left to the safe point) */
+        if (vi_pipe_on()) return; }
     if (kind == 2) {
         if (!(inwait >= 2 || (inwait == 1 && net_mode == 2))) return;
         static double last;
@@ -3121,6 +3125,15 @@ void rb_wait_point(Cpu *c) {
     net_rollback(c, 0, key, m);   /* (returns only if no state was loaded: the wrong guess is then the safe point's) */
     rb_load_anyframe = 0;
     rb_we_n[kind == 2]--; rb_we_n[3]++;
+}
+
+/* (SSBU_VI_PIPE, ipc_vi.c vi_pipe_pad: a real frame's first pad read, after low_latency's hold.) The safe point took the
+ * other players' pads that had come by the refresh; those that came in the hold since are taken now, so this frame runs
+ * on them rather than on a guess. A wrong guess they show is the next safe point's, as if they had come just before it. */
+void rb_pads_late(void) {
+    if (!rb_on || !S.in_fight || net_mode != 2 || !net_armed || rb_fast > 0 || rb_catchup || !we_sp_ok || !net_got || net_done) return;
+    if (GetCurrentThreadId() != S.thread || net_resync_pending || ra_engaged || ld32(LOGIC_FRAME) != we_sp_key) return;
+    net_receive(we_sp_key);
 }
 
 /* (rb_pad, in loop mode: both players' pads by logic frame) */
@@ -6086,8 +6099,10 @@ static void record_before_steps(Cpu *c) {
 /* (hle_rb_wraps.c's wrap of it calls this. Never inlined: the frame below is this function's own,
  * the same every frame, reached through the same calls.) */
 __attribute__((noinline)) void rb_job_kick(Cpu *c, GuestFn *orig) {
-    if (!rb_on) { orig(c); return; }
     u64 lr = c->x[30];
+    void vi_pipe_pass(int ahead);
+    if (lr == SAFE_POINT) vi_pipe_pass(rb_on && ra_engaged);   /* (SSBU_VI_PIPE, ipc_vi.c: the wait for the display, after the submission) */
+    if (!rb_on) { orig(c); return; }
     if (!kick_skipped(lr)) orig(c);
     if (rb_on && lr == SAFE_POINT) {
         uintptr_t frame = (uintptr_t)__builtin_frame_address(0);
