@@ -102,6 +102,7 @@ static u32 game_step(void) {
  * (hle_rb_core.c rb_job_kick, just before the scheduler reads its step); rollback sees only the point before A, and the
  * frames a rollback runs again are A alone, but for the last, which has its B. */
 volatile int fr_phase;          /* 0: as the game has it; 1: pass A (logic, hidden); 2: pass B (no logic, shown) */
+volatile int fr_now_active;     /* (hle_latency.c) the two passes are on, catch-ups' single ones included */
 static int now_written;
 static int show_now_on(void) {
     static int on = -1;
@@ -120,7 +121,7 @@ void fr_next_pass(int fight, int again) {
     if (!show_now_on()) return;
     int on = fight && rt_refresh_mult <= 1 && checked() && game_step() == 60;   /* (normal speed only) */
     if (on || now_written) st32(FR_STEP, game_step());
-    now_written = on;
+    now_written = fr_now_active = on;
     fr_phase = on && !again ? 1 : 0;
 }
 
