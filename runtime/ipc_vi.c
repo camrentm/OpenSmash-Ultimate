@@ -700,12 +700,35 @@ static int pipe_want(void) {
     static int v = -1;
     if (v < 0) {
         const char *e = getenv("SSBU_VI_PIPE");
-        v = e && *e == '1';
+        v = e && (*e == '1' || *e == '2') ? *e - '0' : 0;
         if (v) fprintf(stderr, "[display] SSBU_VI_PIPE=1: in fights each frame is drawn before the wait for the display\n");
     }
     return v;
 }
 int vi_pipe_on(void) { return pipe_live; }
+/* A PC whose frame does not fit in one refresh - the processor's work and the card's one after the other - repeats pictures with
+ * this on where the game's spare picture kept it at 60. Then it goes off, once: for the rest of that fight and for every
+ * fight until the game is started again, never back and forth, so the delay changes at most once. Counted are the times
+ * a refresh found no new picture after one that had one (a long stall is one), but not a rollback's, from 2 s into a
+ * fight: 12 within 3 s, or 30 within 20 s. SSBU_VI_PIPE=2: never goes off (tests). */
+static volatile int pipe_unfit;
+static int fit_reset;
+static void pipe_fit(int shown, int after_load) {   /* (the vsync thread, each real refresh with it on) */
+    enum { FIRST = 120, SHORT = 180, LONG_ = 1200, MAX = 30 };
+    static unsigned n, at[MAX], k;   /* (refreshes of this fight; when the newest misses were) */
+    static int was;
+    if (fit_reset) { fit_reset = 0; n = k = 0; was = 0; }
+    n++;
+    int miss = !shown && was && !after_load;
+    was = shown;
+    if (!miss || n < FIRST || pipe_unfit || pipe_want() == 2) return;
+    at[k++ % MAX] = n;
+    int fast = k >= 12 && n - at[(k - 12) % MAX] < SHORT, slow = k >= MAX && n - at[k % MAX] < LONG_;
+    if (!fast && !slow) return;
+    pipe_unfit = 1;
+    fprintf(stderr, "[display] SSBU_VI_PIPE: this PC is too slow for it here (%d frames late within %.1f s, %.0f s into the fight): off until the game is started again\n",
+            fast ? 12 : MAX, (double)(n - at[fast ? (k - 12) % MAX : k % MAX]) / 60, (double)n / 60);
+}
 static int pipe_queued(void) {   /* (under the queue's lock) */
     for (int i = 0; i < SLOTS; i++) if (queue.slots[i].state == QUEUED) return 1;
     return 0;
@@ -731,12 +754,13 @@ static void vi_pipe_release(void) {   /* (the vsync thread, after the refresh's 
 void vi_pipe_pass(int ahead) {
     if (!pipe_want() || !queue.started || rb_fast > 0) return;
     int game_fight_on(void);
-    int live = game_fight_on() && !ahead && !speed_mode && rt_refresh_mult == 1;
+    int live = game_fight_on() && !pipe_unfit && !ahead && !speed_mode && rt_refresh_mult == 1;
     if (live != pipe_live) {
         fprintf(stderr, "[display] SSBU_VI_PIPE: %s (so far %lld passes, %lld waits given up, %lld frame ends that found no free buffer)\n",
                 live ? "on, a fight" : "off", pipe_passes, pipe_timeouts, pipe_blocked);
         queue_lock();
         pipe_live = live; pipe_token = pipe_need = pipe_loaded = 0;
+        fit_reset = 1;
         ll_count = ll_next = ll_draw_count = ll_draw_next = 0;   /* (low_latency measures again: other spans) */
         queue_unlock();
     }
@@ -826,6 +850,7 @@ static DWORD WINAPI vsync_thread(LPVOID unused) {
             }
         }
         if (pipe && oldest < 0) pipe_miss(not_drawn, after_load, d);
+        if (pipe) pipe_fit(oldest >= 0, after_load);
         LONG64 tick = refresh_at ? refresh_at : qpc_now();
         if (oldest >= 0) {
             if (fast) show_fast();
