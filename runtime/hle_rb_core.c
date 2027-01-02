@@ -6228,14 +6228,14 @@ static void record_before_steps(Cpu *c) {
 /* (hle_rb_wraps.c's wrap of it calls this. Never inlined: the frame below is this function's own,
  * the same every frame, reached through the same calls.) */
 __attribute__((noinline)) void rb_job_kick(Cpu *c, GuestFn *orig) {
-    extern volatile int fr_phase; int fr_mid_point(void); void fr_next_pass(int fight, int again);   /* (hle_frame_rate.c, SSBU_SHOW_NOW) */
+    extern volatile int fr_phase; int fr_mid_point(void); void fr_next_pass(int fight, int again, int catching);   /* (hle_frame_rate.c, SSBU_SHOW_NOW) */
     u64 lr = c->x[30];
     void vi_pipe_pass(int ahead);
     if (lr == SAFE_POINT && fr_phase != 1) vi_pipe_pass(rb_on && ra_engaged);   /* (SSBU_VI_PIPE, ipc_vi.c: the wait for the display, after the submission) */
     if (!rb_on) {
         int game_fight_on(void);
         orig(c);
-        if (lr == SAFE_POINT && !fr_mid_point()) fr_next_pass(game_fight_on(), 0);
+        if (lr == SAFE_POINT && !fr_mid_point()) fr_next_pass(game_fight_on(), 0, 0);
         return;
     }
     if (!kick_skipped(lr)) orig(c);
@@ -6270,7 +6270,7 @@ __attribute__((noinline)) void rb_job_kick(Cpu *c, GuestFn *orig) {
         }
         fp_out = out;
         {   int vi_pipe_on(void);   /* (SSBU_VI_PIPE shows none of a catch-up's frames, its last neither: no pass B) */
-            fr_next_pass(S.in_fight && !ra_engaged, rb_fast > (vi_pipe_on() ? 0 : 1)); }
+            fr_next_pass(S.in_fight && !ra_engaged, rb_fast > (vi_pipe_on() ? 0 : 1), rb_fast > 0); }
     }
 }
 

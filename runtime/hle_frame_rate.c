@@ -104,6 +104,7 @@ static u32 game_step(void) {
  * frames a rollback runs again are A alone, but for the last, which has its B. */
 volatile int fr_phase;          /* 0: as the game has it; 1: pass A (logic, its buffer not queued); 2: pass B (no logic, its buffer shown) */
 volatile int fr_now_active;     /* (hle_latency.c) the two passes are on, catch-ups' single ones included */
+volatile int fr_late;           /* (gpu_queue.c, hle_latency.c) this pair shows B's submission, not A's: no B came right before it */
 static int now_written;
 static int show_now_on(void) {
     static int on = -1;
@@ -117,12 +118,14 @@ int fr_mid_point(void) {
     st32(FR_STEP, 0);
     return 1;
 }
-/* At the safe point, after rollback's work: what the next pass is. again: a frame run again that is not the last one. */
-void fr_next_pass(int fight, int again) {
+/* At the safe point, after rollback's work: what the next pass is. again: a frame run again that is not the last one;
+ * catching: it is a rollback's, the last one included (the load put other state in since the last B). */
+void fr_next_pass(int fight, int again, int catching) {
     if (!show_now_on()) return;
     int on = fight && rt_refresh_mult <= 1 && checked() && game_step() == 60;   /* (normal speed only) */
     if (on || now_written) st32(FR_STEP, game_step());
     now_written = fr_now_active = on;
+    fr_late = on && !again && (catching || fr_phase != 2);   /* (fr_phase: still the pass just ended) */
     fr_phase = on && !again ? 1 : 0;
 }
 

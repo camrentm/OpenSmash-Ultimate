@@ -210,7 +210,7 @@ int gpu_threaded(void) {
     return enabled;
 }
 
-extern volatile int fr_phase;   /* (hle_frame_rate.c) */
+extern volatile int fr_phase, fr_late;   /* (hle_frame_rate.c) */
 void gpu_queue_submit(u32 channel, const u64 *entries, u32 count, u32 syncpoint, u32 fence) {
     AcquireSRWLockExclusive(&lock);
     while (queued - done >= JOBS) SleepConditionVariableSRW(&progress, &lock, INFINITE, 0);
@@ -228,7 +228,9 @@ void gpu_queue_submit(u32 channel, const u64 *entries, u32 count, u32 syncpoint,
      * other order, each picture was in the buffer after the one expected. So pass B submits pass A's recording, the state before
      * A's logic, which the last pass B recorded too: hidden. Pass A submits the last pass B's, the newest there is: shown, in
      * the buffer this A's B queues. The other way round, until 3301d86, the one shown was a frame old: no delay saved.) */
-    if (fr_phase == 2) j->hide = 1;
+    /* A pair with no pass B right before it (a rollback's last frame run again, the first frame after one with SSBU_VI_PIPE, a
+     * fight's first): what its A submits is two states old, so there B's is shown, drawn into the buffer B queued (fr_late). */
+    if (fr_phase == (fr_late ? 1 : 2)) j->hide = 1;
     j->entries = count <= INLINE ? j->inline_entries : malloc(sizeof *entries * count);
     if (!j->entries) { j->entries = j->inline_entries; j->count = count = 0; }
     memcpy(j->entries, entries, sizeof *entries * count);   /* (the driver reuses its array) */

@@ -43,7 +43,7 @@ volatile int lat_draw_entry = -1;
  * step from the buffer handed out last to the entry is learnt while the game runs as it always does, and kept with the two
  * passes: the entry follows the buffer whatever the count does. Not learnt (it did not hold for ENTRY_SURE calls): the count. */
 #define ENTRY_SURE 60
-extern volatile int fr_now_active;   /* (hle_frame_rate.c) */
+extern volatile int fr_now_active, fr_phase, fr_late;   /* (hle_frame_rate.c) */
 int vi_last_slot(void);              /* (ipc_vi.c: the buffer handed out last, -1 not known) */
 static int entry_step = -1, entry_same;
 static long long entry_calls, entry_moved;
@@ -56,7 +56,11 @@ static u32 entry_for(u32 entry) {
         else if (entry_same < ENTRY_SURE) entry_same++;
         return entry;
     }
-    u32 want = entry_same >= ENTRY_SURE ? (u32)(slot + entry_step) % 3 : entry;
+    /* (a pass's drawing is submitted in the next pass, so it goes one buffer past the one this pass queues. A late pair's A is
+     * shown in its own B, in the buffer both of them have: one less) */
+    int late = fr_late && fr_phase == 1;
+    u32 want = ((entry_same >= ENTRY_SURE ? (u32)(slot + entry_step) : entry) + (late ? 2 : 0)) % 3;
+    if (late) return want;
     entry_moved += want != entry;
     if (entry_calls++ % 1800 == 0)
         fprintf(stderr, "[show now] the picture's ring entry: %d past the buffer (%s); %lld of %lld calls where the game's count said another\n",
