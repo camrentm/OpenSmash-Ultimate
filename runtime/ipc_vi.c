@@ -293,7 +293,6 @@ static volatile int pipe_loaded;              /* (a rollback's load since the la
  * the next refresh still has to show: the load and the frames run again free its slot, but none of them draws (gpu_queue.c
  * j->hide) and the next real frame waits for that refresh's release before its pad read, so its pixels stay. */
 static struct { volatile int on; int slot; u32 size; u64 mark; u8 buffer[sizeof ((Slot *)0)->buffer]; } pipe_aside;
-static volatile int pipe_aside_want;   /* (that load is under way: vi_rb_load sets the picture aside) */
 static long long pipe_asides;
 static int vi_aside_waits(void) { return pipe_aside.on; }
 static int vi_reacq = -1;   /* (rollback: the slot on screen when a catch-up's load freed it - vi_rb_load) */
@@ -818,7 +817,6 @@ static int pipe_queued(void) {   /* (under the queue's lock) */
     for (int i = 0; i < SLOTS; i++) if (queue.slots[i].state == QUEUED) return 1;
     return 0;
 }
-void vi_pipe_aside(int on) { pipe_aside_want = on; }   /* (hle_rb_core.c rb_pipe_look, around its load) */
 /* (under the queue's lock) asleep until a refresh takes a picture or releases the game; 0: `until` passed */
 static int pipe_sleep(ULONGLONG until) {
     ULONGLONG now = GetTickCount64();
@@ -892,10 +890,10 @@ static void pipe_miss(int not_drawn, int after_load, LONG64 d) {
     said++;
     LONG64 now = qpc_now();
     double k = 1000.0 / (double)ll_freq, pass = (double)(now - pipe_pass_at) * k, pad = (double)(now - pipe_pad_at) * k;
-    if (not_drawn) fprintf(stderr, "[display] SSBU_VI_PIPE: pass %lld late: its picture is queued, not drawn yet, %.1f ms after its pad read\n", pipe_passes, pad);
-    else if (pipe_need) fprintf(stderr, "[display] SSBU_VI_PIPE: pass %lld late: no pad read yet, %.1f ms after the last picture was taken%s\n", pipe_passes, pass, after_load ? " (a rollback)" : "");
-    else fprintf(stderr, "[display] SSBU_VI_PIPE: pass %lld late: %.1f ms after its pad read nothing is queued (the read came %.1f ms after the last picture was taken; the next hold would be %.1f)%s\n",
-                 pipe_passes, pad, pass - pad, (double)d * k, after_load ? " (a rollback)" : "");
+    if (not_drawn) fprintf(stderr, "[display] SSBU_VI_PIPE: pass %lld late (at %.3f ms): its picture is queued, not drawn yet, %.1f ms after its pad read\n", pipe_passes, (double)now * k, pad);
+    else if (pipe_need) fprintf(stderr, "[display] SSBU_VI_PIPE: pass %lld late (at %.3f ms): no pad read yet, %.1f ms after the last picture was taken%s\n", pipe_passes, (double)now * k, pass, after_load ? " (a rollback)" : "");
+    else fprintf(stderr, "[display] SSBU_VI_PIPE: pass %lld late (at %.3f ms): %.1f ms after its pad read nothing is queued (the read came %.1f ms after the last picture was taken; the next hold would be %.1f)%s\n",
+                 pipe_passes, (double)now * k, pad, pass - pad, (double)d * k, after_load ? " (a rollback)" : "");
 }
 
 static DWORD WINAPI vsync_thread(LPVOID unused) {
@@ -1084,7 +1082,7 @@ void vi_rb_load(const void *p) {
     if (rb_vi_catchup()) ll_rb_from = ll_release ? ll_release : qpc_now();   /* (low_latency: the catch-up timed from the release before it, ll_rb_kept) */
     vi_reacq = reacq_on && rb_vi_catchup() && !pipe_live ? on_screen : -1;   /* (SSBU_VI_PIPE: the game's wait is not for a buffer) */
     pipe_loaded = 1;
-    if (pipe_aside_want && pipe_live && rb_vi_catchup() && !pipe_aside.on) {
+    if (pipe_live && rb_vi_catchup() && !pipe_aside.on) {
         int q = -1;
         for (int i = 0; i < SLOTS; i++)
             if (queue.slots[i].state == QUEUED && (q < 0 || queue.slots[i].queued_at > queue.slots[q].queued_at)) q = i;
@@ -1095,7 +1093,6 @@ void vi_rb_load(const void *p) {
             pipe_aside.on = 1; pipe_asides++;
         }
     }
-    pipe_aside_want = 0;
     for (int i = 0; i < SLOTS; i++) { queue.slots[i].state = s[i].state; queue.slots[i].queued_at = s[i].queued_at; queue.slots[i].gpu_mark = s[i].gpu_mark; queue.slots[i].keep = 0; }
     keep_pending = 0;
     if (ready_on > 0) { for (int i = 0; i < SLOTS; i++) ready_mark[i] = 1; ready_last_q = -1; }

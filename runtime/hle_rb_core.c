@@ -2647,6 +2647,17 @@ static void perf_summary(double sec, u32 logic) {
 }
 static void rb_io_reset(void) { io_req = io_t_timeouts = io_t_busy = io_t_over = io_t_mainwait = 0; io_silent = 0; io_granted = io_m_timeouts = io_inline = io_unguarded = io_sp_waits = 0; io_wait_sum = io_wait_max = 0; }
 int rb_load_anyframe;        /* (hle_rb_state.c check: this load comes from the wait for the display, not from a safe point) */
+/* SSBU_RB_PIPE_SAVE=1 (off by default; with SSBU_VI_PIPE=1): in a rollback fight the safe point's work - the other players'
+ * pads, a rollback, the save, this game's pad sent - comes before SSBU_VI_PIPE's wait for the refresh, not after it. The
+ * main thread is idle in that wait, while after it every ms goes off low_latency's hold. The picture queued is then still
+ * to be shown when a rollback starts here: set aside as for one from the wait (vi_rb_load). Pads that come in the wait
+ * are looked at there (rb_pipe_look). */
+static int pipe_save_first(void) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("SSBU_RB_PIPE_SAVE"); on = e && *e == '1'; }
+    int vi_pipe_on(void);
+    return on && rb_on && vi_pipe_on() && S.in_fight && net_mode && !ra_engaged;
+}
 static void net_step(Cpu *c, u64 frame) {
     int bn_was_real = rb_fast <= 0;
     if (bn_was_real) { gc_catch_tick = 0; gc_frame_ms = 0; }   /* (rb_gc_step) */
@@ -2971,14 +2982,16 @@ static void net_step(Cpu *c, u64 frame) {
     /* (a state now and then though nobody needs one. With every pad here in time - a low ping - nothing is guessed and
      * nothing saved, for minutes even, and the first save after that took in all that had changed since: on a local
      * network, SAVE 136 of a fight, 91 s in, copied 68,028 pages in 141 ms, 134 of them memory committed or decommitted
-     * meanwhile, and the picture stood still. Now the newest state is never older than SSBU_RB_SAVE_MAX_AGE frames (30;
-     * 0: as before), nor the kernel's list of such memory (256 ranges, and everything is copied when it runs over) more
-     * than a quarter full) */
-    {   static int max_age = -1;
+     * meanwhile, and the picture stood still. Now the newest state is never older than SSBU_RB_SAVE_MAX_AGE frames (0: as
+     * before; default 240, as low_latency starts each of the next 64 frames earlier for one that took longer; 30 with
+     * SSBU_RB_PIPE_SAVE, whose wait hides a save), nor the kernel's list of such memory (256 ranges, and everything is
+     * copied when it runs over) more than a quarter full) */
+    {   static int max_age = -2;   /* (-1: not set) */
         extern volatile LONG rb_mem_nchanged;
-        if (max_age < 0) { const char *e = getenv("SSBU_RB_SAVE_MAX_AGE"); max_age = e && *e ? atoi(e) : 30; if (max_age < 0) max_age = 0; }
-        if (skip_save && max_age && rb_fast <= 0 && !rbn_peek_mismatch() && rb_ring_count() > 0 && rb_ring_tag(0) < key &&
-            (key - rb_ring_tag(0) >= (u32)max_age || rb_mem_nchanged >= 64)) { skip_save = 0; net_saves_aged++; }
+        if (max_age == -2) { const char *e = getenv("SSBU_RB_SAVE_MAX_AGE"); max_age = e && *e ? atoi(e) : -1; if (max_age < -1) max_age = 0; }
+        int age = max_age >= 0 ? max_age : pipe_save_first() ? 30 : 240;
+        if (skip_save && age && rb_fast <= 0 && !rbn_peek_mismatch() && rb_ring_count() > 0 && rb_ring_tag(0) < key &&
+            (key - rb_ring_tag(0) >= (u32)age || rb_mem_nchanged >= 64)) { skip_save = 0; net_saves_aged++; }
     }
     if (io_force_save && rb_fast <= 0) { skip_save = 0; io_force_save = 0; }   /* (SSBU_RB_IO_BARRIER: the state after the event) */
     if (skip_save) { net_saves_skipped++; rb_save_ms[0] = rb_save_ms[1] = rb_save_ms[2] = 0; bn_mark("nosave", key); }
@@ -3255,21 +3268,18 @@ int rb_pipe_look_on(void) {
 }
 void rb_pipe_look(void) {
     if (!rb_pipe_look_on()) return;
-    u32 key = we_sp_key + 1;
-    if (ld32(LOGIC_FRAME) != key) return;   /* (the logic frame stands still or jumped: left to the safe point) */
+    u32 key = ld32(LOGIC_FRAME);   /* (the safe point's: its work still to come, or done - SSBU_RB_PIPE_SAVE) */
+    if (key != we_sp_key + 1 && !(key == we_sp_key && pipe_save_first())) return;   /* (the logic frame stands still or jumped: left to the safe point) */
     if (net_mode == 2) net_receive(we_sp_key); else net_deliver(key, 0);
     u32 m = rbn_peek_mismatch();
-    if (!m || m > we_sp_key || net_resync_pending) return;
+    if (!m || m >= key || net_resync_pending) return;   /* (only a guess a frame already ran on) */
     static u32 refused_at;   /* (a load refused: not again and again in the same wait, each try holds the threads) */
     if (refused_at == key) return;
     m = rbn_take_mismatch();
     rb_pipe_waited[0]++;
-    void vi_pipe_aside(int on);
-    vi_pipe_aside(1);
     rb_load_anyframe = 1;
     net_rollback(pipe_cpu, 0, key, m);   /* (returns only if no state was loaded: the wrong guess is then the safe point's) */
     rb_load_anyframe = 0;
-    vi_pipe_aside(0);
     rb_pipe_waited[0]--; rb_pipe_waited[1]++;
     refused_at = key;
 }
@@ -6295,7 +6305,8 @@ __attribute__((noinline)) void rb_job_kick(Cpu *c, GuestFn *orig) {
     extern volatile int fr_phase; int fr_mid_point(void); void fr_next_pass(int fight, int again);   /* (hle_frame_rate.c, SSBU_SHOW_NOW) */
     u64 lr = c->x[30];
     void vi_pipe_pass(int ahead);
-    if (lr == SAFE_POINT && fr_phase != 1) { pipe_cpu = c; vi_pipe_pass(rb_on && ra_engaged); }   /* (SSBU_VI_PIPE, ipc_vi.c: the wait for the display, after the submission) */
+    int pipe_after = lr == SAFE_POINT && fr_phase != 1 && pipe_save_first();   /* (the wait after this safe point's work) */
+    if (lr == SAFE_POINT && fr_phase != 1) { pipe_cpu = c; if (!pipe_after) vi_pipe_pass(rb_on && ra_engaged); }   /* (SSBU_VI_PIPE, ipc_vi.c: the wait for the display, after the submission) */
     if (!rb_on) {
         int game_fight_on(void);
         orig(c);
@@ -6333,6 +6344,7 @@ __attribute__((noinline)) void rb_job_kick(Cpu *c, GuestFn *orig) {
             fp_sum[k][6] += fp_hash_last;
         }
         fp_out = out;
+        if (pipe_after) vi_pipe_pass(ra_engaged);   /* (returns at once in a frame run again) */
         {   int vi_pipe_on(void);   /* (SSBU_VI_PIPE shows none of a catch-up's frames, its last neither: no pass B) */
             fr_next_pass(S.in_fight && !ra_engaged, rb_fast > (vi_pipe_on() ? 0 : 1)); }
     }
