@@ -1623,7 +1623,7 @@ static void net_deliver(u32 now, int force) {
     while (net_low - net_key0 < 1u << 20 && net_got[net_low - net_key0]) net_low++;
 }
 void rb_ring_memory(char *buf, size_t size);   /* (hle_rb_state.c) */
-static int hints_on(void); static volatile LONG hints_out;   /* (SSBU_RB_HINTS, below) */
+static int hints_on(void), net_pad_now(void); static volatile LONG hints_out;   /* (SSBU_RB_HINTS, below) */
 static int early_send_on(void); static long long early_sends, early_skipped;   /* (SSBU_RB_EARLY_SEND, below) */
 static void net_report(void) {
     char name[64];
@@ -2000,7 +2000,8 @@ static void hint_arm(u32 key) {   /* (the game's thread: this frame's pad was ju
     hint.frame = rbn_local_newest() + 1; hint.phys = phys; hint.last = hint.seen = now;
     hint.armed = ok || bot ? now_ms() : 0; hint.left = 6; hint.bot = bot;
     if (bot) {
-        RbnPad a = net_pad(net_local, key + 1), b = net_pad(net_local, key + 2);
+        u32 kf = key + 1 - (u32)net_pad_now();
+        RbnPad a = net_pad(net_local, kf), b = net_pad(net_local, kf + 1);
         hint.next = b; hint.at = hint.armed + (double)(net_mix(key, 77) % 1000) / 60.0;   /* (0..16.7 ms on) */
         if (rbn_same(&a, &b)) hint.left = 0;
     }
@@ -2029,11 +2030,21 @@ void rb_pad_hint(void) {   /* (hle_pad.c's input thread, after each look at the 
     ReleaseSRWLockExclusive(&hint_lock);
     if (len) { rbl_send(buf, (int)len); InterlockedIncrement(&hints_out); }
 }
+/* SSBU_RB_PAD_NOW=1 (test, default 0): the pad read in logic frame K is used in frame K + delay, as SSBU Arena does, not K + 1 +
+ * delay: a frame (16.7 ms) less from the press to the picture at the same number, and one frame less for the pad to reach the
+ * other game (its rollbacks are a frame deeper). Delay 0: the frame that reads the pad plays it. Each game's own choice: the
+ * pads carry their frame's number, so the other game needs nothing. */
+static int net_pad_now(void) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("SSBU_RB_PAD_NOW"); on = early_send_on() == 1 && e && *e && *e != '0'; }
+    return on;
+}
 static void net_early_send(u32 key) {
     if (!early_send_on() || !S.in_fight || !net_armed || !net_got || net_done || rb_catchup || net_resync_pending) return;
     if (GetCurrentThreadId() != S.thread || key != pr_sp_lf || key == early_key || key < net_key0) return;
     early_key = key;
-    rbn_local(key + 1, net_live == 1 ? net_live_pad : net_pad(net_local, key + 1));
+    u32 kf = key + 1 - (u32)net_pad_now();
+    rbn_local(kf, net_live == 1 ? net_live_pad : net_pad(net_local, kf));
     u32 nw = rbn_local_newest();
     if (net_sent_at[nw & (RBN_RING - 1)] != nw) { net_sent_at[nw & (RBN_RING - 1)] = nw; net_sent_ms[nw & (RBN_RING - 1)] = now_ms(); }
     net_send(key);
@@ -2966,7 +2977,8 @@ static void net_step(Cpu *c, u64 frame) {
         pace_frame(key, lf_new, now_ms());   /* (after the save: this PC's own saves are part of its frame) */
         /* this game's pad for the frame `delay` on; the peer's that came; ours to the peer; then the next
          * frame waits while it would run too far ahead of the peer's pads, or for the frame advantage */
-        rbn_local(key, net_live == 1 ? net_live_pad : net_pad(net_local, key));
+        u32 kf = key - (u32)net_pad_now();   /* (SSBU_RB_PAD_NOW: frame `key` reads its own pad; here only one the last frame never read) */
+        rbn_local(kf, net_live == 1 ? net_live_pad : net_pad(net_local, kf));
         u32 nw = rbn_local_newest();
         if (net_sent_at[nw & (RBN_RING - 1)] != nw) { net_sent_at[nw & (RBN_RING - 1)] = nw; net_sent_ms[nw & (RBN_RING - 1)] = now_ms(); }
         net_receive(key);
@@ -3226,7 +3238,13 @@ static int net_pad_for(u32 id, u32 key, u64 *buttons, i32 *lx, i32 *ly, i32 *rx,
         RbnPad l = {*buttons, (int16_t)*lx, (int16_t)*ly, (int16_t)*rx, (int16_t)*ry, (int16_t)*lt, (int16_t)*rt};
         net_live_pad = rbn_rest(l);
     }
-    if (net_mode == 2 && (int)id == net_local && rb_fast <= 0) net_early_send(key);   /* (SSBU_RB_EARLY_SEND) */
+    if (net_mode == 2 && (int)id == net_local && rb_fast <= 0) {
+        net_early_send(key);   /* (SSBU_RB_EARLY_SEND) */
+        /* (SSBU_RB_PAD_NOW at delay 0: this frame plays what it reads, so its pad is fixed here even when nothing was sent
+         * - a resync pending, the fight done; the next safe point sends it. Played and sent are the same value) */
+        if (net_pad_now() && GetCurrentThreadId() == S.thread && key >= net_key0 && rbn_delay() == 0 && rbn_local_newest() < key)
+            rbn_local(key, net_live == 1 ? net_live_pad : net_pad(net_local, key));
+    }
     if ((int)id >= (net_mode == 2 ? net_n : 2)) return 0;
     RbnPad p = net_mode == 2 ? rbn_get((int)id, key, NULL) : id == 0 ? net_pad(0, key) : rbn_get(1, key, NULL);
     {   /* (tests, #389: SSBU_RB_TEST_SPLIT=<logic frame>[,<frames>]: on player 1's game, those frames
