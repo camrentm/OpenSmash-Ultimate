@@ -57,6 +57,7 @@ typedef struct Peer {
 static Peer peers[TP];
 static int np = 2;     /* (players) */
 static int sabotage;   /* (argv[2] "norollback": wrong guesses kept, the test must FAIL) */
+static int hints;      /* (argv[2] "hint": each pad's HINT a frame ahead of its read; "badhint": a wrong one) */
 static int slow;       /* (argv[2] "slow", M6: B misses one tick in 6 for the first half, as a PC at ~20 ms a frame) */
 /* (argv[2] "leave", v0.9.2: the last player stops at LEAVE_T; the host, LEAVE_QUIET ticks without its pads, cuts it off
  * at the newest it has and tells the others (a LEFT 1..6 ticks on); those left must stay the same as each other) */
@@ -92,6 +93,12 @@ static void tick(Peer *p, int t) {
         static RbnMsg m;
         Msg got = link_q[i];
         link_q[i] = link_q[--nlink];
+        RbnHint h;
+        if (rbn_hint_parse(got.bytes, got.len, &h)) {   /* (HINT: passed on by the host as the rest) */
+            if (p->who == 0) for (int k = 1; k < np; k++) if (k != h.player) post(k, t, got.bytes, got.len);
+            rbn_hint(&h);
+            continue;
+        }
         if (!rbn_parse(got.bytes, got.len, &m)) { fprintf(stderr, "FAIL: a message did not parse\n"); exit(1); }
         int j = m.player;
         if (j == p->who || j >= np) { fprintf(stderr, "FAIL: a message from player %d at player %d\n", j, p->who); exit(1); }
@@ -129,6 +136,12 @@ static void tick(Peer *p, int t) {
         else if (!rbn_can_run(next)) p->stalls++;
         else {
             p->used_local[next] = rbn_local(next, read_pad(p->who, next));
+            if (hints) {   /* (the press for the next frame's read, already made; =2: always something else) */
+                RbnHint h = {p->who, rbn_local_newest() + 1, rbn_local_would(read_pad(p->who, next + 1))};
+                if (hints == 2) h.pad.buttons ^= 0x100;
+                uint8_t hb[RBN_HINT_BYTES]; size_t hn = rbn_hint_build(hb, sizeof hb, &h);
+                if (p->who == 0) for (int k = 1; k < np; k++) post(k, t, hb, hn); else post(0, t, hb, hn);
+            }
             p->state[next & (RBN_RING - 1)] = step(p, next);
             p->cur = next;
         }
@@ -363,6 +376,7 @@ int main(int argc, char **argv) {
     }
     sabotage = argc > 2 && !strcmp(argv[2], "norollback");
     slow = argc > 2 && !strcmp(argv[2], "slow");
+    hints = argc > 2 && !strcmp(argv[2], "hint") ? 1 : argc > 2 && !strcmp(argv[2], "badhint") ? 2 : 0;
     leave = argc > 2 && !strcmp(argv[2], "leave");
     np = argc > 3 ? atoi(argv[3]) : 2;
     if (np < 2 || np > TP) { fprintf(stderr, "FAIL: 2 to %d players\n", TP); return 1; }

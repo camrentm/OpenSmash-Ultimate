@@ -32,6 +32,7 @@ int rb_vi_catchup(void) { return 0; }
 int rb_dequeue_pick(u64 freemask, int dflt) { (void)freemask; return dflt; }
 void vi_pipe_pass(int ahead);   /* (ipc_vi.c: SSBU_VI_PIPE) */
 void rb_pads_late(void) {}
+void rb_pad_hint(void) {}
 void rb_job_kick(Cpu *c, GuestFn *orig) { if (c->x[30] == 0x710374A0D4ull) vi_pipe_pass(0); orig(c); }
 void rb_tree_node(Cpu *c, GuestFn *orig) { orig(c); }
 int rb_skipf(Cpu *c, int which) { (void)c; (void)which; return 0; }
@@ -80,6 +81,7 @@ int rb_gn_fight_over(void) { return -1; }   /* (hle_online_delay.c, #686: no fig
 #include "net_backend.h"
 #include "net_results.h"   /* (the lobby's count of matches played: online_report_match) */
 #include "mastery_tag.h"   /* (the results' tag shows mastery points: hle_mastery_tag.c) */
+#include "pad.h"                 /* (SSBU_RB_HINTS: the pads as the input thread has them) */
 #include "hle_rb_autodelay.h"   /* (0.6.0: the Auto input delay rule, SSBU Arena's v5) */
 
 void kernel_rb_census(const void *self, u32 *alive, u32 *waiting, u32 *sleeping, u64 *busy, u32 max, u32 *nbusy);
@@ -1621,6 +1623,7 @@ static void net_deliver(u32 now, int force) {
     while (net_low - net_key0 < 1u << 20 && net_got[net_low - net_key0]) net_low++;
 }
 void rb_ring_memory(char *buf, size_t size);   /* (hle_rb_state.c) */
+static int hints_on(void); static volatile LONG hints_out;   /* (SSBU_RB_HINTS, below) */
 static int early_send_on(void); static long long early_sends, early_skipped;   /* (SSBU_RB_EARLY_SEND, below) */
 static void net_report(void) {
     char name[64];
@@ -1676,6 +1679,7 @@ static void net_report(void) {
         if (q) fprintf(stderr, "[rb] catch-ups by depth:%s; %lld of %lld over a frame (16.7 ms)\n", t, catch_over, net_rollbacks);
         fprintf(stderr, "[rb] wrong guesses by kind: buttons %lld, left stick only %lld, right stick only %lld, triggers only %lld; of the sticks', %lld under 2048 apart\n",
                 rbn_miss[0], rbn_miss[1], rbn_miss[2], rbn_miss[3], rbn_miss[4]);
+        if (hints_on()) fprintf(stderr, "[rb] hints (SSBU_RB_HINTS=%d): %ld sent; frames guessed by one heard: %lld right, %lld wrong\n", hints_on(), (long)hints_out, rbn_hint_right, rbn_hint_wrong);
         /* (a frame run again by part: the game's own time, the census, its save if any, the rest of the safe point) */
         for (int k = 0; k < 2; k++) if (fp_n[k]) fp_report(k);
         fp_waits_report();
@@ -1870,6 +1874,14 @@ static void net_receive(u32 key) {
         if (net_left_take(buf, n)) continue;
         if (net_pre_take(buf, n)) continue;
         if (net_choice_take(buf, n)) continue;
+        {   RbnHint h;   /* (SSBU_RB_HINTS) */
+            if (rbn_hint_parse(buf, (size_t)n, &h)) {
+                if (h.player == net_local || h.player >= net_n || rbl_accept(h.player) < 0) continue;
+                if (net_local == 0) for (int k = 1; k < net_n; k++) if (k != h.player) rbl_send_to(k, buf, n);
+                h.pad.buttons &= ~(1ull << 10);
+                rbn_hint(&h);
+                continue;
+            } }
         if (!rbn_parse(buf, (size_t)n, &m) || m.player == net_local || m.player >= net_n) continue;
         if (rbl_accept(m.player) < 0) continue;
         int p = m.player;
@@ -1961,6 +1973,62 @@ static int early_send_on(void) {
     if (early_on < 0) { const char *e = getenv("SSBU_RB_EARLY_SEND"); early_on = e && *e ? atoi(e) : 1; if (early_on < 0 || early_on > 2) early_on = 1; }
     return early_on;
 }
+/* ---- SSBU_RB_HINTS=1 (off by default): the controller's changes sent as they happen -----------------------------------
+ * A frame's pad is read once, so a press waits for the next read - half a frame on average - before anything of it is
+ * sent, and the other game guesses "nothing changed" meanwhile. The input thread (hle_pad.c, every ms) now sends each
+ * change at once as a hint: the other game guesses the frames whose pads aren't fixed yet by it. Real pads decide as
+ * before, so the games cannot differ by it: fewer guesses are wrong, and a wrong one is found out no later.
+ * A pad's state is sent once it has read the same twice (a stick on its way isn't worth a message), at most one every
+ * 2 ms and 6 a frame. The keyboard sends none. =2 with the bots: each one's next pad is hinted at a made-up moment of the
+ * frame before it, as a player's press would come (tests). */
+static SRWLOCK hint_lock = SRWLOCK_INIT;
+static struct { u32 frame, phys; RbnPad last, seen; double armed, sent; int left, bot; RbnPad next; double at; } hint;
+static int hints_on(void) { static int v = -1; if (v < 0) { const char *e = getenv("SSBU_RB_HINTS"); v = e && *e ? atoi(e) : 0; } return v; }
+static int hint_pad_now(u32 phys, RbnPad *out) {
+    PadState p;
+    if (!pad_get(phys, &p) || !(pad_background() || gfx_window_focused()) || menu_blocks_input()) return 0;
+    RbnPad l = {p.buttons & ~(1ull << 10), (int16_t)p.lx, (int16_t)p.ly, (int16_t)p.rx, (int16_t)p.ry, (int16_t)p.lt, (int16_t)p.rt};
+    *out = rbn_local_would(l);
+    return 1;
+}
+static void hint_arm(u32 key) {   /* (the game's thread: this frame's pad was just fixed and sent) */
+    if (!hints_on()) return;
+    u32 phys = rb_slot_phys((u32)net_local);
+    RbnPad now = {0};
+    int ok = net_live == 1 && hint_pad_now(phys, &now), bot = net_live != 1 && hints_on() == 2;
+    AcquireSRWLockExclusive(&hint_lock);
+    hint.frame = rbn_local_newest() + 1; hint.phys = phys; hint.last = hint.seen = now;
+    hint.armed = ok || bot ? now_ms() : 0; hint.left = 6; hint.bot = bot;
+    if (bot) {
+        RbnPad a = net_pad(net_local, key + 1), b = net_pad(net_local, key + 2);
+        hint.next = b; hint.at = hint.armed + (double)(net_mix(key, 77) % 1000) / 60.0;   /* (0..16.7 ms on) */
+        if (rbn_same(&a, &b)) hint.left = 0;
+    }
+    ReleaseSRWLockExclusive(&hint_lock);
+}
+void rb_pad_hint(void) {   /* (hle_pad.c's input thread, after each look at the pads) */
+    if (!hint.armed || !hints_on()) return;
+    u8 buf[RBN_HINT_BYTES]; size_t len = 0;
+    AcquireSRWLockExclusive(&hint_lock);
+    double t = now_ms();
+    RbnPad now;
+    if (hint.armed && t - hint.armed < 50 && hint.left > 0 && net_armed && S.in_fight && !net_done && t - hint.sent >= 2) {
+        int send = 0;
+        if (hint.bot) { if (t >= hint.at) { now = hint.next; send = 1; hint.left = 0; } }
+        else if (hint_pad_now(hint.phys, &now)) {
+            send = rbn_same(&now, &hint.seen) && !rbn_same(&now, &hint.last);
+            hint.seen = now;
+            if (send) hint.left--;
+        }
+        if (send) {
+            RbnHint h = {net_local, hint.frame, now};
+            hint.last = now; hint.sent = t;
+            len = rbn_hint_build(buf, sizeof buf, &h);
+        }
+    }
+    ReleaseSRWLockExclusive(&hint_lock);
+    if (len) { rbl_send(buf, (int)len); InterlockedIncrement(&hints_out); }
+}
 static void net_early_send(u32 key) {
     if (!early_send_on() || !S.in_fight || !net_armed || !net_got || net_done || rb_catchup || net_resync_pending) return;
     if (GetCurrentThreadId() != S.thread || key != pr_sp_lf || key == early_key || key < net_key0) return;
@@ -1970,6 +2038,7 @@ static void net_early_send(u32 key) {
     if (net_sent_at[nw & (RBN_RING - 1)] != nw) { net_sent_at[nw & (RBN_RING - 1)] = nw; net_sent_ms[nw & (RBN_RING - 1)] = now_ms(); }
     net_send(key);
     early_sends++;
+    hint_arm(key);
 }
 /* ---- SSBU_RB_STDBENCH: THE STANDARD ROLLBACK BENCH (test only; SSBU Arena's rb_bench.c, round 12, ported) --------------
  * SSBU_RB_STDBENCH=<warm>,<measured>,<stages>, with SSBU_RB=1, the loop mode (SSBU_RB_NET=loop,<delay>,<lag>,<lag>,0,<frames>)

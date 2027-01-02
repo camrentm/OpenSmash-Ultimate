@@ -178,6 +178,18 @@ enum { RBN_MSG_PRE = 8 };
 typedef struct RbnPre { int player; uint32_t frames; } RbnPre;
 size_t rbn_pre_build(uint8_t *buf, size_t cap, const RbnPre *p);
 int rbn_pre_parse(const uint8_t *buf, size_t len, RbnPre *p);
+/* HINT (SSBU_RB_HINTS): what a player's controller holds now, sent the moment it changes instead of at the frame's read of
+ * it: `frame` is the first whose pad isn't fixed yet. Only ever a better guess for that frame and the ones after it, until
+ * their real pads come in PADS: nothing is decided by it, and a wrong or a lost one costs what a guess without it does.
+ * type 10 | player u8 | 0 u8 x2 | frame u32 | pad, as in PADS (28 bytes). (Older games drop it.) */
+enum { RBN_MSG_HINT = 10 };   /* (9: RBL_HERE_MSG) */
+#define RBN_HINT_BYTES (8 + RBN_PAD_BYTES)
+typedef struct RbnHint { int player; uint32_t frame; RbnPad pad; } RbnHint;
+size_t rbn_hint_build(uint8_t *buf, size_t cap, const RbnHint *h);
+int rbn_hint_parse(const uint8_t *buf, size_t len, RbnHint *h);
+void rbn_hint(const RbnHint *h);                 /* another player's, heard */
+RbnPad rbn_local_would(RbnPad now);              /* the pad rbn_local would fix for `now`, nothing kept */
+extern long long rbn_hint_right, rbn_hint_wrong; /* frames guessed from a hint whose real pad was it, or wasn't */
 int rbn_ready_parse(const uint8_t *buf, size_t len, RbnReady *r);
 int rbn_rules_parse(const uint8_t *buf, size_t len, RbnRules *r);
 int rbn_choice_parse(const uint8_t *buf, size_t len, RbnChoice *c);

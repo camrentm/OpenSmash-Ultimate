@@ -19,6 +19,7 @@ with no room shared (version 3's RB messages); players numbered by the room's or
 the host."""
 from pathlib import Path
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -92,6 +93,15 @@ class NetcodeTests(unittest.TestCase):
             for delay in (0, 2, 4):
                 with self.subTest(players=players, delay=delay):
                     self.assertIn(f'{players} players', self.passes(delay, '-', players).stdout)
+
+    def test_hints_only_change_the_guesses(self):
+        """SSBU_RB_HINTS: the games agree with right, wrong and lost hints alike; right ones spare rollbacks."""
+        count = lambda out: sum(int(n) for n in re.findall(r'\((\d+) frames again', out))
+        for players in (2, 3):
+            plain = count(self.passes(2, '-', players).stdout)
+            self.assertLess(count(self.passes(2, 'hint', players).stdout), plain * 0.9)
+            self.passes(2, 'badhint', players)
+            self.passes(0, 'badhint', players)
 
     def test_a_player_leaves(self):
         """The host cuts the last player off, and the players left stay the same."""
