@@ -111,11 +111,28 @@ static int show_now_on(void) {
     if (on < 0) { const char *e = getenv("SSBU_SHOW_NOW"); on = e && *e == '1'; if (on) fprintf(stderr, "[show now] on: in fights each logic frame is drawn in a pass of its own right after it\n"); }
     return on;
 }
+/* Pass B must run no logic frame, and a step of 0 alone doesn't see to that: with FR_CATCH 1 the scheduler (main + 0x374cd00)
+ * adds one for a late frame still pending when the frames ordered and the extra ones are 1 at most, and pending reaches the
+ * ordered ones. A pass that orders one leaves it pending; B orders none, and ran it: rollback had no state for the frame A
+ * ran, and two games came apart (found on the laptop, 2027-01-02: logic frame 1 to 3 at the fight's start). So it is off
+ * during B, and put back at the next safe point before rollback's save: no state holds it off. */
+#define FR_CATCH 0x710593b448ull   /* u8: the game makes up late frames */
+#define FR_LOGIC 0x71052c5184ull   /* u32: the logic frame (hle_rb_core.c LOGIC_FRAME) */
+static int catch_off;              /* (this file switched FR_CATCH off) */
+static u32 pair_from;              /* the logic frame at the running pair's A */
+static long long pairs_off;
 /* At the safe point, before anything of rollback's: 1 = the point between A and B, which is nobody else's. */
 int fr_mid_point(void) {
+    if (catch_off) { st8(FR_CATCH, 1); catch_off = 0; }   /* (also after a load meanwhile: the states hold it as the game had it) */
+    if (fr_phase == 2) {
+        u32 n = ld32(FR_LOGIC) - pair_from;
+        if (n > 1 && n < 100 && (++pairs_off <= 5 || pairs_off % 1000 == 0))
+            fprintf(stderr, "[show now] %u logic frames instead of 1 in a pair, logic frame %u (%lld times)\n", n, pair_from, pairs_off);
+    }
     if (fr_phase != 1) return 0;
     fr_phase = 2;
     st32(FR_STEP, 0);
+    if (ld8(FR_CATCH) == 1) { st8(FR_CATCH, 0); catch_off = 1; }
     return 1;
 }
 /* At the safe point, after rollback's work: what the next pass is. again: a frame run again that is not the last one;
@@ -127,6 +144,7 @@ void fr_next_pass(int fight, int again, int catching) {
     now_written = fr_now_active = on;
     fr_late = on && !again && (catching || fr_phase != 2);   /* (fr_phase: still the pass just ended) */
     fr_phase = on && !again ? 1 : 0;
+    pair_from = ld32(FR_LOGIC);
 }
 
 static void frame_end_after(Cpu *c, const u64 args[8], void *ctx) {
