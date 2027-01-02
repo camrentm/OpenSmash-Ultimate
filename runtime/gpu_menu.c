@@ -835,6 +835,13 @@ static int pages_in_match_on(void)
     }
     return on;
 }
+/* What the launcher is told of the match under its pages: some of their rows are for a networked one alone. Networked is what it
+ * is for the pause and the picture's shape too. */
+static u32 match_under(void)
+{
+    const int runs = (game_fight_on() && !game_fight_stale()) || fight_starting || fight_paused();
+    return (runs ? PAGES_MATCH_RUNS : 0) | (net_match_now() ? PAGES_MATCH_NET : 0);
+}
 static int match_shuts(void) { return match_near() && !pages_in_match; }
 
 static void open_menu(void);
@@ -848,7 +855,7 @@ static void player_opens(int at)
         at = PAGES_AT_ENTRY + 13; /* (over a paused match: the page made for it) */
     else if (at == PAGES_AT_MENU && pages_in_match_on() && match_near())
         at = PAGES_AT_ENTRY + 14, in_match = 1; /* (SSBU_PAGES_MATCH=1: and one over a match that runs) */
-    if ((in_match || !match_near()) && pages_open(at))
+    if ((in_match || !match_near()) && pages_open(at, match_under()))
     {
         pages_in_match = in_match;
         live_look(0);

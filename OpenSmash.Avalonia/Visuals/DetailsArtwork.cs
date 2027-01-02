@@ -108,7 +108,8 @@ public sealed partial class ClassicSurface
                 {
                     float rowAlpha = _alpha; _alpha *= headLeft;
                     string head = heads[i - pageStart]; float wide = NameWidth(head, 17 * s);
-                    Still(g, "head:" + head, x + 2 * s, ry - (side ? 33 : 40) * s, wide, 26 * s, 3 * s, (d, l, t) => PaintName(d, head, l + wide / 2, t + 13 * s, 17 * s, ArtworkTheme.Mix(OptMark, OptInk, .35f), 0, Color.Transparent));
+                    if (SeeThrough) MatchHeading(g, head, x, ry - 40 * s);   // (MatchRows.cs)
+                    else Still(g, "head:" + head, x + 2 * s, ry - (side ? 33 : 40) * s, wide, 26 * s, 3 * s, (d, l, t) => PaintName(d, head, l + wide / 2, t + 13 * s, 17 * s, ArtworkTheme.Mix(OptMark, OptInk, .35f), 0, Color.Transparent));
                     _alpha = rowAlpha; _headsShown.Add((head, ry - 33 * s, headLeft));
                 }
 
@@ -220,12 +221,20 @@ public sealed partial class ClassicSurface
         {
             float s = _s, cut = h * .42f, end = 84 * s, z = 20 * s;
             int.TryParse(HeldValue(set), out int vol); vol = Math.Clamp(vol, set.Min, set.Max); bool sound = set.Key == "volume" || set.Key != GameBrightness && GameLevelOf(set.Key) >= 0;
-            Poly(g, on ? Color.Black : OptBlock, (x + w - end + cut / 2, y), (x + w, y), (x + w, y + h), (x + w - end - cut / 2, y + h));
-            string number = vol.ToString(); PaintName(g, number, x + w - 14 * s - NameWidth(number, 24 * s) / 2, y + h / 2, 24 * s, on ? Color.White : OptInk, 0, Color.Transparent);
+            string number = vol.ToString();
             float l = split + cut / 2 + 16 * s, r = x + w - end - cut / 2 - 10 * s; sound &= r - l > 150 * s;   // (in a narrow window the level has the room of its two speakers)
-            if (sound) { DrawMarkIn(g, "opt:sound", l, y + (h - z * .8f) / 2, z * .8f, Color.FromArgb(255, 82, 140, 240)); DrawMarkIn(g, "opt:sound", r - z * 1.2f, y + (h - z * 1.2f) / 2, z * 1.2f, Color.FromArgb(255, 222, 60, 72)); }
             float trackX = sound ? l + z + 12 * s : l, trackW = Math.Max(30 * s, r - (sound ? z * 1.2f + 18 * s : 8 * s) - trackX);
-            OptSlider(g, trackX, y, trackW, h, Glide("level:" + set.Key, (vol - set.Min) / (float)(set.Max - set.Min), 30, _pressed == "vol:" + set.Key), on, enabled);
+            float to = (vol - set.Min) / (float)(set.Max - set.Min), now = Glide("level:" + set.Key, to, 30, _pressed == "vol:" + set.Key);
+            // (over a match that runs, a level that stands still is a kept picture: those nobody held took 2 of a painting's 10 ms)
+            if (_overMatch && now == to && _editRow != set.Key && _pressed != "vol:" + set.Key) Still(g, $"level:{set.Key}:{vol}:{on}:{enabled}:{split - x}", x, y, w, h, 0, (d, left, t) => Body(d, left, t)); else Body(g, x, y);
+            void Body(Graphics g, float bx, float by)
+            {
+                float over = bx - x;
+                Poly(g, on ? Color.Black : OptBlock, (bx + w - end + cut / 2, by), (bx + w, by), (bx + w, by + h), (bx + w - end - cut / 2, by + h));
+                PaintName(g, number, bx + w - 14 * s - NameWidth(number, 24 * s) / 2, by + h / 2, 24 * s, on ? Color.White : OptInk, 0, Color.Transparent);
+                if (sound) { DrawMarkIn(g, "opt:sound", l + over, by + (h - z * .8f) / 2, z * .8f, Color.FromArgb(255, 82, 140, 240)); DrawMarkIn(g, "opt:sound", r + over - z * 1.2f, by + (h - z * 1.2f) / 2, z * 1.2f, Color.FromArgb(255, 222, 60, 72)); }
+                OptSlider(g, trackX + over, by, trackW, h, now, on, enabled);
+            }
             if (_editRow == set.Key) { float at = trackX + trackW * _glides["level:" + set.Key].Value; EditArrows(g, at - 11 * s, at + 11 * s, y + h / 2, vol > set.Min, vol < set.Max); }
             _levelTracks[set.Key] = (trackX, trackW);
         }

@@ -13,7 +13,7 @@ namespace OpenSmash;
 sealed class GamePages : IDisposable
 {
     internal const uint Magic = 0x4750534F, Version = 1;
-    internal const int PicturesAt = 8192, MostWide = 2560, MostHigh = 1440, PadsAt = 256, PadSize = 192, Pads = 8, OrdersAt = 1792, Orders = 32, ValuesAt = 44;
+    internal const int PicturesAt = 8192, MostWide = 2560, MostHigh = 1440, PadsAt = 256, PadSize = 192, Pads = 8, OrdersAt = 1792, Orders = 32, ValuesAt = 44, MatchAt = 112;
     const int PictureSize = MostWide * MostHigh * 4, Fresh = 4;
     const long Size = PicturesAt + 3L * PictureSize;
 
@@ -42,6 +42,9 @@ sealed class GamePages : IDisposable
         if (_gone || which < 0 || which >= Math.Min(*(uint*)(_at + ValuesAt), 8)) return null;
         var at = (int*)(_at + ValuesAt + 4 + which * 8); return at[1] == 1 ? at[0] : null;
     }
+
+    /// <summary>a networked match is set up or under way under the pages (PAGES_MATCH_NET). The game says it before each Open; one that is older never does</summary>
+    public unsafe bool NetMatch => !_gone && (*(uint*)(_at + MatchAt) & 2) != 0;
 
     /// <summary>null where it can't be had: the game then has its own settings menu, as without a launcher</summary>
     public static GamePages? Create()
@@ -122,10 +125,10 @@ sealed class GamePages : IDisposable
         _mine = Interlocked.Exchange(ref *(int*)(_at + 8), _mine | Fresh) & 3;
     }
 
-    /// <summary>the largest picture of the page's shape, 16:9, for a game's window of this size</summary>
-    internal static (int W, int H) Fits(int w, int h)
+    /// <summary>the largest picture of the page's shape, 16:9, for a game's window of this size, and no higher than `most`: the game makes it as large as its window</summary>
+    internal static (int W, int H) Fits(int w, int h, int most = MostHigh)
     {
-        int high = Math.Clamp(Math.Min(h, w * 9 / 16), 360, MostHigh) / 9 * 9;
+        int high = Math.Clamp(Math.Min(h, w * 9 / 16), 360, most) / 9 * 9;
         return (high / 9 * 16, high);
     }
 

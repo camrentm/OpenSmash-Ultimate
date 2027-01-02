@@ -96,6 +96,13 @@ if(args.Contains("--cant-use"))
     try{CantUseChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--in-game-cost"))
+{   // (what the page over a running match takes of the processor, InGameCost.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-in-game-cost-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{InGameCost.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--in-game"))
 {   // (only the pages in the game's window, InGameChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-in-game-").FullName;

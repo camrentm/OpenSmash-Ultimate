@@ -12,7 +12,7 @@
 
 #ifdef __APPLE__   /* (its overlay draws no pictures yet) */
 int pages_here(void) { return 0; }
-int pages_open(int at) { (void)at; return 0; }
+int pages_open(int at, u32 match) { (void)at; (void)match; return 0; }
 void pages_close(int match) { (void)match; }
 int pages_up(void) { return 0; }
 int pages_leaving(void) { return 0; }
@@ -37,7 +37,7 @@ void pages_mouse(i32 x, i32 y, int what) { (void)x; (void)y; (void)what; }
 #include <unistd.h>
 #endif
 
-_Static_assert(sizeof(PagesPad) == 192 && offsetof(PagesShared, ways) == 40 && offsetof(PagesShared, values) == 44 && offsetof(PagesShared, value) == 48 && offsetof(PagesShared, pad) == 256 && offsetof(PagesShared, order) == 1792 &&
+_Static_assert(sizeof(PagesPad) == 192 && offsetof(PagesShared, ways) == 40 && offsetof(PagesShared, values) == 44 && offsetof(PagesShared, value) == 48 && offsetof(PagesShared, match) == 112 && offsetof(PagesShared, pad) == 256 && offsetof(PagesShared, order) == 1792 &&
                sizeof(PagesShared) <= PAGES_PIXELS && sizeof(PagesNote) == 16 && sizeof(PagesOrder) == 16, "as GamePages.cs reads them");
 
 static PagesShared *mem;
@@ -53,6 +53,7 @@ static int fresh;                         /* a picture came since they opened (w
 #define SLIDE 0.03f                       /* how far above its place the picture starts, of the window's height */
 static float dark, in;
 static volatile LONG going;               /* closed, and still to be seen */
+static int dark_most = PAGES_DARK;        /* (of the pages that are open or leaving) */
 static u64 opened, stepped;
 static LONG mine;                         /* the picture's number that is the game's to hold */
 static unsigned version;                  /* (ovl_image's: the news' own count from 1, these have the top bit) */
@@ -188,7 +189,7 @@ static u32 ways_from(int at) {
     return 0;
 }
 
-int pages_open(int at) {
+int pages_open(int at, u32 match) {
     if (state != 1) return 0;
     if (open_) return 1;
     if (!going) shown = -1;   /* (else the last picture goes on leaving until a new one is there) */
@@ -199,7 +200,9 @@ int pages_open(int at) {
     InterlockedAnd(&mem->middle, ~(LONG)PAGES_FRESH);
     InterlockedExchange(&open_, 1);
     InterlockedExchange(&going, 0);
+    dark_most = at == PAGES_AT_ENTRY + 14 ? PAGES_DARK_MATCH : PAGES_DARK;
     mem->ways = ways_from(at);
+    mem->match = match;
     values_told();
     MemoryBarrier();
     note(PAGES_NOTE_OPEN, pic_w, pic_h, at);
@@ -278,7 +281,7 @@ void pages_draw(float w, float h) {
         }
     }
     /* the game darkens from the first frame on, and stays dark behind the picture: a page may let it through */
-    ovl_rect(0, 0, w, h, OVL_RGBA(0, 0, 0, (unsigned)(ease(dark) * PAGES_DARK + 0.5f)));
+    ovl_rect(0, 0, w, h, OVL_RGBA(0, 0, 0, (unsigned)(ease(dark) * (float)dark_most + 0.5f)));
     if (!pages_picture()) return;
     int iw = mem->picture[shown].w, ih = mem->picture[shown].h;
     if (iw <= 0 || ih <= 0 || iw > PAGES_W || ih > PAGES_H) return;

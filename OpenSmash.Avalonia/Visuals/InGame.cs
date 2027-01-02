@@ -28,7 +28,7 @@ public sealed partial class ClassicSurface
         // (its pictures lie on a card that draws nothing for a hidden window: here the processor paints them)
         _cardBefore = WindowFrame.OnCard; if (_cardBefore) WindowFrame.UseCard(false);
         GameButtons = Project?.ConfigFile("controllers.ini");   // (confirm and back as the game has them: PadMenu.cs)
-        InGame = true; (_gameW, _gameH) = GamePages.Fits(w, h); _gamePainted = -9; _keyTaken = false;
+        InGame = true; _overMatch = by == OptionsMatch; (_gameW, _gameH) = GameFits(w, h); _gamePainted = -9; _keyTaken = false;
         if (_scenes.Count > 0) DropPictures();   // (made for pages under the top bar, which begin elsewhere)
         (_shutBefore, _behindGame, _startOn, _startAt) = (_behindGame, false, false, -9);
         DropMenuPads(); _gamePads = pads; _keysHeld.Clear();
@@ -51,7 +51,7 @@ public sealed partial class ClassicSurface
         CommitEdit(); LeaveRemap() /* (or Controls went on reading the pads under the game) */; DropSliders(); _board = null; _openDropdownKey = null; _keysHeld.Clear(); _pressed = _hover = "";
         DropGameLevels();   // (GameValues.cs)
         GameButtons = null;
-        InGame = _fromRow = false; DropMenuPads(); _gamePads = null; GameWants.Clear(); LeaveOptions();   // (OptionsPages.cs)
+        InGame = _overMatch = _fromRow = false; DropMenuPads(); _gamePads = null; GameWants.Clear(); LeaveOptions();   // (OptionsPages.cs)
         StopAskEnds();   // (a question about the match goes with its page: MatchRows.cs)
         (_behindGame, _startOn, _startAt) = (_shutBefore, _shutBefore, -9);
         if (_cardBefore) WindowFrame.UseCard(true); if (_scenes.Count > 0) DropPictures();
@@ -94,6 +94,12 @@ public sealed partial class ClassicSurface
 
     // ---- painting
 
+    // The page over a match that runs (entry 14) is painted beside a fight that needs the processor itself. Painted for every frame of the
+    // game at 2560x1440 it took about 1.5 cores of a real PC while it was used. So it comes 30 times a second, no higher than
+    // 1080 (the game makes the picture as large as its window), and what only breathes rests as soon as nothing more is pressed.
+    bool _overMatch; const int MatchHigh = 1080; const double MatchPace = 1 / 30.0 - .005;   // (less than 1/30 by a part of a frame: one of the game's that comes a little early would else put the picture off to the next)
+    (int W, int H) GameFits(int w, int h) => GamePages.Fits(w, h, _overMatch ? MatchHigh : GamePages.MostHigh);
+
     // The page is as large as the game's picture, not as the hidden window.
     void SizeForGame()
     {
@@ -106,11 +112,11 @@ public sealed partial class ClassicSurface
     {
         if (!InGame) return;
         TakeGameValues(to);
-        if (w > 0 && h > 0 && GamePages.Fits(w, h) is var fits && fits != (_gameW, _gameH)) { (_gameW, _gameH) = fits; InvalidateVisual(); }
+        if (w > 0 && h > 0 && GameFits(w, h) is var fits && fits != (_gameW, _gameH)) { (_gameW, _gameH) = fits; InvalidateVisual(); }
         SizeForGame(); Tick(); PollMenuPads();
         if (!InGame) return;
         // (as in the window, Pace.cs. A picture painted here takes the processor from the game, so what only breathes comes half as often)
-        double since = Now - _wokenAt, pace = StartingGame || since < Full ? 0 : _view == "replay" && _replayPlays ? 1 / 30.0 : _loadOn || Now - _movesAt < 1 || since < Living && !Plain ? 1 / 20.0 : 2;
+        double since = Now - _wokenAt, pace = StartingGame ? 0 : since < Full ? _overMatch ? MatchPace : 0 : _view == "replay" && _replayPlays ? 1 / 30.0 : _loadOn || Now - _movesAt < 1 || since < Living && !Plain && !_overMatch ? 1 / 20.0 : 2;
         if (Now - _gamePainted < pace) return;
         _gamePainted = Now; PaintInGame(to);
     }
@@ -120,7 +126,7 @@ public sealed partial class ClassicSurface
         int W = _gameW, H = _gameH; _pixelScale = 1; _s = (float)PageScale(W, H); _built = Project?.IsBuilt == true;
         if (_frame == null || _frame.PixelSize.Width != W || _frame.PixelSize.Height != H) { _frame?.Dispose(); _frame = new WindowFrame(new Avalonia.PixelSize(W, H)); }
         double from = _clock.Elapsed.TotalMilliseconds; Painted++; StopAskEnds();
-        _frame.PaintFor(to.Picture, g => PadFile.InOneFrame(() => { PaintWindow(g, W, H); PaintTextBoxes(g); }));
+        _frame.PaintFor(to.Picture, g => PadFile.InOneFrame(() => { PaintWindow(g, W, H); PaintTextBoxes(g); }), clear: !SeeThrough || _leaving != null);   // (SmashLook.cs PaintBackdropOnce)
         to.Show(W, H); StartMotions(); if (_entering) { _entering = false; StartEntranceClock(); AfterOpening(); }
         GamePaintTook = _clock.Elapsed.TotalMilliseconds - from;
     }

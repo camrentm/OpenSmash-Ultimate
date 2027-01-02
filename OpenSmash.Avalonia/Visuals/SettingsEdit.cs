@@ -21,7 +21,7 @@ public sealed partial class ClassicSurface
     {
         float k = _heldShade = Glide("held", held ? 1 : 0, 34);
         if (k <= .01f) return;
-        using var b = new SolidBrush(ArtworkTheme.Fade(HeldDark, .45f * k));
+        using var b = new SolidBrush(ArtworkTheme.Fade(HeldDark, (SeeThrough ? .28f : .45f) * k));   // (less over a match that runs: it lies over the match as well. MatchRows.cs)
         g.FillRectangle(b, 0, HeaderH * _s, W, H - (HeaderH + StatusH) * _s);
     }
 

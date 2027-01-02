@@ -63,7 +63,7 @@ static class InGameChecks
         (p.S.RoomScreenComes, p.S.RoomsNamed) = (before, named);
     }
 
-    static MemoryMappedViewAccessor Memory(GamePages pages, out IDisposable held)
+    internal static MemoryMappedViewAccessor Memory(GamePages pages, out IDisposable held)
     {
         string name = pages.Name.Split('|')[0];
         var file = OperatingSystem.IsWindows() ? MemoryMappedFile.OpenExisting(name) : MemoryMappedFile.CreateFromFile(name, FileMode.Open);
@@ -595,9 +595,31 @@ static class InGameChecks
         Open(13); Frame(); Check(p.S.CurrentView == "settings" && Page() == "Options/Pause" && Alone(), "entry 13 opens Options > Pause, with nothing beside it", p.S.CurrentView + Page());
         Check(!Rows().Any(r => r.StartsWith("screen:")) && Rows().Contains("game_radar") && Rows().Contains("game_music") && Rows().Contains("page:keys") && Rows().Contains("overlay"), "with the game's values and no screen of the game's", string.Join(",", Rows()));
         Shot(memory, "options-pause", W, H); asked.Clear(); Key(Esc); Check(asked.SequenceEqual(["game:back"]), "Esc goes back to the pause", string.Join(",", asked)); p.S.CloseInGame(); Open(14); Frame(); Check(Page() == "Options/Settings" && Alone() && !Rows().Any(r => r.StartsWith("screen:")) && Rows().Contains("game_radar") && Rows().Contains("page:keys"), "entry 14, over a match that runs, opens the same rows as Options > Settings", Page() + string.Join(",", Rows())); Shot(memory, "options-match", W, H); p.S.CloseInGame();
+        {   // the input delay is for a networked match, which the game says (PAGES_MATCH_*: 1 a match runs, 2 a networked one)
+            foreach (int entry in new[] { 13, 14 }) foreach (var (word, seen, what) in new[] { (0, false, "a game that says nothing of it"), (1, false, "an offline match"), (3, true, "a networked one") })
+            { memory.Write(GamePages.MatchAt, word); Open(entry); Check(Rows().Contains("online_delay") == seen && Heads().Contains("Online") == seen, $"entry {entry}, {what}: the input delay is {(seen ? "there" : "left out")} with the official lobby as Online mode", p["lobby"] + string.Join(",", Rows())); p.S.CloseInGame(); }
+        }
+        {   // over a match that runs the page is painted less often and no higher than 1080, and its ground lets the match through. Over a pause nothing of that
+            int Painted(int w, int h, int entry, double seconds, int fps, bool used) { (W, H) = (w, h); int before = p.S.Painted; for (int i = 0; i < (int)(seconds * fps); i++) { p.S.FrozenTime += 1.0 / fps; if (used) p.S.InvalidateVisual(); p.S.FrameInGame(W, H, pages); } return p.S.Painted - before; }
+            foreach (var (w, h, entry, high, least, most) in new[] { (2560, 1440, 14, 1080, 55, 65), (3840, 2160, 14, 1080, 55, 65), (1920, 1080, 14, 1080, 55, 65), (1280, 720, 14, 720, 55, 65), (2560, 1440, 13, 1440, 120, 120), (3840, 2160, 13, 1440, 120, 120), (1920, 1080, 13, 1080, 120, 120) })
+            {
+                (W, H) = (w, h); Open(entry); int now = Painted(w, h, entry, 2, 60, true), at = memory.ReadInt32(8) & 3, iw = memory.ReadInt32(16 + at * 8), ih = memory.ReadInt32(20 + at * 8);
+                Check((iw, ih) == (high * 16 / 9, high) && now >= least && now <= most, $"entry {entry} in a window of {w}x{h}: a picture {high} high, {(least == most ? "each frame" : "about 30 times a second")} while it is used", $"{iw}x{ih}, {now} in 2 s");
+                int[] ground = [.. new[] { .2f, .4f, .6f, .8f }.SelectMany(v => new[] { Solid(memory, iw, iw * .03f, ih * v), Solid(memory, iw, iw * .97f, ih * v) }).Distinct()]; var first = Hits().First(x => x.Id.StartsWith("set:")).R;
+                Check(ground.Length == 1 && (entry == 13 ? ground[0] == 255 : ground[0] is > 20 and < 110), entry == 13 ? "its ground is solid" : "its ground lets the match through, evenly", string.Join(",", ground));
+                Check(Enumerable.Range(0, 200).All(i => Solid(memory, iw, first.X + 3 + (first.Width - 6) * (i % 20) / 19f, first.Y + 3 + (first.Height - 6) * (i / 20) / 9f) == 255) && Enumerable.Range(0, 40).All(i => Solid(memory, iw, i * (iw - 1) / 39f, 2) == 255 && Solid(memory, iw, i * (iw - 1) / 39f, ih - 4) == 255), "a row, the band and the help bar are solid");
+                if (entry == 14) { Painted(w, h, entry, 1.3, 60, false); int rests = Painted(w, h, entry, 6, 60, false); Check(rests <= 4, "nothing pressed, it rests", $"{rests} in 6 s"); foreach (int fps in new[] { 120, 144, 240 }) { int fast = Painted(w, h, entry, 2, fps, true); Check(fast is > 50 and < 75, $"and a game at {fps} frames a second has no more of it", $"{fast} in 2 s"); } }
+                p.S.CloseInGame();
+            }
+            (W, H) = (1920, 1080); Open(14); p.S.MouseInGame(.5, .5, 0); var level = Hits().Last(h => h.Id == "vol:game_music").R; double x0 = (level.X + level.Width * .6) / W, y0 = (level.Y + level.Height / 2) / H; p.S.MouseInGame(x0, y0, 0); p.S.MouseInGame(x0, y0, 1); Frame(); Check(asked.Any(a => a.StartsWith("game:value:0:")), "the mouse still finds a level", string.Join(",", asked)); p.S.MouseInGame(x0, y0, 2); p.S.CloseInGame();
+            Open(14); To("game_music"); Key(Enter); Key(Right); Shot(memory, "options-match-held", W, H); Check(Solid(memory, W, W * .03f, H * .5f) < 255, "nor is it while a level is held"); Key(Esc); To("page:keys"); Key(Enter); Frame(); Shot(memory, "options-match-keys", W, H);
+            Check(Page() == "Options/Keyboard keys" && Solid(memory, W, W * .03f, H * .5f) == 255, "the keyboard's drawing behind a row keeps its own solid ground", $"{Solid(memory, W, W * .03f, H * .5f)}"); Key(Esc); Check(Solid(memory, W, W * .03f, H * .5f) < 255, "and back on the rows the match is there again"); p.S.CloseInGame();
+            Open(13); Check(Solid(memory, W, W * .03f, H * .5f) == 255, "a pause after it is solid again"); p.S.CloseInGame();
+        }
         {   // its last rows: the delay, the code of a room that is hosted here, and a way to start the game again or end it, which ask first
             string file = Path.Combine(p.Root, "netplay_address.txt"); const string made = "Give your friends this room code to join: 60N00-7G9KW (or the address 193.80.7.129:39420)\n"; string lobby = p["lobby"];
             void Lobby(string to) { Open(10); p.S.ChangeSetting("lobby", to); p.S.GameWants.Clear(); p.S.CloseInGame(); }
+            memory.Write(GamePages.MatchAt, 3);   // (a networked match)
             Open(14); Check(Rows()[^3..].SequenceEqual(["online_delay", "do:restart", "do:quit"]) && Heads().Where(h => h != "").ToArray()[^2..].SequenceEqual(["Online", "Game"]), "it ends with the input delay, Restart and Quit", string.Join(",", Rows()) + "|" + string.Join(",", Heads()));
             Check(Visible()[^2..].Select(r => Of<string>(r, "Label")).SequenceEqual(["Restart game", "Quit game"]) && !Rows().Any(r => r is "lobby" or "renderer"), "under their names, with no row that waits for a restart", string.Join(",", Visible().Select(r => Of<string>(r, "Label"))) + UiLocale.Language);
             To("online_delay"); asked.Clear(); Key(Right); Check(p["online_delay"] == "auto" && asked.Count == 0, "an arrow alone leaves the delay"); Check(Help() == "Frames before your inputs count. Fewer is quicker but can stutter.", "which needs no restart", Help());
@@ -629,10 +651,10 @@ static class InGameChecks
             Key(Enter); Check(copies.Count == 1 && !p.S.HasPrompt, "A asks for the copy", string.Join(",", copies)); typeof(MainWindow).GetMethod("Action", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(p.Window, [copies[0]]); Dispatcher.UIThread.RunJobs(); var read = Avalonia.Controls.TopLevel.GetTopLevel(p.S)!.Clipboard!.TryGetTextAsync(); for (int i = 0; i < 100 && !read.IsCompleted; i++) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(10); }
             Check(read.IsCompleted && read.Result == "60N00-7G9KW", "onto the clipboard", read.IsCompleted ? read.Result ?? "" : "no answer"); Dispatcher.UIThread.RunJobs(); Check(p.Shown("do:code") == "Code copied", "and the row says so", p.Shown("do:code")); for (int i = 0; i < 5; i++) Frame(); Check(p.Shown("do:code") == "Copy code", "for a moment"); p.S.CloseInGame(); p.S.ActionRequested -= Copies;
             p.S.PrivatePlay = PrivatePlay.Environment(false, "60N00-7G9KW"); Open(14); Check(!Rows().Contains("do:code") && Rows().Contains("online_delay"), "a guest has the delay and no code"); p.S.CloseInGame(); p.S.PrivatePlay = null;
-            Lobby("offline"); Open(14); Check(!Rows().Contains("online_delay") && !Rows().Contains("do:code") && Rows()[^1] == "do:quit", "offline there is no Online group", string.Join(",", Rows())); p.S.CloseInGame(); Lobby(lobby); File.Delete(file);
+            Lobby("offline"); memory.Write(GamePages.MatchAt, 1); Open(14); Check(!Rows().Contains("online_delay") && !Rows().Contains("do:code") && Rows()[^1] == "do:quit", "offline there is no Online group", string.Join(",", Rows())); p.S.CloseInGame(); Lobby(lobby); File.Delete(file);
             Check(!Visible().Any(r => Of<string>(r, "Key").StartsWith("do:")), "Settings' own pages have none of them");
         }
-        memory.Write(GamePages.ValuesAt, 0); Open(9); p.S.CloseInGame();   // (Settings opens where the last tile's page was)
+        memory.Write(GamePages.MatchAt, 0); memory.Write(GamePages.ValuesAt, 0); Open(9); p.S.CloseInGame();   // (Settings opens where the last tile's page was)
 
         // Settings is what it was, on the category that belonged to the page
         string[] tabs = [.. ((Array)p.Get("_settingsTabs")).Cast<object>().Select(t => Of<string>(t, "Name"))]; Check(tabs.Take(5).SequenceEqual(["Game", "Display & Graphics", "Controls", "Online", "Privacy"]) && !Rows().Contains("show_advanced") && Rows().Contains("renderer") && tabs[(int)p.Get("_settingsTab")] == "Controls", "closed, Settings has its own pages again", string.Join(",", tabs) + p.Get("_settingsTab"));

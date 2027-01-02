@@ -51,7 +51,8 @@ Profile, Manage Install and News. The rest is reached from these places:
   settings under Way to play.
 - A private room: Way to play, then Vanilla, Modded or HDR, then Private room, which asks for no sign-in. Online > Smash in the game has a button for it too.
 
-A new row of Settings needs one of these places as well: `--in-game` of `tests/desktop` checks that each has one.
+A new row of Settings needs one of these places as well: `--in-game` of `tests/desktop` checks that each has one. `--in-game-cost` measures
+what the page over a running match takes of the processor (`SSBU_PAGES_MATCH` in the [technical notes](TECHNICAL.md)).
 
 ## Windows
 

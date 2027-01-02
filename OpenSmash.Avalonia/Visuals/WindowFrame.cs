@@ -86,9 +86,10 @@ sealed class WindowFrame(PixelSize size) : IDisposable
 
     /// <summary>a frame for the game's window (InGame.cs), as RGBA: painted by the processor, as this window is hidden and has no card to draw with.
     /// Where the page paints nothing the game shows through (Hub.cs)</summary>
-    public void PaintFor(nint picture, Action<Graphics> paint)
+    /// <param name="clear">false where the page begins by clearing all of it itself</param>
+    public void PaintFor(nint picture, Action<Graphics> paint, bool clear = true)
     {
-        _shot?.Release(); _shot = null; ByHand(paint, clear: true);
+        _shot?.Release(); _shot = null; ByHand(paint, clear);
         using var from = _pixels!.Lock();
         using var pixels = new SKPixmap(new SKImageInfo(size.Width, size.Height, SKColorType.Bgra8888, SKAlphaType.Premul), from.Address, from.RowBytes);
         pixels.ReadPixels(new SKImageInfo(size.Width, size.Height, SKColorType.Rgba8888, SKAlphaType.Premul), picture, size.Width * 4);

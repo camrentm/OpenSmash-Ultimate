@@ -68,6 +68,8 @@ public sealed partial class ClassicSurface
     }
     void PaintBackdropOnce(Graphics g, int W, int H)
     {
+        // (cleared to it and not painted over, so that no point gets it twice. No darker sides either: two fields that meet would show a seam)
+        if (SeeThrough) { g.Canvas.Clear(Graphics.C(MatchVeil)); return; }   // (MatchRows.cs)
         float s = _s, r = H * 1.5f;
         using var side = new SolidBrush(_options != "" ? OptionsSide : Color.FromArgb(255, 226, 228, 232));
         g.FillRectangle(side, 0, 0, W, H);

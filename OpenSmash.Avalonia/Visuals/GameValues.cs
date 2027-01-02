@@ -19,7 +19,7 @@ public sealed partial class ClassicSurface
     };
     static int GameLevelOf(string? key) => Array.FindIndex(GameLevels, l => l.Key == key);
 
-    readonly bool[] _gameCan = new bool[GameLevels.Length]; bool _gameTakesHeld;
+    readonly bool[] _gameCan = new bool[GameLevels.Length]; bool _gameTakesHeld, _netMatch;   // (_netMatch: MatchRows.cs)
     readonly (int Level, double At)[] _gameSent = [.. GameLevels.Select(_ => (0, -9.0))];   // (what the game was told last: what it says is old until it has taken it)
     (string Key, int Before, int Last)? _gameHeld;   // (the row that is held, its level before, and the one the game has been told since)
 
@@ -27,7 +27,8 @@ public sealed partial class ClassicSurface
     internal void TakeGameValues(GamePages from)
     {
         SettleGameLevel(); _gameTakesHeld = from.GameValueCount >= 5;
-        string chosen = _options != "" && GetVisibleSettings() is var before && _sel >= 0 && _sel < before.Length ? before[_sel].Key : ""; bool rows = false;
+        string chosen = _options != "" && GetVisibleSettings() is var before && _sel >= 0 && _sel < before.Length ? before[_sel].Key : ""; bool rows = _netMatch != from.NetMatch;
+        if (rows) { _netMatch = !_netMatch; InvalidateVisual(); }
         for (int i = 0; i < GameLevels.Length; i++)
         {
             string key = GameLevels[i].Key; int? now = from.GameValue(i);

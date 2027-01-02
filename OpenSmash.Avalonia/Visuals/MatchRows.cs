@@ -1,6 +1,7 @@
 // The last rows of the pages over a match (OptionsPages.cs InMatch): the input delay, the room's code for a player who hosts one, and a way
-// to start the game again or to end it, which both ask first. What the game is connected to has no row: only the game knows that, and
-// the memory that it shares with the launcher has no place for it (runtime/gpu_pages.h).
+// to start the game again or to end it, which both ask first. What the game is connected to has no row: of that the
+// game tells the launcher only whether the match is a networked one (runtime/gpu_pages.h PAGES_MATCH_NET).
+using System.Drawing;
 using OpenSmash.Launcher;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
@@ -8,6 +9,22 @@ public sealed partial class ClassicSurface
     const string MatchCode = "do:code", MatchRestart = "do:restart", MatchQuit = "do:quit";
     static readonly (string Key, string Label)[] MatchRows = [(MatchCode, "Room code"), (MatchRestart, "Restart the game"), (MatchQuit, "Quit the game")];
     bool InMatchPage => _options is PausePage or MatchPage;
+
+    // Over a match that runs the page's own ground lets the match through, so that the player can go on following it. The game darkens it
+    // less there as well (runtime/gpu_pages.h PAGES_DARK_MATCH). What is read stays solid: the rows, the band, the help bar, a box or a list
+    // over them. The pages behind a row (the drawings of the controller and the keyboard) are lettered on the ground itself and keep theirs.
+    bool SeeThrough => _overMatch && _options == MatchPage && _optionsUnder == "" && _view == "settings" && !StartingGame;
+    static readonly Color MatchVeil = Color.FromArgb(56, 242, 242, 242);
+    // A heading there has a black plate under it, as it would stand on the match.
+    void MatchHeading(Graphics g, string head, float x, float y)
+    {
+        float s = _s, px = 17 * s, wide = NameWidth(head, px), h = 25 * s, w = wide + 34 * s;
+        Still(g, "matchhead:" + head, x, y, w, h, 2 * s, (d, l, t) =>
+        {
+            Poly(d, Color.Black, (l, t), (l + w, t), (l + w - 11 * s, t + h), (l, t + h));
+            PaintName(d, head, l + 12 * s + wide / 2, t + h / 2, px, Color.White, 0, Color.Transparent);
+        });
+    }
 
     DateTime _gameBegan = DateTime.MaxValue;   // (the game that runs)
     /// <summary>the code of the room that this player hosts, as the page over the match found it when it opened; empty: none</summary>
@@ -34,9 +51,9 @@ public sealed partial class ClassicSurface
         _settings.First(s => s.Key == MatchQuit).Label = InWords("Quit game", "Quit the game");
     }
 
-    // (a private room is online whatever Online mode says)
-    bool MatchHides(string key) => key == MatchCode ? HostedCode == ""
-        : key == "online_delay" && PrivatePlay == null && !OpenSmash.Core.OnlineSettings.Shown(key, _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official));
+    // (the delay is for a networked match alone, and whether this one is only the game knows: with the official lobby as Online mode
+    // most matches are still played without it)
+    bool MatchHides(string key) => key == MatchCode ? HostedCode == "" : key == "online_delay" && !_netMatch;
     string MatchButton(string key) => key switch { MatchRestart => "Restart", MatchQuit => "Quit", _ => Now - _codeCopied is >= 0 and < 4 ? "Code copied" : "Copy code" };
     static string MatchHelp(string key) => key == MatchCode ? "Send it only to people you trust: it holds your internet address." : "";
 

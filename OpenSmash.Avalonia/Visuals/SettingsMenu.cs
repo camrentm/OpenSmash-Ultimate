@@ -91,9 +91,10 @@ public sealed partial class ClassicSurface
     // The frame of the selected row or tile: light runs along it, between yellow and orange. (The game's reaches an eighth of
     // a row's height out from it; round the low rows beside the categories it is as much thinner, clear of the rows and the
     // heading next to it.)
-    void OptFrame(Graphics g, float x, float y, float w, float h, float since)
+    float FrameWave => .5f + .5f * Life * MathF.Sin((float)(Now % 100) * 2.4f);
+    void OptFrame(Graphics g, float x, float y, float w, float h, float since, float? light = null)
     {
-        float s = _s * (SettingsSide && !IsInstaller && h < 50 * _s ? .74f : 1), o = (ArtworkTheme.Ease(Clamp01(since / .09f)) - 1) * 6 * s, wave = .5f + .5f * Life * MathF.Sin((float)(Now % 100) * 2.4f);
+        float s = _s * (SettingsSide && !IsInstaller && h < 50 * _s ? .74f : 1), o = (ArtworkTheme.Ease(Clamp01(since / .09f)) - 1) * 6 * s, wave = light ?? FrameWave;
         Color gold = _options != "" ? OptionsGold : Color.FromArgb(255, 255, 232, 74), copper = _options != "" ? OptionsCopper : Color.FromArgb(255, 206, 122, 34);   // (OptionsPages.cs)
         for (int i = 4; i > 0; i--) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.Black, .045f)))) { float k = 12 * s + o + i * 1.6f * s; using var ring = Ring(x, y + 2 * s, w, h, k, 8 * s + o); g.FillPath(b, ring); }
         float d = 12 * s + o;
@@ -219,7 +220,12 @@ public sealed partial class ClassicSurface
     void OptRow(Graphics g, float x, float y, float w, float h, float split, string mark, string[] names, float px, bool on, float since, bool enabled = true)
     {
         (x, y, split) = (MathF.Round(x), MathF.Round(y), split + MathF.Round(x) - x);
-        if (on) OptFrame(g, x, y, w, h, since);
+        if (on && _overMatch && since >= .09f)
+        {   // (beside a fight its light goes in twelve steps, each a kept picture: painted anew it took 2 of a painting's 10 ms)
+            int step = (int)MathF.Round(FrameWave * 12);
+            Still(g, $"frame:{step}", x, y, w, h, 22 * _s, (d, l, t) => OptFrame(d, l, t, w, h, 1, step / 12f));
+        }
+        else if (on) OptFrame(g, x, y, w, h, since);
         float at = split - x;
         Still(g, $"row:{mark}:{string.Join('/', names)}:{px}:{at}:{on}:{enabled}", x, y, w, h, 8 * _s, (d, l, t) => OptRowBody(d, l, t, w, h, l + at, mark, names, px, on, enabled));
     }

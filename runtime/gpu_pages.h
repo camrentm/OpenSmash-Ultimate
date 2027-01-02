@@ -13,7 +13,8 @@
  *                     without ever waiting: a launcher that hangs costs pages, never a frame.
  *
  * The pixels: 8 bits a channel, the colours already multiplied by the alpha (premultiplied, as the launcher's Skia paints), in
- * both renderers' windows (gpu_overlay.h ovl_page). The game's own picture lies behind, darkened by black at PAGES_DARK / 255:
+ * both renderers' windows (gpu_overlay.h ovl_page). The game's own picture lies behind, darkened by black at PAGES_DARK / 255,
+ * and at PAGES_DARK_MATCH / 255 under the page over a match that runs, which the player has to go on following:
  * where a page's alpha is below 255 it shows through, moving. Opaque pages (alpha 255 everywhere) cover it. Beside a page of
  * another shape than the window it is black.
  *
@@ -30,7 +31,7 @@
 enum { PAGES_MAGIC = 0x4750534F, PAGES_VERSION = 1, PAGES_W = 2560, PAGES_H = 1440, PAGES_PADS = 8, PAGES_ORDERS = 32,
        PAGES_PIXELS = 8192, PAGES_PICTURE = PAGES_W * PAGES_H * 4, PAGES_SIZE = PAGES_PIXELS + 3 * PAGES_PICTURE };
 
-enum { PAGES_DARK = 200, PAGES_FADE_MS = 180 };
+enum { PAGES_DARK = 200, PAGES_DARK_MATCH = 80, PAGES_FADE_MS = 180 };
 enum { PAGES_FRESH = 4 };   /* (middle's flag: finished since the game last took one) */
 typedef struct PagesPad {   /* 192 bytes */
     char name[96], type[24], guid[40];
@@ -49,7 +50,9 @@ typedef struct PagesShared {
     u32 values;                           /* at 44: how many of `value` this game knows; 0 in one older than them */
     struct { i32 now; u32 can; } value[8];   /* at 48, by PAGES_VALUE_*: a value of the game's own, and 1 where PAGES_ORDER_GAME_VALUE can set it now (0: `now`
                                              says nothing). Written before each PAGES_NOTE_OPEN and at each frame while the pages are open */
-    u32 spare[36];
+    u32 match;                            /* at 112: PAGES_MATCH_*, the match under the pages. Written before each PAGES_NOTE_OPEN and as it is until the
+                                             next; 0 in the menus, and in a game older than it */
+    u32 spare[35];
     PagesPad pad[PAGES_PADS];             /* at 256 */
     PagesOrder order[PAGES_ORDERS];       /* at 1792: order n lies in n % PAGES_ORDERS */
 } PagesShared;
@@ -61,6 +64,8 @@ enum { PAGES_NOTE_OPEN = 1,   /* a, b: the picture's size; c: PAGES_AT_* */
        PAGES_NOTE_KEY,        /* a: a Windows virtual-key code; b: 1 down, 2 held (repeated), 0 up; c: 1 Shift, 2 Ctrl, 4 Alt */
        PAGES_NOTE_CHAR,       /* a: a typed character's code point */
        PAGES_NOTE_MOUSE };    /* a, b: the place, 0..65535 of the picture; c: 0 moved, 1 left down, 2 left up, 3 right down, 4 wheel up, 5 wheel down, 6 outside */
+enum { PAGES_MATCH_RUNS = 1,   /* a fight is there, its 3-2-1 and its pause too */
+       PAGES_MATCH_NET = 2 };  /* an online or a room's match is set up or under way (host.c net_match_now). Without the other bit: between two fights of a room */
 enum { PAGES_AT_MENU, PAGES_AT_BUTTON,     /* (opened by Esc / Home; by the main menu's OpenSmash button) */
        PAGES_AT_ENTRY = 16 };              /* + n: the page of entry n is meant, opened by a tile of OpenSmash's own row in the main menu or a
                                               button of ours elsewhere in the menus (hle_door.h). 1 Replays, 2 Mods, 3 Controls, 4 Settings, 5 Online,
@@ -87,7 +92,7 @@ enum { PAGES_VALUE_HELD = 0x100 };   /* added to an order's b: the row is held a
 enum { PAGES_SCREEN_CONTROLS = 1, PAGES_SCREEN_BRIGHTNESS, PAGES_SCREEN_ONLINE };
 
 int pages_here(void);         /* a launcher that can draw them is behind this game */
-int pages_open(int at);       /* 1: they open (or are open); 0: not here */
+int pages_open(int at, u32 match);   /* (match: PAGES_MATCH_*) 1: they open (or are open); 0: not here */
 void pages_close(int match);  /* (they fade out; at once for a match, which needs its picture and its input) */
 int pages_up(void);           /* open: keys, pads and the pointer are theirs */
 int pages_leaving(void);      /* closed, and their last picture still going: the game gets no input yet */

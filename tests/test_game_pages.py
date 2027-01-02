@@ -21,7 +21,8 @@ from test_lobby_menu import HAVE_CLANG, AnsweringLobby, Menu, build  # noqa: E40
 HEADER = (ROOT / 'runtime' / 'gpu_pages.h').read_text(encoding='utf-8')
 W, H, PIXELS = 2560, 1440, 8192
 PICTURE = W * H * 4
-DARK, FADE = (int(re.search(rf'\b{n} = (\d+)', HEADER)[1]) for n in ('PAGES_DARK', 'PAGES_FADE_MS'))
+DARK, DARK_MATCH, FADE = (int(re.search(rf'\b{n} = (\d+)', HEADER)[1]) for n in ('PAGES_DARK', 'PAGES_DARK_MATCH', 'PAGES_FADE_MS'))
+MATCH_AT, RUNS, NET = 112, 1, 2
 SIZE = PIXELS + 3 * PICTURE
 MAGIC = 0x4750534F
 OPEN, CLOSED, FRAME, KEY, CHAR, MOUSE = range(1, 7)
@@ -147,6 +148,10 @@ class GamePages(unittest.TestCase):
             self.assertRegex(cs, rf'\b{name} = (0x{value:X}|{value})\b')
         self.assertIn('Order { Close = 1, Settings, Quit, GameScreen, GameValue }', cs)
         self.assertIn('ValuesAt = 44', cs)
+        self.assertIn(f'MatchAt = {MATCH_AT}', cs)
+        self.assertIn(f'at {MATCH_AT}: PAGES_MATCH_*', HEADER)
+        self.assertIn(f'PAGES_MATCH_RUNS = {RUNS}', HEADER)
+        self.assertIn(f'PAGES_MATCH_NET = {NET}', HEADER)
         self.assertIn('PAGES_MAGIC = 0x4750534F, PAGES_VERSION = 1, PAGES_W = 2560, PAGES_H = 1440', HEADER)
 
     def test_picture_and_input(self):
@@ -504,6 +509,53 @@ class GamePages(unittest.TestCase):
         m.ok('match 1')
         m.ok('frame 0')
         self.assertEqual(self.pages(m)[0], 1)   # (a room's too)
+
+    def test_the_match_under_the_pages_is_told(self):
+        """Whether a match runs under them and whether it is a networked one, written before each opening: in the menus neither, in an
+        offline fight and over its pause the first alone, in a room's fight both."""
+        l, m = self.start(SSBU_PAGES_MATCH='1')
+        def told():
+            m.key('ESC')
+            got = self.pages(m)[0], l.said()[-1][::3], l.at(MATCH_AT, '<I')[0]
+            l.order(CLOSE)
+            self.fade(m, 0.4)
+            return got
+        self.assertEqual(told(), (1, (OPEN, 0), 0))
+        m.ok('fight 1')
+        m.ask('line')
+        m.ok('frame 0')
+        self.assertEqual(told(), (1, (OPEN, 16 + 14), RUNS))
+        time.sleep(0.6)   # (the line has not run for half a second: paused)
+        m.ok('frame 0')
+        self.assertEqual(told(), (1, (OPEN, 16 + 13), RUNS))
+        m.ok('match 1')
+        m.ask('line')
+        m.ok('frame 0')
+        self.assertEqual(told(), (1, (OPEN, 16 + 14), RUNS | NET))
+        m.ok('fight 0')
+        time.sleep(0.6)   # (the fighters have gone too: no countdown)
+        m.ok('frame 0')
+        self.assertEqual(told(), (1, (OPEN, 16 + 14), NET))   # (a room between two fights)
+        m.ok('match 0')
+        m.ok('frame 0')
+        self.assertEqual(told(), (1, (OPEN, 0), 0))
+
+    def test_a_running_match_is_darkened_less(self):
+        l, m = self.start(SSBU_PAGES_MATCH='1')
+        m.ok('fight 1')
+        m.ask('line')
+        m.key('ESC')
+        rows = self.fade(m, 0.3)
+        self.assertEqual(rows[-1][3], DARK_MATCH)
+        l.picture(320, 180, (0, 0, 0, 0))
+        self.fade(m, 0.3)
+        l.order(CLOSE)
+        rows = self.fade(m, 0.4)   # (on its way out too)
+        self.assertLessEqual(rows[0][3], DARK_MATCH)
+        m.ok('fight 0')
+        m.ok('frame 0')
+        m.key('ESC')
+        self.assertEqual(self.fade(m, 0.3)[-1][3], DARK)
 
     def test_a_fight_has_the_menu(self):
         l, m = self.start()
