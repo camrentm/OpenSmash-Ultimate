@@ -45,10 +45,11 @@ typedef struct Stack { U32 thread, depth, waiting; U64 pc[STACK_DEPTH]; } Stack;
 static Stack *stacks;
 static U32 nstacks;
 
-/* The program's symbols, from build\ssbu.map: addresses and names (offsets into sym_pool). */
+/* The program's symbols, from build\ssbu.map, and for a profile the game library's too, from ssbu_game.map: addresses
+ * as loaded and names (offsets into sym_pool). */
 static U64 *sym_va;
 static U32 *sym_name, nsyms;
-static char *sym_pool;
+static char *sym_pool; static size_t sym_pool_n;
 
 int profile_running(void) { return running != 0; }
 
@@ -157,25 +158,43 @@ static int sym_cmp(const void *a, const void *b) {
 }
 static volatile LONG symbols_state;   /* 0 not read, 1 being read, 2 read (or there is no map) */
 static int symbols_found;
+static int load_symbols_of(const char *file, HMODULE mod, int first);
 static int load_symbols(void) {
     if (InterlockedCompareExchange(&symbols_state, 1, 0) != 0) {
         while (symbols_state == 1) Sleep(10);
         return symbols_found;
     }
+    symbols_found = load_symbols_of(".map", GetModuleHandleW(NULL), 1);
+    symbols_state = 2;
+    return symbols_found;
+}
+/* (a profile's report only: the game library's map is hundreds of MB, some seconds) */
+static void load_game_symbols(void) {
+    static int done;
+    HMODULE dll = GetModuleHandleW(L"ssbu_game.dll");
+    if (done || !dll || !load_symbols()) return;
+    done = 1;
+    if (!load_symbols_of("ssbu_game.map", dll, 0)) fprintf(stderr, "[profile] no ssbu_game.map beside the program: the game's functions unnamed\n");
+}
+static int load_symbols_of(const char *file, HMODULE mod, int first) {
     char path[MAX_PATH];
-    beside_exe(path, sizeof path, ".map");
+    beside_exe(path, sizeof path, file);
     FILE *map = fopen(path, "r");
-    if (!map) { symbols_state = 2; return 0; }
-    U32 cap = 1 << 18, n = 0;
-    size_t pool_used = 0, pool_cap = 1 << 22;
+    if (!map) return 0;
+    /* (the other library's are added to those there: new arrays, the old ones left to whoever reads them) */
+    U32 had = first ? 0 : nsyms, cap = (1 << 18) + had, n = had;
+    size_t pool_used = first ? 0 : sym_pool_n, pool_cap = (1 << 22) + pool_used;
+    U64 pref = first ? 0x140000000ull : 0x180000000ull;   /* (the map's addresses are at the preferred base, which it names) */
     U64 *va_of = malloc(sizeof *va_of * cap);
     U32 *name_of = malloc(sizeof *name_of * cap);
     char *pool = malloc(pool_cap);
+    if (had) { memcpy(va_of, sym_va, sizeof *va_of * had); memcpy(name_of, sym_name, sizeof *name_of * had); memcpy(pool, sym_pool, pool_used); }
     char line[512];
     while (fgets(line, sizeof line, map)) {   /* " 0001:00001234  f_7100000570  0000000140002234 f  g0000.obj" */
         unsigned sect, off;
         char name[256];
         U64 va;
+        if (sscanf(line, " Preferred load address is %llx", &va) == 1) { pref = va; continue; }
         if (strncmp(line, " 0001:", 6) || sscanf(line, " %x:%x %255s %llx", &sect, &off, name, &va) != 4) continue;
         if (n == cap) {
             cap *= 2;
@@ -185,7 +204,7 @@ static int load_symbols(void) {
         size_t len = strlen(name) + 1;
         if (pool_used + len > pool_cap) { pool_cap *= 2; pool = realloc(pool, pool_cap); }
         memcpy(pool + pool_used, name, len);
-        va_of[n] = va;
+        va_of[n] = va - pref + (U64)(uintptr_t)mod;
         name_of[n++] = (U32)pool_used;
         pool_used += len;
     }
@@ -206,26 +225,24 @@ static int load_symbols(void) {
         n = m;
         free(ss);
     }
-    sym_va = va_of; sym_name = name_of; sym_pool = pool;
+    sym_va = va_of; sym_name = name_of; sym_pool = pool; sym_pool_n = pool_used;
     __atomic_store_n(&nsyms, n, __ATOMIC_RELEASE);
-    symbols_found = 1;
-    symbols_state = 2;
     return 1;
 }
 
 /* The program's function at rip: an offset into sym_pool + 1, or 0. */
 static U32 symbol_of(U64 rip) {
-    U64 base = modules[exe_module].base;
     U32 count = __atomic_load_n(&nsyms, __ATOMIC_ACQUIRE);
-    if (!count || rip < base || rip >= base + modules[exe_module].size) return 0;
-    U64 va = rip - base + 0x140000000ull;   /* (the map's addresses are at the preferred base) */
+    int m = count ? module_of(rip) : -1;
+    if (m < 0) return 0;
+    U64 va = rip;
     if (va < sym_va[0]) return 0;
     U32 lo = 0, hi = count;
     while (hi - lo > 1) {
         U32 mid = (lo + hi) / 2;
         if (sym_va[mid] <= va) lo = mid; else hi = mid;
     }
-    return sym_name[lo] + 1;
+    return sym_va[lo] >= modules[m].base ? sym_name[lo] + 1 : 0;   /* (a module with no map: the nearest name is another's) */
 }
 
 static int is_wait_module(int m) {   /* system-call stubs: a thread here is (almost always) blocked */
@@ -451,6 +468,7 @@ static void report(U64 total, U64 busy) {
             fprintf(f, "  %5.1f%%  %s\n", 100.0 * per_module[m] / busy, m < nmodules ? modules[m].name : "(no module: generated code?)");
 
     /* name the program's own samples from the map */
+    load_game_symbols();
     if (!load_symbols()) fprintf(f, "\n(the exe's .map not found: functions unnamed)\n");
     for (U32 i = 0; i < n; i++) s[i].name = symbol_of(s[i].rip);
     const char *pool = sym_pool;
