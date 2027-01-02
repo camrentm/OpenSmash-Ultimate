@@ -2280,6 +2280,7 @@ static int ring_size = 1, ring_count, ring_head;   /* ring_head: the newest */
 static Slot *loading;                /* the state a load is putting back */
 static u8 *main_scratch;
 static long long saves, loads, refused, barriers;
+static int save_log_on(void);   /* (SSBU_RB_SAVE_LOG, by finish_load) */
 static volatile int rb_resumed;
 static double load_t0;
 static int quiet;
