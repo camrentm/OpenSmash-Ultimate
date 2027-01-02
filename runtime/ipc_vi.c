@@ -101,11 +101,15 @@ extern volatile long long test_fight_frame;
 static FILE *lat_tf;
 static SRWLOCK lat_lock = SRWLOCK_INIT;
 static volatile u32 lat_pass;
+/* (SSBU_SHOW_NOW, hle_frame_rate.c) Pass A's buffer is not shown: the game gets the same one again for pass B. */
+extern volatile int fr_phase;
+static int still_slot = -1;
+volatile u32 vi_still_extra;   /* (mod 3; part of the queue's savestate) */
 u32 vi_lat_tick(void) { return lat_pass; }
 /* (only the frames run at the clock's pace: a rollback's or run-ahead's frames run again (rb_fast) keep the count of the
  * frame they stand in for, so a picture's frame is the real-time frame it was shown for, and its content may be logic
  * frames ahead (run-ahead) or behind (online delay) of it - which is what press -> picture measures) */
-static void lat_frame_end(Cpu *c, const u64 args[8], void *ctx) { (void)c; (void)args; (void)ctx; if (rb_fast <= 0) lat_pass++; }
+static void lat_frame_end(Cpu *c, const u64 args[8], void *ctx) { (void)c; (void)args; (void)ctx; if (rb_fast <= 0 && fr_phase != 1) lat_pass++; }
 static double lat_ms(void) { LARGE_INTEGER t, f; QueryPerformanceCounter(&t); QueryPerformanceFrequency(&f); return (double)t.QuadPart * 1000.0 / (double)f.QuadPart; }
 static void lat_open(void) {
     const char *t = getenv("SSBU_LAT_TRACE");
@@ -785,7 +789,7 @@ void *vi_rb_save(void) {
     if (!s) { fprintf(stderr, "[display] a savestate of the buffer queue: out of memory, a load will leave the queue as it is\n"); return NULL; }
     queue_lock();
     for (int i = 0; i < SLOTS; i++) { s[i].state = queue.slots[i].state; s[i].queued_at = queue.slots[i].queued_at; s[i].gpu_mark = queue.slots[i].gpu_mark; }
-    s[SLOTS].state = vi_last_dq; s[SLOTS].queued_at = s[SLOTS].gpu_mark = 0;
+    s[SLOTS].state = vi_last_dq; s[SLOTS].queued_at = vi_still_extra; s[SLOTS].gpu_mark = 0;
     /* (low_latency's hold: a slot shown before and held until the release is free for the game - its memory has it
      * neither dequeued nor queued - so a load must not bring it back as on screen) */
     for (int i = 0; i < SLOTS; i++) if ((ll_held >> i & 1) && s[i].state == ACQUIRED) s[i].state = FREE;
@@ -826,6 +830,7 @@ void vi_rb_load(const void *p) {
         fprintf(stderr, "[display] a load put the buffers' turn back: after %d, was after %d (%lld times so far)\n", s[SLOTS].state, vi_last_dq, vi_order_loads);
     vi_last_dq = s[SLOTS].state;   /* (the turn as at the save: the frames run again take the buffers they had) */
     vi_prev_dq = -1;
+    vi_still_extra = (u32)s[SLOTS].queued_at; still_slot = -1;
     /* (round 6) The slot on screen now. The catch-up needs every slot free, to give its frames the slots of their first
      * pass (rb_dequeue_pick), so the one on screen is let go below with the queued ones. But it stayed free after the
      * catch-up: the first real frame after a rollback found a buffer at once, did not wait for the display, and the
@@ -928,7 +933,10 @@ static void transact(u32 code, In *in, Out *out, Cpu *c) {
         }
         for (int i = 0; i < SLOTS; i++)
             if (queue.slots[i].has_buffer && queue.slots[i].state == FREE) { freemask |= 1ull << i; if (slot < 0) slot = i; }
-        slot = vi_turn_pick(freemask, slot);   /* (in turn: see vi_last_dq) */
+        int still = still_slot >= 0 && (freemask >> still_slot & 1);
+        if (still) { slot = still_slot; vi_still_extra = (vi_still_extra + 1) % 3; }
+        else slot = vi_turn_pick(freemask, slot);   /* (in turn: see vi_last_dq) */
+        still_slot = -1;
         /* (round 4, SSBU_VI_DEQUEUE_WAIT_MS=<ms>, off unless set: with no free buffer the answer was "would block" at
          * once, and the buffer event stays signalled, so the game's main thread asked again some 3200 times a frame -
          * 8-9 ms of every frame at full speed on one core, measured by the rollback bench. With a wait, the call sleeps
@@ -945,15 +953,15 @@ static void transact(u32 code, In *in, Out *out, Cpu *c) {
                 if (queue.slots[i].has_buffer && queue.slots[i].state == FREE) { freemask |= 1ull << i; if (slot < 0) slot = i; }
             slot = vi_turn_pick(freemask, slot);
         }
-        if (slot >= 0) slot = rb_dequeue_pick(freemask, slot);   /* (a catch-up's frame: its first pass's slot) */
-        if (slot >= 0) { vi_prev_dq = vi_last_dq; vi_last_dq = slot; }
+        if (slot >= 0 && !still) slot = rb_dequeue_pick(freemask, slot);   /* (a catch-up's frame: its first pass's slot) */
+        if (slot >= 0 && !still) { vi_prev_dq = vi_last_dq; vi_last_dq = slot; }
         {   /* (the rollback bench: the game waits for a buffer from the first "would block" to the next buffer handed out) */
             extern void (*kernel_pace_hook)(int phase);
             if (kernel_pace_hook) kernel_pace_hook(slot < 0 ? 2 : 3);
         }
 #ifdef _WIN32
         {   extern volatile LONG rb_vi_point; extern volatile LONG rb_fast;   /* (hle_rb_core.c rb_wait_point, called once this request is answered) */
-            if (rb_fast <= 0) rb_vi_point = slot < 0 ? 2 : 1; }
+            if (rb_fast <= 0 && !still) rb_vi_point = slot < 0 ? 2 : 1; }
 #endif
         if (slot < 0) {
             w32(out, 0xFFFFFFFF);
@@ -972,7 +980,11 @@ static void transact(u32 code, In *in, Out *out, Cpu *c) {
     }
     case QUEUE_BUFFER: {
         u32 slot = rd32(in);
-        if (slot < SLOTS) {
+        if (slot < SLOTS && fr_phase == 1) {   /* (pass A: free at once, the one on screen and the one waiting left alone) */
+            queue.slots[slot].state = FREE;
+            still_slot = (int)slot;
+            fast_freed = 1;
+        } else if (slot < SLOTS) {
             queue.slots[slot].state = QUEUED;
             queue.slots[slot].queued_at = rt_now_ns();
             ll_queued();

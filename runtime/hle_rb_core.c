@@ -4898,6 +4898,8 @@ int rb_skipf(Cpu *c, int which) {
 }
 void rb_gc_step(Cpu *c, GuestFn *orig) {
     if (!rb_on || !S.in_fight || c->thread != rb_main_kthread || c->x[30] != 0x71037480c0ull) { orig(c); return; }
+    {   extern volatile int fr_phase;   /* (SSBU_SHOW_NOW: pass A leaves the collector to pass B, which waits for the display) */
+        if (fr_phase == 1) { gc_skipped++; c->x[20] = 0; return; } }
     int kept = ra_real_hidden(), thrown = ra_thrown();
     if (kept || thrown) {   /* (run-ahead) */
         ra_gc_L = c->x[0];
@@ -6105,10 +6107,16 @@ static void record_before_steps(Cpu *c) {
 /* (hle_rb_wraps.c's wrap of it calls this. Never inlined: the frame below is this function's own,
  * the same every frame, reached through the same calls.) */
 __attribute__((noinline)) void rb_job_kick(Cpu *c, GuestFn *orig) {
-    if (!rb_on) { orig(c); return; }
+    extern volatile int fr_phase; int fr_mid_point(void); void fr_next_pass(int fight, int again);   /* (hle_frame_rate.c, SSBU_SHOW_NOW) */
+    if (!rb_on) {
+        int sp = c->x[30] == SAFE_POINT, game_fight_on(void);
+        orig(c);
+        if (sp && !fr_mid_point()) fr_next_pass(game_fight_on(), 0);
+        return;
+    }
     u64 lr = c->x[30];
     if (!kick_skipped(lr)) orig(c);
-    if (rb_on && lr == SAFE_POINT) {
+    if (rb_on && lr == SAFE_POINT && !fr_mid_point()) {
         uintptr_t frame = (uintptr_t)__builtin_frame_address(0);
         rb_main_kthread = c->thread;
         {   /* the frame now ending: safe point -> poll -> frame end -> frame end's return -> here */
@@ -6138,6 +6146,7 @@ __attribute__((noinline)) void rb_job_kick(Cpu *c, GuestFn *orig) {
             fp_sum[k][6] += fp_hash_last;
         }
         fp_out = out;
+        fr_next_pass(S.in_fight && !ra_engaged, rb_fast > 1);
     }
 }
 

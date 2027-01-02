@@ -93,8 +93,43 @@ static u32 game_step(void) {
     return speed < 8 ? ld32(FR_TABLE + 4 * (u64)speed) : 60;
 }
 
+/* SSBU_SHOW_NOW=1 (experimental, off): a logic frame is drawn right after it has run, not one refresh later.
+ * A pass of the main loop draws the logic frame of the pass BEFORE it, so at 60 passes a second every picture is a frame
+ * old. Here each refresh has two passes back to back: pass A runs the logic frame (the step as the game has it), and the
+ * old picture it would show again is neither shown nor waited for; pass B, with a step of 0, runs no logic (as the passes
+ * between two logic frames at frame_rate 120), draws what A just did, and is shown and paced as any frame. Nothing is
+ * predicted, saved or loaded, so it costs a rollback match no wrong guesses. The switch is made at the safe point
+ * (hle_rb_core.c rb_job_kick, just before the scheduler reads its step); rollback sees only the point before A, and the
+ * frames a rollback runs again are A alone, but for the last, which has its B. */
+volatile int fr_phase;          /* 0: as the game has it; 1: pass A (logic, hidden); 2: pass B (no logic, shown) */
+static int now_written;
+static int show_now_on(void) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("SSBU_SHOW_NOW"); on = e && *e == '1'; if (on) fprintf(stderr, "[show now] on: in fights each logic frame is drawn in a pass of its own right after it\n"); }
+    return on;
+}
+/* At the safe point, before anything of rollback's: 1 = the point between A and B, which is nobody else's. */
+int fr_mid_point(void) {
+    if (fr_phase != 1) return 0;
+    fr_phase = 2;
+    st32(FR_STEP, 0);
+    return 1;
+}
+/* At the safe point, after rollback's work: what the next pass is. again: a frame run again that is not the last one. */
+void fr_next_pass(int fight, int again) {
+    if (!show_now_on()) return;
+    int on = fight && rt_refresh_mult <= 1 && checked() && game_step() == 60;   /* (normal speed only) */
+    if (on || now_written) st32(FR_STEP, game_step());
+    now_written = on;
+    fr_phase = on && !again ? 1 : 0;
+}
+
 static void frame_end_after(Cpu *c, const u64 args[8], void *ctx) {
     (void)c; (void)ctx;
+    if (fr_phase && args[2] && ld64(args[2])) {   /* (pass A's refresh is not a real one: none dropped, as in a rollback fight) */
+        st64(args[2], 0);
+        if (args[0] && (ld32(args[0]) == 0xF0044007u || ld32(args[0]) == 0xF0044005u)) st32(args[0], 0);
+    }
     u32 m = (u32)rt_refresh_mult;
     if (m > 1 && !checked()) return;   /* (not this game's: nothing rewritten; display_refresh_mult goes back to 1) */
     u64 now = rt_now_ns(), took = last_ns ? now - last_ns : 0, reported = 0;
