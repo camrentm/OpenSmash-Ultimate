@@ -1040,6 +1040,29 @@ static int monitor_hz(void) {
     return (int)dm.dmDisplayFrequency;
 }
 
+/* SSBU_VBLANK_LEAD_MS=<ms> (0, the default: off): `display` pacing ticks right after a monitor refresh, so a picture handed
+ * over there waits for the NEXT one - 4.2 ms at 240 Hz, 8.3 at 120. With this the tick comes that many ms before the next
+ * refresh instead: the same even 60 a second, the whole frame (the pad's read, the picture) that much later against the
+ * game and as much closer to the screen. Too small a lead misses the refresh and gains nothing. Only where the monitor
+ * refreshes more than once a tick: at one a tick low_latency's hold would run past the next refresh, and it be missed. */
+static void vblank_lead(LONGLONG vblank, LONGLONG period, LONGLONG freq, int divisor) {
+    static double lead = -1;
+    if (lead < 0) {
+        const char *e = getenv("SSBU_VBLANK_LEAD_MS");
+        lead = e && atof(e) > 0 ? atof(e) : 0;
+        if (lead > 0) fprintf(stderr, "[display] display pacing: the picture is handed over %.1f ms before the monitor's refresh (SSBU_VBLANK_LEAD_MS)\n", lead);
+    }
+    if (lead <= 0 || divisor < 2) return;
+    LONGLONG due = vblank + period - (LONGLONG)(lead * (double)freq / 1000);
+    for (;;) {
+        LARGE_INTEGER now;
+        QueryPerformanceCounter(&now);
+        LONGLONG left = due - now.QuadPart;
+        if (left <= 0) return;
+        if (left * 1000 > 2 * freq) Sleep(1); else YieldProcessor();
+    }
+}
+
 /* `display` pacing: the next vblank the game should see, or 0 to use the clock this time. mult: the game's refreshes in a
  * 60 Hz frame (frame_rate / 60, display_refresh_mult): a tick every per60 / mult of the monitor's, when that is whole. */
 static int vblank_tick(int mult) {
@@ -1118,6 +1141,7 @@ static int vblank_tick(int mult) {
     if (failed) fprintf(stderr, vblank_failed_flag ? "[display] waiting for the monitor's refresh failed (its panel is another card's?): "
                                                      "the renderer's own sync paces the frames from now on\n"
                                                    : "[display] waiting for the monitor's refresh took too long: clock pacing from now on\n");
+    if (!failed && !over) vblank_lead(last, period, freq.QuadPart, divisor);
     return !failed;
 }
 #elif defined __APPLE__
