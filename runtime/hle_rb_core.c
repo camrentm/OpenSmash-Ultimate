@@ -1349,6 +1349,7 @@ int rbl_open(int local, int my_port, const char *host, int peer_port);
 static int net_pending;
 /* SSBU_RB_NET=online: the game's own Online mode (Quickplay): each match's players come from its set-up (online_setup) */
 static int net_online, online_delay_set = -1;
+static int net_own = -1;   /* (the input delay this game's own pads have in the fight: rbn_own_delay) */
 void rbl_players(int n);
 void rbl_send(const void *buf, int len);
 void rbl_send_to(int p, const void *buf, int len);
@@ -2572,7 +2573,11 @@ static void net_step(Cpu *c, u64 frame) {
             fprintf(stderr, "[rb] net mode: %d players, this game player %d; input delay %d this fight%s\n", net_n, net_local + 1, net_delay,
                     measured ? "" : " (no round trip measured)");
         }
-        rbn_reset(net_mode == 2 ? net_n : 2, net_mode == 2 ? net_local : 0, net_delay);
+        /* (the player's own input delay, Online > Input delay: this game's pads only, read at each fight's start) */
+        int online_delay_setting(void);   /* (hle_online_delay.c; net.h) */
+        net_own = net_mode == 2 && net_online && online_delay_set < 0 ? rbn_own_delay(online_delay_setting(), net_delay) : net_delay;
+        if (net_own != net_delay) fprintf(stderr, "[rb] net mode: this player's own input delay %d (the setting; the match's %d)\n", net_own, net_delay);
+        rbn_reset(net_mode == 2 ? net_n : 2, net_mode == 2 ? net_local : 0, net_own);
         if (net_mode == 2) {
             /* (#389) The states kept reach back as far as a RESYNC must go: to the frame after the last one both games
              * hashed alike, which a game learns a round trip plus the input delay after playing it. A ring of
@@ -2581,7 +2586,7 @@ static void net_step(Cpu *c, u64 frame) {
              * rollbacks still go back RBN_MAX_BACK frames at most. SSBU_RB_RING_STATES=<n>: that many. */
             double worst = 0;
             for (int p = 0; p < RBN_PLAYERS; p++) if (p != net_local && hs_rtt_n[p] > 0 && hs_rtt_min[p] > worst) worst = hs_rtt_min[p];
-            int want = rbn_max_back() + 3 + (int)(worst / 16.6667 + 0.999) + net_delay + 4;
+            int want = rbn_max_back() + 3 + (int)(worst / 16.6667 + 0.999) + (net_own > net_delay ? net_own : net_delay) + 4;
             const char *e = getenv("SSBU_RB_RING_STATES");
             if (e && atoi(e) > 0) want = atoi(e);
             if (want < rbn_max_back() + 3) want = rbn_max_back() + 3;
@@ -5091,7 +5096,7 @@ int rb_net_ping_view(NetPingView *v) {
     if (n > NET_PING_PLAYERS) n = NET_PING_PLAYERS;
     if (local >= n) return 0;
     double t = now_ms();
-    v->players = n; v->local = local; v->delay = net_delay; v->delay_how = net_delay_how;
+    v->players = n; v->local = local; v->delay = net_own; v->delay_how = net_own != net_delay ? NET_DELAY_FIXED : net_delay_how;
     for (int p = 0; p < NET_PING_PLAYERS; p++) v->ms[p] = p >= n || p == local ? -2 : net_ping_shown(&ping_hist[p], t);
     return n;
 }

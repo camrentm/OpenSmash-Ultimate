@@ -5,7 +5,7 @@
  * rollback reached back further than RBN_MAX_BACK.
  * M7: up to 4 peers (argv[3]), as the game will play 3+: each sends to the host (peer A, player 1) only,
  * and the host passes every other peer's messages on to the rest (as received: the same bytes, again
- * lost, delayed and reordered on the way). Usage: rbnettest <delay> [-|slow|norollback|leave] [players].
+ * lost, delayed and reordered on the way). Usage: rbnettest <delay>[,<the others' delay>] [-|slow|norollback|leave] [players].
  * Built and run by tests/test_rb_net.py (clang-cl on Windows, clang elsewhere; no game):
  *   clang-cl /nologo /O2 tools\dev\rbnettest.c runtime\hle_rb_net.c /Febuild\rbnettest.exe */
 #include <stdio.h>
@@ -164,6 +164,7 @@ static void tick(Peer *p, int t) {
 
 int main(int argc, char **argv) {
     int d = argc > 1 ? atoi(argv[1]) : 2;
+    const char *own = argc > 1 ? strchr(argv[1], ',') : NULL;   /* ("1,5": player 1's input delay 1, the others' 5) */
     {   /* HELLO: built and parsed back the same; a wrong length is refused */
         RbnHello h = {1, RBN_VERSION, 1, 3, 0x0123456789abcdefull, 0x1122334455667788ull, 0x99aabbccddeeff00ull, 123456}, g;
         uint8_t b[RBN_HELLO_BYTES];
@@ -222,6 +223,10 @@ int main(int argc, char **argv) {
             {46000, 3, 2, 6}, {132000, 2, 4, 7}, {5000, 2, 1, 4}, {300000, 0, 9, 9}, {270000, 2, 8, 8}, {60000, -1, 2, 4}};
         for (unsigned i = 0; i < sizeof a / sizeof *a; i++)
             if (rbn_auto_v5_delay(a[i].eff_us, a[i].bump, a[i].old) != a[i].d) { fprintf(stderr, "FAIL: Auto v5 for %ld us, +%d, 0.5.x %d is %d, not %d\n", a[i].eff_us, a[i].bump, a[i].old, rbn_auto_v5_delay(a[i].eff_us, a[i].bump, a[i].old), a[i].d); return 1; }
+        /* (a player's own delay: the setting within 1..9, -1 the agreed one) */
+        static const struct { int set, agreed, d; } w[] = {{-1, 5, 5}, {0, 5, 1}, {1, 5, 1}, {3, 2, 3}, {9, 2, 9}, {25, 2, 9}};
+        for (unsigned i = 0; i < sizeof w / sizeof *w; i++)
+            if (rbn_own_delay(w[i].set, w[i].agreed) != w[i].d) { fprintf(stderr, "FAIL: own delay for the setting %d, agreed %d\n", w[i].set, w[i].agreed); return 1; }
         for (double rtt = 0; rtt <= 600; rtt += 0.5) {   /* (v5 never under the 0.5.x rule, for a steady ping: eff = the round trip) */
             int old = rbn_online_delay_for_rtt(rtt), d = rbn_auto_v5_delay((long)(rtt * 1000), 0, old);
             if (d < old || d < 2 || (d > 7 && d != old)) { fprintf(stderr, "FAIL: Auto v5 at %.1f ms: %d against the 0.5.x rule's %d\n", rtt, d, old); return 1; }
@@ -359,7 +364,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < np; i++) {
         peers[i].who = i; peers[i].start = 7 * i;   /* (each starts 7 ticks after the one before: the frame advantage evens it out) */
         peers[i].net = calloc(1, net_size);
-        rbn_reset(np, i, d); rbn_sync_reset(); keep(&peers[i]);
+        rbn_reset(np, i, i && own ? atoi(own + 1) : d); rbn_sync_reset(); keep(&peers[i]);
     }
     for (int t = 0; t < TICKS; t++)
         for (int i = 0; i < np; i++) if (t >= peers[i].start && !(slow && i == 1 && t < TICKS / 2 && t % 6 == 0) && !(leave && i == np - 1 && t >= LEAVE_T)) tick(&peers[i], t);

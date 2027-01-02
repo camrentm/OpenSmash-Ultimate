@@ -115,6 +115,11 @@ int rbn_online_delay_for_rtt(double rtt_ms);
  * newest round trips' p50 and p90, microseconds) + bump frames for the rollback cost (0..2), at least 2, at most 7; never under
  * old, the 0.5.x rule's delay (rbn_online_delay_for_rtt: above 7 only from ~259 ms) */
 int rbn_auto_v5_delay(long eff_us, int bump, int old);
+/* This game's own input delay for a fight: the player's setting (online_delay.txt: -1 auto, else frames) kept within 1..9, else
+ * the agreed one. It may differ from the other game's: a pad goes out with the frame it counts for, so the other game needs
+ * no word of it, older builds included (Slippi's players each set their own the same way). Less delay here is fewer pads
+ * there in time: the other game rolls back more. */
+int rbn_own_delay(int setting, int agreed);
 int rbn_hello_parse(const uint8_t *buf, size_t len, RbnHello *h);
 
 /* CHOICE, the match's set-up: a player's own fighter and colour, from the game that plays it; player 1's
